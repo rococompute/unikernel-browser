@@ -1,0 +1,11 @@
+--- a/lx/dune
++++ b/lx/dune
+@@ -6,6 +6,8 @@
+  (libraries lwt cstruct fmt logs mirage-mtime mirage-ptime mirage-sleep
+    mirage-crypto-rng ptime re digestif)
+  (flags (:standard -w -32-27-26-37-69))
++ ; Measured on the headless Chromium fixture with the classic Solo5 compiler.
++ (ocamlopt_flags (:standard -inline 9))
+  (foreign_stubs
+   (language c)
+   (names lx_stubs)
