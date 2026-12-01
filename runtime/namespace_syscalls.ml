@@ -372,6 +372,12 @@ module Browser_credentials = struct
         Lwt.finalize (fun () -> th.sigmask <- mask;
           if List.exists (fun s -> mask land (1 lsl (s-1)) = 0) th.pending then ret (-4)
           else fallback th nr) (fun () -> th.sigmask <- previous; Lwt.return_unit)
+      | 20 when a 0 land (lnot 0x80000) = 0 -> fallback th nr
+      | 21 | 22 when (match get_fd th.proc (a 0) with
+          | Some {obj={k=Epoll _; _}; _} -> true | _ -> false) -> fallback th nr
+      | 19 when a 1 land (lnot 0x80801) = 0 -> fallback th nr
+      | 63 | 64 when (match get_fd th.proc (a 0) with
+          | Some {obj={k=Event _; _}; _} -> true | _ -> false) -> fallback th nr
       | 59 when a 1 land (lnot 0x80800) = 0 -> fallback th nr
       | 199 when a 0 = 1 && a 2 = 0 &&
                  List.mem (a 1 land (lnot 0x80800)) [1; 5] -> fallback th nr

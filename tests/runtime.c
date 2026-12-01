@@ -19,6 +19,7 @@
 #include <sys/socket.h>
 #include <sys/mman.h>
 #include <sys/eventfd.h>
+#include <sys/epoll.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -261,6 +262,21 @@ static void *record_tid(void *arg) {
     return getpid() == 1 ? arg : NULL;
 }
 
+static int check_namespace_events(void) {
+    int ep = epoll_create1(EPOLL_CLOEXEC);
+    int event = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    struct epoll_event watch = {.events = EPOLLIN, .data.u64 = 42}, ready;
+    uint64_t value = 1;
+    if (ep < 0 || event < 0 || epoll_ctl(ep, EPOLL_CTL_ADD, event, &watch)) return 36;
+    if (epoll_wait(ep, &ready, 1, 0) != 0 || write(event, &value, 8) != 8 ||
+        epoll_wait(ep, &ready, 1, 0) != 1 || ready.data.u64 != 42 ||
+        read(event, &value, 8) != 8 || value != 1 || epoll_wait(ep, &ready, 1, 0) != 0)
+        return 37;
+    close(event);
+    close(ep);
+    return 0;
+}
+
 static int check_namespace_thread(void) {
     pthread_t worker;
     long tid = 0;
@@ -311,6 +327,7 @@ static int check_reaper(void) {
     munmap((void *)private_page, 8192);
     int rc = check_data_limit();
     if (!rc) rc = check_namespace_thread();
+    if (!rc) rc = check_namespace_events();
     return rc ? rc : check_snapshot_reclamation();
 }
 
