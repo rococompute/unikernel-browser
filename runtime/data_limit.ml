@@ -12,10 +12,15 @@ module Browser_data = struct
     readonly_spans=List.filter (fun s -> s.readonly) spans;
     guards=List.filter (fun s -> s.stack_guard) spans;
   }
+  let bytes spans =
+    let rec total n = function
+      | [] -> n
+      | s :: rest -> total (if s.charged then n + s.hi - s.lo else n) rest in
+    total 0 spans
   type vm = { mutable views:view list; mutable spans:span list;
-              mutable protected:protections Lazy.t; lock:Lwt_mutex.t }
+              mutable protected:protections Lazy.t; mutable charge:int Lazy.t; lock:Lwt_mutex.t }
   type limits = { mutable soft:int64; mutable hard:int64; mutable vm:vm }
-  let new_vm ?(views=[]) spans = {views; spans; protected=protections spans; lock=Lwt_mutex.create ()}
+  let new_vm ?(views=[]) spans = {views; spans; protected=protections spans; charge=lazy (bytes spans); lock=Lwt_mutex.create ()}
   let table = Members.create 16
   let get p = match Members.find_opt table p with
     | Some state -> state
@@ -58,11 +63,6 @@ module Browser_data = struct
       | h :: t -> h :: emit t rest in
     edit spans
   let remove spans lo hi = cut spans lo hi (fun _ -> [])
-  let bytes spans =
-    let rec total n = function
-      | [] -> n
-      | s :: rest -> total (if s.charged then n + s.hi - s.lo else n) rest in
-    total 0 spans
   let writable p addr =
     List.exists (fun s -> s.charged && s.lo <= addr && addr < s.hi) (get p).vm.spans
   let readonly p addr =
@@ -285,23 +285,25 @@ module Browser_data = struct
     Lwt_mutex.with_lock vm.lock (fun () ->
       let old = vm.spans in
       let finite = state.soft <> Int64.minus_one in
-      let old_bytes = if finite then bytes old else 0 in
-      let used = old_bytes + heap th.proc in
-      let delta spans = if finite && spans != old then bytes spans - old_bytes else 0 in
+      let delta spans = if finite && spans != old then bytes spans - Lazy.force vm.charge else 0 in
+      let fits_delta delta = delta <= 0 || not finite ||
+        fits state (Lazy.force vm.charge + heap th.proc) delta in
       let commit delta update =
-        if not (fits state used delta) then ret (-12)
+        if not (fits_delta delta) then ret (-12)
         else Lwt.map (fun rc ->
           if rc >= 0 then begin
             let spans = update rc in
-            let protected = protections spans in
-            vm.spans <- spans;
-            vm.protected <- protected
+            if spans != old then begin
+              vm.spans <- spans;
+              vm.protected <- protections spans;
+              vm.charge <- lazy (bytes spans)
+            end
           end;
           rc) (fallback th nr) in
       match nr with
       | 214 ->
         let current = th.proc.process_state.Process.proc_brk in
-        if a 0 > max_int-4095 || not (fits state used (up (a 0) - up current)) then ret current
+        if a 0 > max_int-4095 || not (fits_delta (up (a 0) - up current)) then ret current
         else fallback th nr
       | 222 ->
         let addr = a 0 and len = checked_end 0 (a 1) in

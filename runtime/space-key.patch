@@ -1,0 +1,24 @@
+--- a/lx/guest_layout.ml
++++ b/lx/guest_layout.ml
+@@ -110,16 +110,11 @@
+     space scope_key -> space option -> (unit -> 'a1) -> 'a1 Soma_effect.entry **)
+
+ let with_space key value body =
+-  Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
+-    ((Obj.magic use_space), (Obj.magic ()))), (fun call -> Soma_effect.return
+-    (Obj.magic call key value body))))
++  match Lwt.get key, value with
++  | None, None -> body ()
++  | Some current, Some requested when current == requested -> body ()
++  | _ -> Lwt.with_value key value body
+
+-(** val current_space :
+-    space scope_key -> unit -> space option Soma_effect.entry **)
+-
+-let current_space key _ =
+-  Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
+-    ((Obj.magic get_space), (Obj.magic ()))), (fun get -> Soma_effect.return
+-    (Obj.magic get key))))
++let current_space key () = Lwt.get key
+
+ (** val high_base : Uint63.t **)
