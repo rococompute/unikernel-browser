@@ -36,7 +36,12 @@ with (build / "kykeon-build.lock").open("a") as lock:
     membership = (project / "runtime/user_namespace.ml").read_text()
     packets = (project / "runtime/seqpacket.ml").read_text()
     credentials = (project / "runtime/namespace_syscalls.ml").read_text()
-    text = text.replace(creation, membership + "\n" + creation)
+    provider = "fun a0 -> Kernel_exec_elf.providers"
+    if text.count(provider) != 1:
+        sys.exit("Kykeon ELF loader changed; check data-segment accounting")
+    text = text.replace(provider, "fun a0 -> Browser_data.providers")
+    data_limit = (project / "runtime/data_limit.ml").read_text()
+    text = text.replace(creation, membership + "\n" + data_limit + "\n" + creation)
     kernel.write_text(text.replace(anchor, credentials + "\n" + packets + "\n" + extension + "\n" + anchor))
     subprocess.run(["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--",
                     "dune", "build", "--root", ".", "--profile", "release", "_build/solo5/agent.hvt"],

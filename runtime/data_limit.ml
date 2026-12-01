@@ -1,0 +1,142 @@
+(* Linux RLIMIT_DATA charges the heap and private writable, non-executable
+   mappings. Keep uncharged private ranges too: mprotect can turn them into
+   data mappings without another mmap. File-backed MAP_PRIVATE counts. *)
+module Browser_data = struct
+  let ret = Lwt.return
+  module Members = Browser_userns.Members
+  type span = { lo:int; hi:int; charged:bool }
+  type vm = { mutable spans:span list; lock:Lwt_mutex.t }
+  type limits = { mutable soft:int64; mutable hard:int64; mutable vm:vm }
+  let new_vm spans = {spans; lock=Lwt_mutex.create ()}
+  let table = Members.create 16
+  let get p = match Members.find_opt table p with
+    | Some state -> state
+    | None ->
+      let state = {soft=Int64.minus_one; hard=Int64.minus_one; vm=new_vm []} in
+      Members.add table p state; state
+  let sharing = Lwt.new_key ()
+  let child ?parent () =
+    let p = new_proc ?parent () in
+    Option.iter (fun owner ->
+      let state = get owner in
+      let shared = match Lwt.get sharing with Some creator -> creator == owner | None -> false in
+      Members.replace table p {state with vm=(if shared then state.vm else new_vm state.vm.spans)}) parent;
+    p
+
+  let down n = n land (lnot 4095)
+  let up = Mem.round_up
+  let checked_end lo length =
+    if lo < 0 || length <= 0 || length > max_int - lo - 4095 then raise (Vfs.Err 22);
+    lo + up length
+  let charged prot = prot land 6 = 2
+  let cut spans lo hi middle =
+    List.concat_map (fun s ->
+      if s.hi <= lo || s.lo >= hi then [s] else
+      let l = max s.lo lo and h = min s.hi hi in
+      (if s.lo < l then [{s with hi=l}] else []) @ middle {s with lo=l; hi=h} @
+      (if h < s.hi then [{s with lo=h}] else [])) spans
+  let remove spans lo hi = cut spans lo hi (fun _ -> [])
+  let bytes spans = List.fold_left (fun sum s -> if s.charged then sum+s.hi-s.lo else sum) 0 spans
+  let heap p = let s = p.process_state in max 0 (up s.Process.proc_brk - s.Process.proc_brk_lo)
+  let fits state used delta =
+    delta <= 0 || Int64.unsigned_compare (Int64.add (Int64.of_int used) (Int64.of_int delta)) state.soft <= 0
+
+  let read_limits ptr =
+    let raw = Bytes.of_string (Guest.peek ptr 16) in
+    Bytes.get_int64_le raw 0, Bytes.get_int64_le raw 8
+  let limit_call th nr =
+    let a = reg th in
+    if nr = 261 && a 0 <> 0 && a 0 <> (Browser_userns.ids th.proc).local then ret (-1)
+    else let input = if nr = 261 then a 2 else if nr = 164 then a 1 else 0
+    and output = if nr = 261 then a 3 else if nr = 163 then a 1 else 0 in
+    let state = get th.proc in
+    if nr <> 261 && a 1 = 0 then ret (-14) else
+    let soft,hard = if input = 0 then state.soft,state.hard else read_limits input in
+    if Int64.unsigned_compare soft hard > 0 then ret (-22)
+    else if Int64.unsigned_compare hard state.hard > 0 then ret (-1)
+    else begin
+      if output <> 0 then begin
+        let raw = Bytes.create 16 in
+        Bytes.set_int64_le raw 0 state.soft; Bytes.set_int64_le raw 8 state.hard;
+        Guest.poke output (Bytes.to_string raw)
+      end;
+      state.soft <- soft; state.hard <- hard; ret 0
+    end
+
+  let elf_ranges bias headers =
+    List.filter_map (fun (h:Elf.phdr) ->
+      if h.typ <> 1 || h.memsz = 0 then None else
+      let start = bias+h.vaddr in
+      Some {lo=down start; hi=up (start+h.memsz); charged=h.flags land 3 = 2}) headers
+
+  let providers loader lookup stack claim =
+    let load,setup = Kernel_exec_elf.providers loader lookup stack claim in
+    let load p node = Lwt.bind (load p node) (fun image ->
+      Lwt.bind (Elf.parse node) (fun (_,entry,_,_,headers) ->
+        let main = elf_ranges (image.Elf.prog_entry-entry) headers in
+        let interp = List.find_opt (fun (h:Elf.phdr) -> h.typ = 3) headers in
+        let ranges = match interp with
+          | None -> Lwt.return []
+          | Some h ->
+            Lwt.bind (Elf.head node (h.off+h.filesz)) (fun raw ->
+              let name = String.sub raw h.off (h.filesz-1) in
+              match Vfs.lookup ~cwd:"/" name with
+              | None -> Lwt.fail (Vfs.Err 2)
+              | Some n -> Lwt.map (fun (_,_,_,_,ph) -> elf_ranges image.Elf.interp_base ph) (Elf.parse n)) in
+        Lwt.map (fun other -> (get p).vm <- new_vm (main @ other); image) ranges)) in
+    load,setup
+
+  let mapping fallback th nr =
+    let a = reg th and state = get th.proc in
+    let vm = state.vm in
+    Lwt_mutex.with_lock vm.lock (fun () ->
+      let old = vm.spans in
+      let used = bytes old + heap th.proc in
+      let commit delta update =
+        if not (fits state used delta) then ret (-12)
+        else Lwt.map (fun rc -> if rc >= 0 then vm.spans <- update rc; rc) (fallback th nr) in
+      match nr with
+      | 214 ->
+        let current = th.proc.process_state.Process.proc_brk in
+        if a 0 > max_int-4095 || not (fits state used (up (a 0) - up current)) then ret current
+        else fallback th nr
+      | 222 ->
+        let addr = a 0 and len = checked_end 0 (a 1) in
+        let fixed = a 3 land 0x100010 <> 0 in
+        let eligible = a 3 land 3 = 2 && a 3 land 0x100 = 0 in
+        let data = eligible && charged (a 2) in
+        let rest = if fixed then remove old addr (checked_end addr len) else old in
+        commit ((if data then len else 0) + bytes rest - bytes old) (fun result ->
+          let hi = result+len in
+          let rest = remove old result hi in
+          if eligible then {lo=result; hi; charged=data} :: rest else rest)
+      | 215 ->
+        let lo = down (a 0) in
+        let rest = remove old lo (checked_end lo (a 1)) in
+        commit 0 (fun _ -> rest)
+      | 226 ->
+        if a 1 = 0 then fallback th nr else
+        let updated = cut old (a 0) (checked_end (a 0) (a 1))
+            (fun s -> [{s with charged=charged (a 2)}]) in
+        commit (bytes updated - bytes old) (fun _ -> updated)
+      | _ -> (* mremap needs one mapping with the same attributes throughout. *)
+        let addr = a 0 and old_end = checked_end (a 0) (a 1) and len = checked_end 0 (a 2) in
+        let parts = List.filter (fun s -> s.lo < old_end && addr < s.hi) old in
+        match parts with
+        | [] -> fallback th nr
+        | [s] when s.lo <= addr && s.hi >= old_end ->
+          let rest = remove old addr old_end in
+          commit (if s.charged then len-(old_end-addr) else 0)
+            (fun result -> {s with lo=result;hi=result+len} :: rest)
+        | _ -> ret (-14))
+
+  let handle fallback th nr = match nr with
+    | 163 | 164 when reg th 0 = 2 -> limit_call th nr
+    | 261 when reg th 1 = 2 -> limit_call th nr
+    | 214 | 215 | 216 | 222 | 226 -> mapping fallback th nr
+    | 220 when reg th 0 land 256 <> 0 ->
+      Lwt.with_value sharing (Some th.proc) (fun () -> fallback th nr)
+    | _ -> fallback th nr
+end
+
+let new_proc = Browser_data.child

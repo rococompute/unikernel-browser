@@ -5,6 +5,7 @@
 #include <linux/capability.h>
 #include <sys/syscall.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <signal.h>
 #include <sys/auxv.h>
 #include <asm/hwcap.h>
@@ -225,6 +226,35 @@ static int check_snapshot_reclamation(void) {
     return 0;
 }
 
+static int check_data_limit(void) {
+    struct rlimit limit = {0, RLIM_INFINITY}, old, got;
+    void *reserved = mmap(NULL, 4096, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (reserved == MAP_FAILED || prlimit(0, RLIMIT_DATA, &limit, &old)) return 23;
+    if (old.rlim_cur != RLIM_INFINITY || getrlimit(RLIMIT_DATA, &got) || got.rlim_cur != 0)
+        return 24;
+    if (mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0)
+        != MAP_FAILED || errno != ENOMEM) return 25;
+    if (mprotect(reserved, 4096, PROT_READ | PROT_WRITE) == 0 || errno != ENOMEM) return 26;
+    long heap = syscall(SYS_brk, 0);
+    if (syscall(SYS_brk, heap + 4096) != heap) return 27;
+    limit.rlim_cur = RLIM_INFINITY - 1;
+    if (prlimit(0, RLIMIT_DATA, &limit, &got) || got.rlim_cur != 0 ||
+        getrlimit(RLIMIT_DATA, &got) || got.rlim_cur != limit.rlim_cur) return 28;
+    if (mprotect(reserved, 4096, PROT_READ | PROT_WRITE) || munmap(reserved, 4096)) return 29;
+    pid_t child = fork();
+    if (child == 0) {
+        if (getrlimit(RLIMIT_DATA, &got) || got.rlim_cur != limit.rlim_cur) _exit(30);
+        struct rlimit ceiling = {0, 0};
+        if (setrlimit(RLIMIT_DATA, &ceiling) || setrlimit(RLIMIT_DATA, &old) == 0 ||
+            errno != EPERM) _exit(31);
+        _exit(0);
+    }
+    int status;
+    if (child < 0 || waitpid(child, &status, 0) != child || status ||
+        getrlimit(RLIMIT_DATA, &got) || got.rlim_max != RLIM_INFINITY) return 32;
+    return setrlimit(RLIMIT_DATA, &old) ? 33 : 0;
+}
+
 static int check_reaper(void) {
     int sync[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, sync)) return 11;
@@ -263,7 +293,8 @@ static int check_reaper(void) {
         info.si_code != CLD_EXITED || info.si_status != 37) return 14;
     if (private_page[1] != 0 || private_page[4096] != 19) return 17;
     munmap((void *)private_page, 8192);
-    return check_snapshot_reclamation();
+    int rc = check_data_limit();
+    return rc ? rc : check_snapshot_reclamation();
 }
 
 static int exec_reaper(void *unused) {

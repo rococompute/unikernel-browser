@@ -189,7 +189,7 @@ let browser_syscall th number =
 
 let syscall th number =
   try
-    let result = Browser_credentials.handle browser_syscall th number in
+    let result = Browser_data.handle (Browser_credentials.handle browser_syscall) th number in
     let result = if List.mem number [24;57;93;94;221;436] then
       Lwt.map (fun rc -> Browser_packets.sweep (); rc) result else result in
     if not !trace || number <> 212 then result else
