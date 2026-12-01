@@ -1,0 +1,226 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -293,4 +293,10 @@
+  * process's pointers explicitly (Guest.tr). */
+ 
++/* The top quarter of guest RAM backs demand-paged translations. No EL0
++ * identity mapping covers this pool. The low allocator receives only the
++ * prefix, and per-process page tables explicitly map individual frames. */
++#define FRAME_CHUNK (2UL << 20)
++static uintptr_t frame_begin, frame_end;
++static unsigned char *frame_used;
+ static uintptr_t lx_lo = 0x200000, lx_hi = 0;
+ #define PG_EL0 (1UL << 6)
+@@ -444,5 +450,6 @@
+ {
+     uint64_t address = Long_val(va), frame = Long_val(pa);
+-    if ((address & 4095) || (frame & 4095) || frame < lx_lo || frame >= lx_hi ||
++    if ((address & 4095) || (frame & 4095) || frame < frame_begin || frame >= frame_end ||
++        !frame_used[(frame - frame_begin) / FRAME_CHUNK] ||
+         !((address >= lx_lo && address < lx_hi) ||
+           (address >= (1ULL << 33) && address < (1ULL << 40))))
+@@ -509,5 +516,16 @@
+     lx_lo = Long_val(lo);
+     lx_hi = Long_val(hi);
+-    return Val_unit;
++    if (!frame_used || lx_hi != frame_begin)
++        caml_failwith("browser: inconsistent low memory bounds");
++    return Val_unit;
++}
++
++/* Raw copies can receive a translated private frame. Translation covers
++ * one page at a time; contiguous physical neighbours may have other VAs. */
++static void check_frame_span(uintptr_t addr, long len)
++{
++    if (len < 0 || (addr < frame_begin && (uintptr_t)len > frame_begin - addr) ||
++        (addr >= frame_begin && addr < frame_end && (uintptr_t)len > 4096 - (addr & 4095)))
++        caml_raise_constant(*caml_named_value("lx_fault"));
+ }
+ 
+@@ -515,6 +533,18 @@
+ {
+     uintptr_t a = (uintptr_t)Long_val(addr);
+-    if (len < 0 || a < lx_lo || (lx_hi && (a > lx_hi || (uintptr_t)len > lx_hi - a)))
++    check_frame_span(a, len);
++    if (len < 0 || a < lx_lo || (!frame_end || a > frame_end || (uintptr_t)len > frame_end - a))
+         caml_raise_constant(*caml_named_value("lx_fault"));
++}
++/* Check the original virtual span before software address translation.
++ * Internal frame copies use the raw physical primitives below. */
++value browser_check_virtual(value address, value length)
++{
++    uintptr_t a = Long_val(address);
++    long n = Long_val(length);
++    if (n < 0 || (n && a < frame_end &&
++        (a >= frame_begin || (uintptr_t)n > frame_begin - a)))
++        caml_raise_constant(*caml_named_value("lx_fault"));
++    return Val_unit;
+ }
+ #define CHECK(a, n) check((a), (n))
+@@ -556,6 +586,7 @@
+     const uint8_t *p = ADDR(addr);
+     long m = Long_val(max), i = 0;
+-    if (lx_hi && (uintptr_t)p + m > lx_hi)
+-        m = lx_hi - (uintptr_t)p;
++    uintptr_t end = (uintptr_t)p < frame_begin ? frame_begin : (((uintptr_t)p | 4095) + 1);
++    if ((uintptr_t)m > end - (uintptr_t)p)
++        m = end - (uintptr_t)p;
+     while (i < m && p[i])
+         i++;
+@@ -644,7 +675,15 @@
+     struct solo5_user_memory_info info;
+     if (solo5_user_memory_acquire("guest", &info) == SOLO5_R_OK) {
++        if (!frame_used) {
++            uintptr_t end = (info.address + info.size) & ~(FRAME_CHUNK - 1);
++            size_t chunks = info.size / (4 * FRAME_CHUNK);
++            if (!chunks || !(frame_used = calloc(chunks, 1)))
++                caml_failwith("browser: cannot initialize private frame allocator");
++            frame_begin = end - chunks * FRAME_CHUNK;
++            frame_end = end;
++        }
+         r = caml_alloc_tuple(2);
+         Store_field(r, 0, Val_long(info.address));
+-        Store_field(r, 1, Val_long(info.address + info.size));
++        Store_field(r, 1, Val_long(frame_begin));
+         CAMLreturn(caml_alloc_some(r));
+     }
+@@ -653,4 +692,33 @@
+ }
+ 
++/* High-memory and fork CoW allocators both request aligned 2 MiB
++ * chunks. A chunk belongs to one address space until its teardown. */
++value browser_frame_alloc(value align, value size)
++{
++    if (Long_val(align) != FRAME_CHUNK || Long_val(size) != FRAME_CHUNK)
++        caml_failwith("browser: unexpected frame allocation size");
++    for (uintptr_t addr = frame_begin; addr < frame_end; addr += FRAME_CHUNK) {
++        size_t i = (addr - frame_begin) / FRAME_CHUNK;
++        if (!frame_used[i]) {
++            frame_used[i] = 1;
++            memset((void *)addr, 0, FRAME_CHUNK);
++            return Val_long(addr);
++        }
++    }
++    return Val_long(0);
++}
++
++value browser_frame_release(value address, value size)
++{
++    uintptr_t addr = Long_val(address);
++    if (addr < frame_begin || addr >= frame_end)
++        return Val_false;
++    size_t i = (addr - frame_begin) / FRAME_CHUNK;
++    if (addr % FRAME_CHUNK || Long_val(size) != FRAME_CHUNK || !frame_used[i])
++        caml_failwith("browser: invalid frame release");
++    frame_used[i] = 0;
++    return Val_true;
++}
++
+ /* Raw console output, bypassing OCaml channels. */
+ extern void solo5_console_write(const char *buf, size_t size);
+--- a/lx/kernel_image.ml
++++ b/lx/kernel_image.ml
+@@ -871,4 +871,6 @@
+     (('a1, 'a3) image_action, 'a2) Soma_effect.progress Soma_effect.t **)
+ 
++external release_private_chunk : int -> int -> bool = "browser_frame_release"
++
+ let release_ranges ops ranges next =
+   Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic iter_ranges),
+@@ -878,4 +880,5 @@
+         Obj.magic iter (fun pat ->
+           let (address, length) = pat in
++          if release_private_chunk address length then () else
+           (if Gradual_rt.is_exc_value ops
+            then
+--- a/lx/kernel_memory_root.ml
++++ b/lx/kernel_memory_root.ml
+@@ -219,4 +219,9 @@
+     Uint63.t) * (hvm -> Uint63.t -> Uint63.t -> Uint63.t -> unit))) * ((proc
+     -> hvm) * child_factory))) Soma_effect.entry **)
++
++external frame_alloc : int -> int -> int = "browser_frame_alloc"
++
++let allocate_private_chunk alignment size =
++  match frame_alloc alignment size with 0 -> None | address -> Some address
+ 
+ let providers invalid =
+@@ -241,5 +246,5 @@
+     ((Obj.magic guest_fault), (Obj.magic ()))), (fun fault ->
+     let memory =
+-      Obj.magic make_memory0 (Obj.magic as_allocator alloc_aligned) invalid
++      Obj.magic make_memory0 allocate_private_chunk invalid
+         fault zero copy0 map0 unmap0
+     in
+--- a/lx/guest_memory.ml
++++ b/lx/guest_memory.ml
+@@ -1504,5 +1504,8 @@
+ (** val xl : 'a1 intrinsics -> 'a1 -> Uint63.t -> Uint63.t **)
+ 
++external check_virtual : int -> int -> unit = "browser_check_virtual"
++
+ let xl native sp address =
++  check_virtual address 1;
+   if paged native sp address
+   then add1 ((Gradual_rt.check native).native_page sp address)
+@@ -1516,4 +1519,5 @@
+ 
+ let tr native address =
++  check_virtual address 1;
+   match (Gradual_rt.check native).current () with
+   | Some sp -> xl native sp address
+@@ -1621,4 +1625,5 @@
+ 
+ let pieces_with native beginning0 length0 callback0 next =
++  check_virtual beginning0 length0;
+   match (Gradual_rt.check native).current () with
+   | Some space ->
+@@ -1632,4 +1637,5 @@
+ 
+ let strlen_with native address maximum0 next =
++  check_virtual address 1;
+   match (Gradual_rt.check native).current () with
+   | Some space -> String_length (space, address, zero, maximum0, next)
+@@ -1762,4 +1768,5 @@
+ 
+ let peek native address count next =
++  check_virtual address count;
+   if le count zero
+   then next ""
+@@ -1820,4 +1827,5 @@
+ 
+ let get_u64 native address next =
++  check_virtual address 8;
+   Get64_raw ((tr native address), next)
+ 
+@@ -2392,4 +2400,6 @@
+ 
+ let public_memmove native storage0 destination source count =
++  check_virtual destination count;
++  check_virtual source count;
+   (if Gradual_rt.is_exc_value storage0
+    then
+@@ -2425,4 +2435,5 @@
+ 
+ let public_get64 native storage0 address =
++  check_virtual address 8;
+   (if Gradual_rt.is_exc_value storage0
+    then
+@@ -2437,4 +2448,5 @@
+ 
+ let public_get32 native storage0 address =
++  check_virtual address 4;
+   (if Gradual_rt.is_exc_value storage0
+    then
+@@ -2455,4 +2467,5 @@
+ 
+ let public_set64 native storage0 address value =
++  check_virtual address 8;
+   (if Gradual_rt.is_exc_value storage0
+    then
+@@ -2471,4 +2484,5 @@
+ 
+ let public_set32 native storage0 address value =
++  check_virtual address 4;
+   (if Gradual_rt.is_exc_value storage0
+    then

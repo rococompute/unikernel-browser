@@ -18,8 +18,9 @@ with (build / "kykeon-build.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     subprocess.run(["rsync", "-a", "--delete", "--exclude=/_build", "--exclude=/dist",
                     "--exclude=/.extract", "--exclude=/.receipts", f"{source}/", f"{tree}/"], check=True)
-    subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime/el0.patch")],
-                   cwd=tree, check=True)
+    for name in ("el0.patch", "private-frames.patch"):
+        subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime" / name)],
+                       cwd=tree, check=True)
     kernel = tree / "lx/kernel.ml"
     text = kernel.read_text()
     anchor = "module Runtime = Kernel_runtime\n"
