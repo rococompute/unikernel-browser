@@ -145,7 +145,7 @@ module Browser_credentials = struct
       else ret (-2)
     | 221, Some ns when ns.fs.root <> None -> ret (-13)
     | 220, None when allowed_clone (a 0) ->
-      let ns = fresh 1 1000 1000 false in
+      let ns = fresh ~pid_admin:(a 0 land pid_flag <> 0) 1 1000 1000 false in
       Lwt.with_value pending (Some (th.proc, ns, a 0 land pid_flag <> 0)) (fun () -> fallback th nr)
     | (48 | 56 | 79), _ when List.mem (path th) ["/proc/self/ns/user"; "/proc/self/ns/pid"] ||
         (member = None && path th = "/proc/self/setgroups") ->
@@ -170,9 +170,14 @@ module Browser_credentials = struct
       (* Dispatch namespaced operations explicitly. The base kernel assumes
          a single UID and cannot enforce these credentials on its own. *)
       match nr with
-      | 220 when (a 0 land (lnot 0x80000)) = 0x4311 && (ids th.proc).space <> None &&
-                 a 1 <> 0 && (a 0 land 0x80000 = 0 || a 3 <> 0) ->
-        Lwt.with_value fs_child (Some th.proc) (fun () ->
+      | 220 when (ids th.proc).space <> None &&
+                 ((a 0 land (lnot 0x80000) = 0x4311 && a 1 <> 0 &&
+                   (a 0 land 0x80000 = 0 || a 3 <> 0)) ||
+                  (a 0 = pid_flag lor 17 && ns.effective land sys_admin <> 0 &&
+                   List.length (ids th.proc).ancestors < 31)) ->
+        let new_pid = a 0 land pid_flag <> 0 in
+        let fs = if new_pid then {root=ns.fs.root} else ns.fs in
+        Lwt.with_value pending (Some (th.proc, {ns with fs}, new_pid)) (fun () ->
           Lwt.map (fun result -> if result <= 0 then result else
             match Hashtbl.find_opt procs result with
             | Some child -> pid_for th.proc (ids child) | None -> -10)
@@ -257,7 +262,7 @@ module Browser_credentials = struct
       | 97 when a 0 = flag ->
         (match ns.uid, ns.gid with
          | Some u, Some g when ns.depth < 32 && threads th.proc = 1 ->
-           let nested = fresh ~fs:ns.fs (ns.depth + 1) u g ns.deny_groups in
+           let nested = fresh ~fs:ns.fs ~pid_admin:((ids th.proc).space <> None) (ns.depth + 1) u g ns.deny_groups in
            nested.no_new_privs <- ns.no_new_privs;
            attach th.proc nested; ret 0
          | _ -> ret (-1))

@@ -7,6 +7,7 @@ module Browser_userns = struct
   let setgid = 1 lsl 6
   let setuid = 1 lsl 7
   let sys_chroot = 1 lsl 18
+  let sys_admin = 1 lsl 21
   type fs = { mutable root : Vfs.node option }
   type ns = {
     fs : fs;
@@ -22,27 +23,29 @@ module Browser_userns = struct
   end)
   let members : ns Members.t = Members.create 16
   type pid_space = { node : Vfs.node; mutable next : int }
-  type pid = { global : int; local : int; space : pid_space option }
+  type pid = { global : int; local : int; space : pid_space option; ancestors : (pid_space * int) list }
   let processes : pid Members.t = Members.create 16
   let ids p = match Members.find_opt processes p with
     | Some id -> id
-    | None -> let n = p.process_state.Process.proc_pid in {global=n; local=n; space=None}
+    | None -> let n = p.process_state.Process.proc_pid in {global=n; local=n; space=None; ancestors=[]}
   let pid_for receiver sender = match (ids receiver).space, sender.space with
     | None, _ -> sender.global
     | Some a, Some b when a == b -> sender.local
-    | _ -> 0
+    | Some a, _ -> (match List.find_opt (fun (space, _) -> space == a) sender.ancestors with
+      | Some (_, n) -> n | None -> 0)
   let local_child parent local =
     Hashtbl.fold (fun global child found ->
       if child.process_state.Process.proc_ppid = (ids parent).global &&
          pid_for parent (ids child) = local then Some global else found) procs None
-  let fs_child : proc Lwt.key = Lwt.new_key ()
   let pid_flag = 0x20000000
   let allowed_clone flags = flags = flag lor 17 || flags = flag lor pid_flag lor 17
   let boot_pid_ns = lazy (Vfs.new_file ~mode:0o100444 "")
   let pending : (proc * ns * bool) Lwt.key = Lwt.new_key ()
-  let fresh ?(fs={root=None}) depth uid gid deny_groups = { fs;
+  let fresh ?(fs={root=None}) ?(pid_admin=false) depth uid gid deny_groups =
+    let caps = setuid lor setgid lor sys_chroot lor (if pid_admin then sys_admin else 0) in
+    { fs;
     parent_uid = uid; parent_gid = gid; depth; uid = None; gid = None;
-    deny_groups; permitted = setuid lor setgid lor sys_chroot; effective = setuid lor setgid lor sys_chroot;
+    deny_groups; permitted = caps; effective = caps;
     no_new_privs = false; identity = Vfs.new_file ~mode:0o100444 "";
   }
   let initial = lazy (Vfs.new_file ~mode:0o100444 "")
@@ -57,20 +60,44 @@ module Browser_userns = struct
     (match parent, Lwt.get pending with
      | Some p, Some (creator, ns, new_pid) when p == creator ->
        attach child ns;
-       if new_pid then begin
-         let space = {node = Vfs.new_file ~mode:0o100444 ""; next=2} in
-         Members.replace processes child {global=child.process_state.Process.proc_pid; local=1; space=Some space}
-       end
-     | Some p, _ ->
-       (match lookup p, (ids p).space, Lwt.get fs_child with
-        | Some ns, Some space, Some owner when owner == p ->
-          attach child {ns with fs=ns.fs};
-          let local = space.next in
-          space.next <- local + 1;
-          Members.replace processes child {global=child.process_state.Process.proc_pid; local; space=Some space}
-        | _ -> Option.iter (attach child) (lookup p))
+       let parent_id = ids p in
+       let allocate space =
+         let n = space.next in space.next <- n + 1; space, n in
+       let inherited = match parent_id.space with
+         | None -> []
+         | Some space -> List.map allocate (space :: List.map fst parent_id.ancestors) in
+       let levels = if new_pid then
+           ({node=Vfs.new_file ~mode:0o100444 ""; next=2}, 1) :: inherited
+         else inherited in
+       (match levels with
+        | [] -> ()
+        | (space,local) :: ancestors ->
+          Members.replace processes child {global=child.process_state.Process.proc_pid;
+                                            local; space=Some space; ancestors})
+     | Some p, _ -> Option.iter (attach child) (lookup p)
      | _ -> ());
     child
 end
 
 let new_proc = Browser_userns.make_child
+
+(* Namespace init owns the lifetime of every process visible inside it. *)
+let proc_exit p status =
+  let open Browser_userns in
+  let id = ids p in
+  (match id.space with
+   | Some space when p.process_state.Process.proc_status = None ->
+     if id.local = 1 then
+       Hashtbl.iter (fun _ child ->
+         if child != p && pid_for p (ids child) > 0 then proc_exit child 9) procs
+     else
+       let init = Hashtbl.fold (fun _ candidate found ->
+         let other = ids candidate in
+         match other.space with
+         | Some s when s == space && other.local = 1 -> Some other.global
+         | _ -> found) procs None in
+       Option.iter (fun parent -> Hashtbl.iter (fun _ child ->
+         if child.process_state.Process.proc_ppid = id.global then
+           child.process_state <- {child.process_state with Process.proc_ppid=parent}) procs) init
+   | _ -> ());
+  proc_exit p status

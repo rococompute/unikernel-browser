@@ -136,6 +136,11 @@ static int seal_filesystem(void *unused) {
     return chroot("/proc/self/fdinfo") || chdir("/");
 }
 
+static int nested_pid_init(void *unused) {
+    (void)unused;
+    return getpid() == 1 && getppid() == 0 ? 0 : 1;
+}
+
 static int pid_namespace_init(void *arg) {
     int sock = *(int *)arg;
     if (getpid() != 1 || getppid() != 0 || syscall(SYS_gettid) != 1) return 1;
@@ -150,6 +155,16 @@ static int pid_namespace_init(void *arg) {
     if (child <= 1 || waitpid(child, &status, 0) != child || status) return 4;
     if (open("/usr/bin/probe", O_RDONLY) >= 0 || errno != ENOENT) return 5;
     if (access("/proc", F_OK) == 0 || errno != ENOENT) return 6;
+    struct __user_cap_header_struct hdr = {.version = _LINUX_CAPABILITY_VERSION_3};
+    struct __user_cap_data_struct caps[2] = {0};
+    caps[0].effective = caps[0].permitted = 1U << CAP_SYS_ADMIN;
+    if (syscall(SYS_capset, &hdr, caps)) return 7;
+    child = clone(nested_pid_init, stack + sizeof(stack), CLONE_NEWPID | SIGCHLD, NULL);
+    if (child <= 2 || waitpid(child, &status, 0) != child || status) return 8;
+    caps[0].effective = caps[0].permitted = 0;
+    if (syscall(SYS_capset, &hdr, caps)) return 9;
+    if (clone(nested_pid_init, stack + sizeof(stack), CLONE_NEWPID | SIGCHLD, NULL) != -1 ||
+        errno != EPERM) return 10;
     struct iovec iov = {.iov_base = data, .iov_len = 1};
     struct msghdr msg = {.msg_iov = &iov, .msg_iovlen = 1};
     return sendmsg(sock, &msg, 0) == 1 ? 0 : 3;
