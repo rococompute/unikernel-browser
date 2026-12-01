@@ -67,7 +67,7 @@ module Browser_credentials = struct
     if result > 0 then file.pos <- result;
     result
 
-  let capability th ns nr =
+  let capability th member nr =
     let a = reg th in
     let hdr = a 0 and data = a 1 in
     if Guest.get_u32 hdr <> 0x20080522 then
@@ -75,15 +75,16 @@ module Browser_credentials = struct
     else if Guest.get_u32 (hdr + 4) <> 0 && Guest.get_u32 (hdr + 4) <> (ids th.proc).local then -1
     else if nr = 90 then begin
       Guest.memset data 0 24;
-      Guest.set_u32 data ns.effective; Guest.set_u32 (data + 4) ns.permitted; 0
+      Option.iter (fun ns -> Guest.set_u32 data ns.effective; Guest.set_u32 (data + 4) ns.permitted) member; 0
     end else
       let e = Guest.get_u32 data and p = Guest.get_u32 (data + 4) in
+      let available = match member with None -> 0 | Some ns -> ns.permitted in
       if !trace then Logs.info (fun m -> m
         "userns[%d] capset effective=%#x permitted=%#x available=%#x"
-        th.tid e p ns.permitted);
+        th.tid e p available);
       if Guest.peek (data + 8) 16 <> String.make 16 '\000' ||
-         p land (lnot ns.permitted) <> 0 || e land (lnot p) <> 0 then -1
-      else (ns.effective <- e; ns.permitted <- p; 0)
+         p land (lnot available) <> 0 || e land (lnot p) <> 0 then -1
+      else (Option.iter (fun ns -> ns.effective <- e; ns.permitted <- p) member; 0)
 
   let fd_for th path flags kind =
     let f = mkobj ~fl:(flags land 3) kind in
@@ -139,6 +140,15 @@ module Browser_credentials = struct
   external protect_private_page : int -> int -> int -> bool -> bool = "browser_protect_private_page"
 
   let snapshotted = Members.create 16
+
+  let private_frame p address =
+    let state = p.process_state in
+    if not (Members.mem snapshotted p) then None else
+    match state.Process.proc_gspace, state.Process.proc_hvm with
+    | Some g, Some high ->
+      if address >= g.Guest.lo && address < g.Guest.hi then Some (address + g.Guest.delta)
+      else Hashtbl.find_opt high.high_state.Memory.space_pages address
+    | _ -> None
 
   let snapshot_private_pages parent child =
     let source = parent.process_state and target = child.process_state in
@@ -249,6 +259,7 @@ module Browser_credentials = struct
         Guest.memset buf 0 128;
         Guest.set_u32 (buf + 16) 0o40555;
         Guest.set_u32 (buf + 20) (2 + threads th.proc); ret 0
+    | (90 | 91), _ -> ret (capability th member nr)
     | _, None -> fallback th nr
     | _, Some ns ->
       (* Dispatch namespaced operations explicitly. The base kernel assumes
@@ -301,7 +312,8 @@ module Browser_credentials = struct
         else if a 0 = 38 && a 1 = 1 then (ns.no_new_privs <- true; ret 0)
         else if a 0 = 39 && a 1 = 0 then ret (Bool.to_int ns.no_new_privs)
         else ret (-22)
-      | 98 when a 1 land 128 <> 0 && owns_mapping th (a 0 land (lnot 4095)) 4096 &&
+      | 98 when a 1 land 128 <> 0 && (owns_mapping th (a 0 land (lnot 4095)) 4096 ||
+                private_frame th.proc (a 0 land (lnot 4095)) <> None) &&
                 List.mem (a 1 land 0x7f) [0; 1; 9; 10] -> fallback th nr
       | 73 when a 1 >= 0 && a 1 <= 1024 ->
         if a 3 = 0 then fallback th nr else if a 4 <> 8 then ret (-22) else
@@ -347,10 +359,7 @@ module Browser_credentials = struct
       | 226 when a 1 = 4096 && a 0 land 4095 = 0 && List.mem (a 2) [1;3] &&
                  Members.mem snapshotted th.proc ->
         let state = th.proc.process_state in
-        let g = Option.get state.Process.proc_gspace and high = Option.get state.Process.proc_hvm in
-        let owned = if a 0 >= g.Guest.lo && a 0 < g.Guest.hi then Some (a 0 + g.Guest.delta)
-          else Hashtbl.find_opt high.high_state.Memory.space_pages (a 0) in
-        (match owned with
+        (match private_frame th.proc (a 0) with
          | Some frame -> ret (if protect_private_page state.Process.proc_space (a 0) frame (a 2 = 3)
                              then 0 else -13)
          | None when owns_mapping th (a 0) (a 1) -> fallback th nr
@@ -361,14 +370,13 @@ module Browser_credentials = struct
       | 261 when a 0 = 0 && a 2 = 0 -> fallback th nr
       | 25 when List.mem (a 1) [0; 1; 2; 3; 1030] -> fallback th nr
       | 61 when (match get_fd th.proc (a 0) with Some fd -> fd.obj.opath = "/proc/self/fd" | _ -> false) -> fallback th nr
-      | 23 | 24 | 57 | 80 | 93 | 94 | 113 | 160 | 134 | 135 | 139 | 169 | 436 ->
+      | 23 | 24 | 57 | 80 | 93 | 94 | 113 | 132 | 160 | 134 | 135 | 139 | 169 | 436 ->
         fallback th nr
       | 174 | 175 -> ret (visible ns.uid)
       | 176 | 177 -> ret (visible ns.gid)
       | 148 | 150 ->
         let id = visible (if nr = 148 then ns.uid else ns.gid) in
         for i = 0 to 2 do Guest.set_u32 (a i) id done; ret 0
-      | 90 | 91 -> ret (capability th ns nr)
       | 97 when a 0 = flag ->
         (match ns.uid, ns.gid with
          | Some u, Some g when ns.depth < 32 && threads th.proc = 1 ->
