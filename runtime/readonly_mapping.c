@@ -67,3 +67,14 @@ value browser_map_shared_page(value root, value address, value backing, value wr
         (Bool_val(writable) ? 0 : (PG_RO | BROWSER_READONLY));
     return Val_true;
 }
+
+/* A disk read during ELF loading can fill a contiguous low mapping directly. */
+value browser_elf_load_buffer(value addr, value length)
+{
+    uintptr_t start = Long_val(addr);
+    long size = Long_val(length);
+    if (size <= 0 || start < lx_lo || start >= lx_hi || (uintptr_t)size > lx_hi - start)
+        caml_raise_constant(*caml_named_value("lx_fault"));
+    return caml_ba_alloc_dims(CAML_BA_UINT8 | CAML_BA_C_LAYOUT | CAML_BA_EXTERNAL,
+                              1, (void *)start, (intnat)size);
+}
