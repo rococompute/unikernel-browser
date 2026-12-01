@@ -606,7 +606,7 @@ value browser_snapshot_run(value parent, value child, value first, value end)
 
 value browser_matches_snapshot(value root, value address, value frame)
 {
-    uint64_t *slot = pgt_slot((uint64_t *)Long_val(root), Long_val(address), 0);
+    uint64_t *slot = pgt_walk((uint64_t *)Long_val(root), Long_val(address), 0);
     return Val_bool(slot && (*slot & (PG_ADDR_MASK | PG_EL0 | PG_RO | 3)) ==
         ((uintptr_t)Long_val(frame) | PG_EL0 | PG_RO | PG_PAGE));
 }

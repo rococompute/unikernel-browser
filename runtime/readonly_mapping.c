@@ -20,7 +20,7 @@ value browser_explicit_readonly(value root, value address)
 {
     uintptr_t addr = Long_val(address);
     if (!Long_val(root) || addr >= (UINT64_C(1) << 40)) return Val_false;
-    uint64_t *slot = pgt_slot((uint64_t *)Long_val(root), addr, 0);
+    uint64_t *slot = pgt_walk((uint64_t *)Long_val(root), addr, 0);
     return Val_bool(slot && (*slot & BROWSER_READONLY));
 }
 

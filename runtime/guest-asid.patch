@@ -46,7 +46,7 @@
  static void ttbr0_switch(uint64_t t)
  {
 +    /* One vCPU and one user ASID. Reuse translations only for the same
-+     * root, until its next kernel page-table walk or destruction. */
++     * root, until its next potentially destructive edit or destruction. */
 +    if (use_user_asid) {
 +        if (t == lx_default_ttbr) {
 +            __asm__ volatile("dsb ish\n msr ttbr0_el1, %0\n isb" :: "r"(t) : "memory");
@@ -90,29 +90,50 @@
 +        retire_user_asid();
      browser_drop_snapshot((uintptr_t)pgd);
      if (pgd)
-@@ -441,4 +492,7 @@
- static uint64_t *pgt_slot(uint64_t *pgd, uint64_t va, int alloc)
+@@ -439,5 +490,5 @@
+
+ /* The PTE slot for [va] (VA_BITS = 40: levels 0-3), allocating tables. */
+-static uint64_t *pgt_slot(uint64_t *pgd, uint64_t va, int alloc)
++static uint64_t *pgt_walk(uint64_t *pgd, uint64_t va, int alloc)
  {
+     uint64_t *t = pgd;
+@@ -465,4 +516,12 @@
+ }
+
++static uint64_t *pgt_slot(uint64_t *pgd, uint64_t va, int alloc)
++{
 +    /* The in-slice disk pager only publishes previously invalid leaves. */
 +    if (!on_user_root && cached_user_root && cached_user_root == (uintptr_t)pgd)
 +        retire_user_asid();
-     uint64_t *t = pgd;
-     for (int level = 0; level < 3; level++) {
-@@ -477,5 +531,5 @@
++    return pgt_walk(pgd, va, alloc);
++}
++
+ /* Demand-paged high memory: map the page at [va] to frame [pa]. */
+ value lx_space_map(value vpgd, value va, value pa)
+@@ -474,8 +533,13 @@
+           (address >= (1ULL << 33) && address < (1ULL << 40))))
+         return Val_false;
+-    uint64_t *slot = pgt_slot((uint64_t *)(uintptr_t)Long_val(vpgd), address, 1);
++    /* Publishing a previously invalid leaf cannot replace a cached mapping.
++     * For block splits and valid leaves, invalidate before editing. */
++    uint64_t *pgd = (uint64_t *)(uintptr_t)Long_val(vpgd);
++    uint64_t *slot = pgt_walk(pgd, address, 0);
++    if (!slot || *slot)
++        slot = pgt_slot(pgd, address, 1);
      if (!slot)
          return Val_false;
 -    *slot = ((uint64_t)Long_val(pa) & PG_ADDR_MASK) | PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_EL0 | PG_PXN;
 +    *slot = ((uint64_t)Long_val(pa) & PG_ADDR_MASK) | PG_PAGE | PG_LEAF_ATTRS | PG_NORMAL | PG_EL0 | PG_PXN;
      __asm__ __volatile__("dsb ishst" ::: "memory");
      return Val_true;
-@@ -496,5 +550,5 @@
+@@ -496,5 +560,5 @@
      lx_install();
      if (!lx_default_ttbr)
 -        __asm__ __volatile__("mrs %0, ttbr0_el1" : "=r"(lx_default_ttbr));
 +        read_kernel_ttbr();
      /* Programs without a private CoW/high mapping also need an EL0 view.
       * The tender's identity map is exclusively for kernel execution. */
-@@ -525,6 +579,6 @@
+@@ -525,6 +589,6 @@
          if ((context->pstate & 0x1f) || !browser_disk_fault(t, context)) break;
          sync_snapshot_code();
 -        /* Publish the newly valid leaf before retrying. Page-table switches
