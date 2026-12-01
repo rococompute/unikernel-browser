@@ -13,4 +13,11 @@ KYKEON_IMAGE="$PWD/_build/browser.hvt" "$kykeon/scripts/run.sh" "$stage/disk.tar
 zig cc -target aarch64-linux-musl -static -O2 tests/exec-text.c -o "$stage/text-probe"
 "$kykeon/scripts/mkrootfs.sh" "$stage/text.tar" "$stage/text-probe=/usr/bin/text-probe"
 KYKEON_IMAGE="$PWD/_build/browser.hvt" "$kykeon/scripts/run.sh" "$stage/text.tar" \
-  --cmd=/usr/bin/text-probe --console=raw --stdin-null --timeout=20
+  --cmd=/usr/bin/text-probe --console=raw --stdin-null --timeout=20 --trace >"$stage/text.log" 2>&1 || {
+    cat "$stage/text.log"
+    exit 1
+  }
+cat "$stage/text.log"
+grep -q 'disk-backed ELF text:' "$stage/text.log"
+grep -q 'Disk-backed ELF text survived fork' "$stage/text.log"
+grep -q 'solo5_exit(0)' "$stage/text.log"

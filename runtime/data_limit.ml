@@ -144,6 +144,7 @@ module Browser_data = struct
         match state.Process.proc_gspace with
         | Some g when g.Guest.lo = g.hi && g.cow_lo = g.cow_hi &&
             exec_disk state.proc_space lo hi (off + h.off + (lo - base)) ->
+          if !trace then Logs.info (fun m -> m "disk-backed ELF text: %d full pages" ((hi-lo)/4096));
           p.process_state <- Process.with_gspace state (Some {g with Guest.cow_lo=lo; cow_hi=hi})
         | _ -> ()
       end
