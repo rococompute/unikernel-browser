@@ -1,0 +1,15 @@
+--- a/lx/guest_memory.ml
++++ b/lx/guest_memory.ml
+@@ -1584,6 +1584,11 @@
+ let piece_window native space position stop =
+   if paged native space position
+-  then (match checked_page_piece position stop with
++  then if position >= 0 && position < stop && stop <= high_top then
++    (* An address in the browser's guest window fits in a signed word,
++       including its next page boundary. Clamp the piece to this page. *)
++    let count = min (stop - position) (4096 - (position land 4095)) in
++    (position + count, count)
++  else (match checked_page_piece position stop with
+         | Some p -> let (_, count) = p in ((add1 position count), count)
+         | None ->
+           let ending0 =
