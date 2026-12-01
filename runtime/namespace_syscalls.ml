@@ -261,7 +261,13 @@ module Browser_credentials = struct
         else ret (-22)
       | 98 when a 1 land 128 <> 0 && owns_mapping th (a 0 land (lnot 4095)) 4096 &&
                 List.mem (a 1 land 0x7f) [0; 1; 9; 10] -> fallback th nr
-      | 73 when a 1 >= 0 && a 1 <= 1024 && a 3 = 0 -> fallback th nr
+      | 73 when a 1 >= 0 && a 1 <= 1024 ->
+        if a 3 = 0 then fallback th nr else if a 4 <> 8 then ret (-22) else
+        let mask = Guest.get_u64 (a 3) land (lnot ((1 lsl 8) lor (1 lsl 18))) in
+        let previous = th.sigmask in
+        Lwt.finalize (fun () -> th.sigmask <- mask;
+          if List.exists (fun s -> mask land (1 lsl (s-1)) = 0) th.pending then ret (-4)
+          else fallback th nr) (fun () -> th.sigmask <- previous; Lwt.return_unit)
       | 199 when a 0 = 1 && a 2 = 0 &&
                  List.mem (a 1 land (lnot 0x80800)) [1; 5] -> fallback th nr
       | (206 | 63 | 64) when (match get_fd th.proc (a 0) with

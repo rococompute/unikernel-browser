@@ -170,6 +170,31 @@ static int pid_namespace_init(void *arg) {
     return sendmsg(sock, &msg, 0) == 1 ? 0 : 3;
 }
 
+static void check_descriptor_packet(void) {
+    int sv[2], fds[2], received = -1;
+    CHECK(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sv) == 0 && pipe(fds) == 0);
+    union { struct cmsghdr align; char bytes[CMSG_SPACE(sizeof(int))]; } ctrl = {0};
+    char byte = 'R';
+    struct iovec iov = {&byte, 1};
+    struct msghdr msg = {.msg_iov = &iov, .msg_iovlen = 1, .msg_control = ctrl.bytes,
+                         .msg_controllen = sizeof(ctrl)};
+    struct cmsghdr *h = CMSG_FIRSTHDR(&msg);
+    h->cmsg_len = CMSG_LEN(sizeof(int));
+    h->cmsg_level = SOL_SOCKET;
+    h->cmsg_type = SCM_RIGHTS;
+    memcpy(CMSG_DATA(h), &fds[1], sizeof(int));
+    CHECK(sendmsg(sv[0], &msg, 0) == 1);
+    close(fds[1]);
+    CHECK(recvmsg(sv[1], &msg, MSG_CMSG_CLOEXEC) == 1);
+    h = CMSG_FIRSTHDR(&msg);
+    CHECK(h && h->cmsg_len == CMSG_LEN(sizeof(int)) && h->cmsg_type == SCM_RIGHTS);
+    memcpy(&received, CMSG_DATA(h), sizeof(int));
+    CHECK(fcntl(received, F_GETFD) == FD_CLOEXEC && write(received, "X", 1) == 1);
+    close(received);
+    CHECK(read(fds[0], &byte, 1) == 1 && byte == 'X' && read(fds[0], &byte, 1) == 0);
+    close(fds[0]); close(sv[0]); close(sv[1]);
+}
+
 static int check_reaper(void) {
     int sync[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, sync)) return 11;
@@ -279,6 +304,7 @@ int main(int argc, char **argv) {
     check_private_pages();
     check_packet_credentials();
     check_pid_namespace();
+    check_descriptor_packet();
     check_frame_reuse();
     char stack[65536];
     int ns_status;
