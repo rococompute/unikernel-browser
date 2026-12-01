@@ -58,7 +58,11 @@ module Browser_data = struct
       | h :: t -> h :: emit t rest in
     edit spans
   let remove spans lo hi = cut spans lo hi (fun _ -> [])
-  let bytes spans = List.fold_left (fun sum s -> if s.charged then sum+s.hi-s.lo else sum) 0 spans
+  let bytes spans =
+    let rec total n = function
+      | [] -> n
+      | s :: rest -> total (if s.charged then n + s.hi - s.lo else n) rest in
+    total 0 spans
   let writable p addr =
     List.exists (fun s -> s.charged && s.lo <= addr && addr < s.hi) (get p).vm.spans
   let readonly p addr =
@@ -275,7 +279,10 @@ module Browser_data = struct
     let vm = state.vm in
     Lwt_mutex.with_lock vm.lock (fun () ->
       let old = vm.spans in
-      let used = bytes old + heap th.proc in
+      let finite = state.soft <> Int64.minus_one in
+      let old_bytes = if finite then bytes old else 0 in
+      let used = old_bytes + heap th.proc in
+      let delta spans = if finite && spans != old then bytes spans - old_bytes else 0 in
       let commit delta update =
         if not (fits state used delta) then ret (-12)
         else Lwt.map (fun rc ->
@@ -298,7 +305,7 @@ module Browser_data = struct
         let stack_reservation = a 3 = 0x20022 && a 2 = 0 in
         let data = eligible && charged (a 2) in
         let rest = if fixed then remove old addr (checked_end addr len) else old in
-        commit ((if data then len else 0) + bytes rest - bytes old) (fun result ->
+        commit ((if data then len else 0) + delta rest) (fun result ->
           let hi = result+len in
           if eligible && a 3 land 32 <> 0 then forget_inheritance th.proc result hi;
           if eligible && a 3 land 32 <> 0 && result >= Mem.lo && hi <= !Mem.hi then
@@ -317,7 +324,7 @@ module Browser_data = struct
         if a 1 = 0 then fallback th nr else
         let updated = cut old (a 0) (checked_end (a 0) (a 1))
             (fun s -> [{s with charged=charged (a 2); readonly=a 2 = 1; stack_guard=s.stack_guard && a 2 = 0}]) in
-        commit (bytes updated - bytes old) (fun _ -> updated)
+        commit (delta updated) (fun _ -> updated)
       | _ -> (* mremap needs one mapping with the same attributes throughout. *)
         let addr = a 0 and old_end = checked_end (a 0) (a 1) and len = checked_end 0 (a 2) in
         let parts = List.filter (fun s -> s.lo < old_end && addr < s.hi) old in
