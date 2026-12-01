@@ -156,7 +156,7 @@ module Browser_credentials = struct
   external matches_snapshot : int -> int -> int -> bool = "browser_matches_snapshot"
 
   external snapshot_run : int -> int -> int -> int -> int = "browser_snapshot_run"
-  external low_snapshot : int -> int -> int = "browser_low_snapshot" [@@noalloc]
+  external low_snapshot : int -> int -> int = "browser_low_snapshot"
   external low_count : int -> int = "browser_low_count" [@@noalloc]
   external low_run : int -> int -> (int * int) option = "browser_low_run"
 

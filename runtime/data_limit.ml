@@ -122,6 +122,33 @@ module Browser_data = struct
       let start = bias+h.vaddr in
       Some {lo=down start; hi=up (start+h.memsz); charged=h.flags land 3 = 2; readonly=false; stack_guard=false}) headers
 
+  external exec_disk : int -> int -> int -> int -> bool = "browser_exec_disk"
+
+  let install_text p node bias (headers:Elf.phdr list) =
+    let valid_segment (h:Elf.phdr) =
+      bias >= 0 && bias <= !Mem.hi && h.vaddr >= 0 && h.vaddr <= !Mem.hi - bias &&
+      h.memsz >= 0 && h.memsz <= !Mem.hi - bias - h.vaddr in
+    match node.Vfs.kind, List.find_opt (fun (h:Elf.phdr) ->
+      h.typ = 1 && h.flags = 5 && h.filesz > 32 * 1024 * 1024) headers with
+    | Vfs.File {data=Vfs.Disk {off; size}}, Some h when valid_segment h &&
+        off >= 0 && size >= h.filesz && off <= max_int - size && h.off >= 0 &&
+        h.off <= size - h.filesz && h.memsz >= h.filesz ->
+      let base = bias + h.vaddr in
+      let lo = up base and hi = down (base + h.filesz) in
+      let conflicts (other:Elf.phdr) = other != h && other.typ = 1 && other.memsz <> 0 &&
+        (not (valid_segment other) ||
+         (bias + other.vaddr < hi && bias + other.vaddr + other.memsz > lo)) in
+      if lo >= Mem.lo && lo < hi && not (List.exists conflicts headers) then begin
+        ignore (ensure_hvm p);
+        let state = p.process_state in
+        match state.Process.proc_gspace with
+        | Some g when g.Guest.lo = g.hi && g.cow_lo = g.cow_hi &&
+            exec_disk state.proc_space lo hi (off + h.off + (lo - base)) ->
+          p.process_state <- Process.with_gspace state (Some {g with Guest.cow_lo=lo; cow_hi=hi})
+        | _ -> ()
+      end
+    | _ -> ()
+
   let providers loader lookup stack claim =
     let load,setup = Kernel_exec_elf.providers loader lookup stack claim in
     let load p node = Lwt.bind (load p node) (fun image ->
@@ -136,7 +163,8 @@ module Browser_data = struct
               match Vfs.lookup ~cwd:"/" name with
               | None -> Lwt.fail (Vfs.Err 2)
               | Some n -> Lwt.map (fun (_,_,_,_,ph) -> elf_ranges image.Elf.interp_base ph) (Elf.parse n)) in
-        Lwt.map (fun other -> (get p).vm <- new_vm (main @ other); image) ranges)) in
+        Lwt.map (fun other -> (get p).vm <- new_vm (main @ other);
+          install_text p node (image.Elf.prog_entry-entry) headers; image) ranges)) in
     load,setup
 
   let mapping fallback th nr =

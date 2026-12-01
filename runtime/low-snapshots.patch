@@ -22,7 +22,7 @@
 @@ -1340,4 +1340,6 @@
      'a1 option -> Uint63.t -> Uint63.t -> ('a1, Uint63.t) memory_action **)
 
-+external low_snapshot : int -> int -> int = "browser_low_snapshot" [@@noalloc]
++external low_snapshot : int -> int -> int = "browser_low_snapshot"
 +
  let page high space address =
    match high with

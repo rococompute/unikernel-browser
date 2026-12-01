@@ -9,3 +9,8 @@ python3 -c 'import sys; sys.stdout.buffer.write(bytes(range(251)) * 1536)' > "$s
 "$kykeon/scripts/mkrootfs.sh" "$stage/disk.tar" "$stage/probe=/usr/bin/probe" "$stage/pattern=/pattern"
 KYKEON_IMAGE="$PWD/_build/browser.hvt" "$kykeon/scripts/run.sh" "$stage/disk.tar" \
   --cmd=/usr/bin/probe --console=raw --stdin-null --timeout=20
+
+zig cc -target aarch64-linux-musl -static -O2 tests/exec-text.c -o "$stage/text-probe"
+"$kykeon/scripts/mkrootfs.sh" "$stage/text.tar" "$stage/text-probe=/usr/bin/text-probe"
+KYKEON_IMAGE="$PWD/_build/browser.hvt" "$kykeon/scripts/run.sh" "$stage/text.tar" \
+  --cmd=/usr/bin/text-probe --console=raw --stdin-null --timeout=20

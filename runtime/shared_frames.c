@@ -123,6 +123,7 @@ static struct snap_page *snap_intern(const uint64_t *data, uint64_t sample)
     *p = (struct snap_page){.slab=s, .index=64*word+bit, .hash=hash, .bucket=bucket, .next=*head};
     s->pages[p->index] = p;
     memcpy((void *)snap_address(p), data, 4096);
+    __builtin___clear_cache((char *)snap_address(p), (char *)snap_address(p) + 4096);
     *head = p;
     return p;
 }
@@ -162,9 +163,16 @@ static uintptr_t *low_slot(uintptr_t root, uintptr_t page, int create)
     return *band ? &(*band)[n % 512] : NULL;
 }
 
+static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page, uintptr_t *record);
+
 value browser_low_snapshot(value root, value address)
 {
     uintptr_t *slot = low_slot(Long_val(root), Long_val(address), 0);
+    if (slot && (*slot & 1)) {
+        uintptr_t frame = materialize_disk_page(Long_val(root), Long_val(address), slot);
+        if (!frame) caml_raise_constant(*caml_named_value("lx_fault"));
+        return Val_long(frame);
+    }
     return Val_long(slot ? *slot : 0);
 }
 
@@ -266,6 +274,111 @@ static uint64_t snap_hash(const uint64_t *data)
     return hash ^ (hash >> 32);
 }
 
+#include "hvt_abi.h"
+#define FILE_PAGE (UINT64_C(1) << 56)
+/* The root archive stays immutable while the guest runs. An odd snapshot
+ * entry encodes a byte offset into that archive until the page is touched. */
+static struct solo5_block_info disk_info;
+static solo5_handle_t disk_handle;
+static uint8_t *disk_buffer;
+static size_t disk_window;
+
+static int open_snapshot_disk(void)
+{
+    if (disk_buffer) return 1;
+    if (solo5_block_acquire("rootfs", &disk_handle, &disk_info) != SOLO5_R_OK)
+        return 0;
+    size_t sector = disk_info.block_size;
+    if (!sector || sector > (2UL << 20) || sector % sizeof(uint64_t)) return 0;
+    disk_window = ((16384 + sector - 1) / sector + 1) * sector;
+    disk_buffer = malloc(disk_window);
+    return disk_buffer != NULL;
+}
+
+static const uint64_t *disk_page_bytes(uintptr_t offset)
+{
+    static uintptr_t cached;
+    static size_t valid;
+    if (offset > disk_info.capacity || disk_info.capacity - offset < 4096)
+        return NULL;
+    if (offset < cached || offset - cached > valid || valid - (offset - cached) < 4096) {
+        cached = offset - offset % disk_info.block_size;
+        valid = 0;
+        size_t length = disk_window;
+        if (length > disk_info.capacity - cached) length = disk_info.capacity - cached;
+        /* A page can straddle a sector larger than the read-ahead window. */
+        if (length < offset - cached + 4096) return NULL;
+        volatile struct hvt_hc_block_read rd = {
+            .handle = disk_handle, .offset = cached, .len = length, .data = disk_buffer
+        };
+        hvt_do_hypercall(HVT_HYPERCALL_BLOCK_READ, &rd);
+        if (rd.ret != SOLO5_R_OK || rd.len != length) return NULL;
+        valid = length;
+    }
+    return (const uint64_t *)(disk_buffer + (offset - cached));
+}
+
+static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page, uintptr_t *record)
+{
+    uintptr_t offset = *record >> 1;
+    const uint64_t *bytes = disk_page_bytes(offset);
+    if (!bytes) return 0;
+    struct snap_batch *holds = snap_hold_space(root);
+    if (!holds) return 0;
+    struct snap_page *p = snap_intern(bytes, snap_sample(bytes));
+    if (!p) return 0;
+    ++p->refs;
+    holds->pages[holds->count++] = p;
+    uintptr_t frame = snap_address(p);
+    *record = frame;
+    uint64_t *slot = pgt_slot((uint64_t *)root, page, 0);
+    if (slot && (*slot & FILE_PAGE) && !(*slot & 3))
+        *slot = (*slot & ~FILE_PAGE) | frame | PG_PAGE;
+    return frame;
+}
+
+/* Register the full pages of an executable's disk-backed PT_LOAD. */
+value browser_exec_disk(value vroot, value vstart, value vstop, value voffset)
+{
+    uintptr_t root = Long_val(vroot), first = Long_val(vstart), stop = Long_val(vstop);
+    uintptr_t offset = Long_val(voffset);
+    if (!root || first < lx_lo || stop > lx_hi || first >= stop ||
+        ((first | stop) & 4095) || (offset & 7) || offset > UINTPTR_MAX / 2 ||
+        stop - first > UINTPTR_MAX / 2 - offset || !open_snapshot_disk() ||
+        offset > disk_info.capacity || stop - first > disk_info.capacity - offset)
+        return Val_false;
+
+    /* Reserve everything before changing any leaf. A failed registration
+     * leaves the eagerly loaded executable available for ordinary forks. */
+    uint64_t mask = PG_ADDR_MASK | PG_EL0 | PG_RO | PG_UXN | BROWSER_READONLY | 3;
+    for (uintptr_t page = first; page < stop; page += 4096) {
+        uintptr_t *record = low_slot(root, page, 1);
+        uint64_t *slot = pgt_slot((uint64_t *)root, page, 1);
+        if (!record || *record || !slot || (*slot & mask) != (page | PG_EL0 | PG_PAGE))
+            return Val_false;
+    }
+    for (uintptr_t page = first; page < stop; page += 4096, offset += 4096) {
+        uint64_t *slot = pgt_slot((uint64_t *)root, page, 0);
+        *low_slot(root, page, 0) = (offset << 1) | 1;
+        *slot = (*slot & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+    }
+    snap_root_for(root, 0)->low_count += (stop - first) / 4096;
+    return Val_true;
+}
+
+/* A translation fault on an invalid file-backed leaf makes only that leaf
+ * present. A write must still take the regular copy-on-write fault. */
+static int browser_disk_fault(uintptr_t root, struct lx_ctx *ctx)
+{
+    unsigned ec = ctx->esr >> 26;
+    if ((ec != 0x20 && ec != 0x24) || (ctx->esr & 63) != 7) return 0;
+    uintptr_t page = ctx->far & ~(uintptr_t)4095;
+    uintptr_t *record = low_slot(root, page, 0);
+    if (!record || !(*record & 1)) return 0;
+    uint64_t *slot = pgt_slot((uint64_t *)root, page, 0);
+    return slot && (*slot & FILE_PAGE) && !(*slot & 3) && materialize_disk_page(root, page, record);
+}
+
 /* prior is the immutable backing recorded by the parent. A read-only PTE
  * qualifies for copy-on-write only if that backing still matches it. */
 value browser_snapshot_page(value parent, value child, value address, value prior)
@@ -275,9 +388,18 @@ value browser_snapshot_page(value parent, value child, value address, value prio
     if (page >= lx_lo && page < lx_hi) {
         record = low_slot(Long_val(child), page, 1);
         if (!record) return Val_long(-1);
-        if (*record) return Val_long(*record);
+        if (*record) return Val_long((*record & 1) ? 1 : *record);
     }
     uint64_t *src = pgt_slot((uint64_t *)Long_val(parent), page, 1);
+    if (record && src && (*src & FILE_PAGE) && !(*src & 3)) {
+        uintptr_t *old = low_slot(Long_val(parent), page, 0);
+        uint64_t *dst = pgt_slot((uint64_t *)Long_val(child), page, 1);
+        if (!dst || !old || !(*old & 1)) return Val_long(-1);
+        *record = *old;
+        *dst = *src;
+        ++snap_root_for(Long_val(child), 0)->low_count;
+        return Val_long(1);
+    }
     if (!src || (*src & 3) != PG_PAGE || !(*src & PG_EL0)) return Val_long(0);
     uintptr_t phys = *src & PG_ADDR_MASK;
     if (record && (*src & PG_RO)) prior = browser_low_snapshot(parent, address);
