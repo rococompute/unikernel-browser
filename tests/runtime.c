@@ -492,6 +492,12 @@ int main(int argc, char **argv) {
     CHECK((getauxval(AT_HWCAP) & HWCAP_CPUID) == 0);
     check_guest_mode();
     puts("Guest signal frame records AArch64 EL0");
+    char *zero = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    CHECK(zero != MAP_FAILED);
+    memset(zero, 0x5a, 8192);
+    CHECK(mmap(zero, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
+               -1, 0) == zero);
+    CHECK(zero[0] == 0 && zero[8191] == 0 && munmap(zero, 8192) == 0);
     check_shared_file_views();
     check_private_pages();
     check_packet_credentials();

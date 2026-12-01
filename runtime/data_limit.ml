@@ -153,6 +153,8 @@ module Browser_data = struct
         let rest = if fixed then remove old addr (checked_end addr len) else old in
         commit ((if data then len else 0) + bytes rest - bytes old) (fun result ->
           let hi = result+len in
+          if eligible && a 3 land 32 <> 0 && result >= Mem.lo && hi <= !Mem.hi then
+            Guest.memset result 0 len;
           if fixed then remove_views th.proc addr (addr+len);
           let rest = remove old result hi in
           if eligible then {lo=result; hi; charged=data; readonly=false} :: rest else rest)
