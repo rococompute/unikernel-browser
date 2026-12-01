@@ -145,11 +145,19 @@ value browser_snapshot_page(value parent, value child, value address, value prio
     uint64_t *dst = pgt_slot((uint64_t *)Long_val(child), page, 1);
     if (!dst) return Val_long(-1);
     const uint64_t *data = (const uint64_t *)phys;
-    uint64_t hash = UINT64_C(14695981039346656037), nonzero = 0;
-    for (size_t i = 0; i < 512; ++i) {
-        nonzero |= data[i];
-        hash = (hash ^ data[i]) * UINT64_C(1099511628211);
+    /* Independent lanes let the CPU overlap the four multiply chains.
+     * The hash selects candidates only; snap_equal verifies the contents. */
+    uint64_t lanes[4] = {0};
+    uint64_t nonzero = 0;
+    for (size_t i = 0; i < 512; i += 4) {
+        for (size_t j = 0; j < 4; ++j) {
+            nonzero |= data[i + j];
+            lanes[j] = (lanes[j] ^ data[i + j]) * UINT64_C(1099511628211);
+        }
     }
+    uint64_t hash = lanes[0];
+    for (size_t j = 1; j < 4; ++j)
+        hash = (hash ^ lanes[j]) * UINT64_C(1099511628211);
     uintptr_t frame;
     if (!nonzero) {
         if (!snap_zero)
