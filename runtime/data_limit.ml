@@ -6,26 +6,68 @@ module Browser_data = struct
   module Members = Browser_userns.Members
   type span = { lo:int; hi:int; charged:bool; readonly:bool; stack_guard:bool }
   type view = { start:int; stop:int; backing:int; writable:bool }
-  type protections = { readonly_spans:span list; guards:span list }
-  (* Build the fault lookup lists only when a thread faults in this map. *)
-  let protections spans = lazy {
-    readonly_spans=List.filter (fun s -> s.readonly) spans;
-    guards=List.filter (fun s -> s.stack_guard) spans;
-  }
-  let bytes spans =
-    let rec total n = function
-      | [] -> n
-      | s :: rest -> total (if s.charged then n + s.hi - s.lo else n) rest in
-    total 0 spans
-  type vm = { mutable views:view list; mutable spans:span list;
-              mutable protected:protections Lazy.t; mutable charge:int Lazy.t; lock:Lwt_mutex.t }
+  (* Forks share this sorted array. Updates allocate a new array, so a child
+     retains its snapshot. Overlapping ELF ranges require a linear lookup. *)
+  type spans = { items:span array; disjoint:bool; charged_bytes:int }
+  let contribution s = if s.charged then s.hi - s.lo else 0
+
+  let of_list list =
+    let items = Array.of_list list in
+    Array.stable_sort (fun a b -> Int.compare a.lo b.lo) items;
+    let previous_end = ref min_int in
+    let disjoint = Array.for_all (fun s ->
+      let separated = !previous_end <= s.lo && s.lo < s.hi in
+      previous_end := s.hi;
+      separated) items in
+    let charged_bytes = Array.fold_left (fun total s -> total + contribution s) 0 items in
+    {items; disjoint; charged_bytes}
+
+  let lower_bound items pred =
+    let rec search lo hi =
+      if lo = hi then lo else
+        let mid = lo + (hi - lo) / 2 in
+        if pred items.(mid) then search lo mid else search (mid + 1) hi in
+    search 0 (Array.length items)
+
+  let splice spans first last replacement =
+    let n = Array.length replacement and items = spans.items in
+    let old_len = Array.length items in
+    let length = old_len - (last - first) + n in
+    let out = if length = 0 then [||] else
+      Array.make length (if n > 0 then replacement.(0) else items.(0)) in
+    Array.blit items 0 out 0 first;
+    Array.blit replacement 0 out first n;
+    Array.blit items last out (first + n) (old_len - last);
+    let total = ref spans.charged_bytes in
+    for i = first to last - 1 do
+      total := !total - contribution items.(i)
+    done;
+    Array.iter (fun s -> total := !total + contribution s) replacement;
+    {items=out; disjoint=spans.disjoint; charged_bytes= !total}
+
+  let add_span s spans =
+    let items = spans.items in
+    let i = lower_bound items (fun r -> r.lo >= s.lo) in
+    let disjoint = spans.disjoint && s.lo < s.hi &&
+      (i = 0 || items.(i - 1).hi <= s.lo) &&
+      (i = Array.length items || s.hi <= items.(i).lo) in
+    { (splice spans i i [|s|]) with disjoint }
+
+  let matches spans addr pred =
+    if spans.disjoint then
+      let i = lower_bound spans.items (fun s -> s.hi > addr) in
+      i < Array.length spans.items && spans.items.(i).lo <= addr && pred spans.items.(i)
+    else Array.exists (fun s -> s.lo <= addr && addr < s.hi && pred s) spans.items
+
+  type vm = { mutable views:view list; mutable spans:spans;
+              lock:Lwt_mutex.t }
   type limits = { mutable soft:int64; mutable hard:int64; mutable vm:vm }
-  let new_vm ?(views=[]) spans = {views; spans; protected=protections spans; charge=lazy (bytes spans); lock=Lwt_mutex.create ()}
+  let new_vm ?(views=[]) spans = {views; spans; lock=Lwt_mutex.create ()}
   let table = Members.create 16
   let get p = match Members.find_opt table p with
     | Some state -> state
     | None ->
-      let state = {soft=Int64.minus_one; hard=Int64.minus_one; vm=new_vm []} in
+      let state = {soft=Int64.minus_one; hard=Int64.minus_one; vm=new_vm (of_list [])} in
       Members.add table p state; state
   let sharing = Lwt.new_key ()
   let child ?parent () =
@@ -43,32 +85,26 @@ module Browser_data = struct
     lo + up length
   let charged prot = prot land 6 = 2
   let cut spans lo hi middle =
-    let overlaps s = s.lo < hi && lo < s.hi in
-    (* The suffix following the last overlap can be shared unchanged. *)
-    let rec suffix last = function
-      | [] -> last
-      | s :: rest -> suffix (if overlaps s then rest else last) rest in
-    let keep = suffix spans spans in
-    let[@tail_mod_cons] rec edit pending =
-      if pending == keep then keep else match pending with
-      | [] -> []
-      | s :: rest when not (overlaps s) -> s :: edit rest
-      | s :: rest ->
-        let l = max s.lo lo and h = min s.hi hi in
-        let pieces = middle {s with lo=l; hi=h} @
-          (if h < s.hi then [{s with lo=h}] else []) in
-        if s.lo < l then {s with hi=l} :: emit pieces rest else emit pieces rest
-    and[@tail_mod_cons] emit pieces rest = match pieces with
-      | [] -> edit rest
-      | h :: t -> h :: emit t rest in
-    edit spans
+    let replace s =
+      let l = max s.lo lo and h = min s.hi hi in
+      (if s.lo < l then [{s with hi=l}] else []) @ middle {s with lo=l; hi=h} @
+      (if h < s.hi then [{s with lo=h}] else []) in
+    if spans.disjoint then begin
+      let start = lower_bound spans.items (fun s -> s.hi > lo) in
+      let stop = lower_bound spans.items (fun s -> s.lo >= hi) in
+      if stop <= start then spans else
+      let parts = ref [] in
+      for i = stop - 1 downto start do
+        parts := replace spans.items.(i) @ !parts
+      done;
+      splice spans start stop (Array.of_list !parts)
+    end else
+      of_list (Array.fold_right (fun s rest ->
+        if s.lo < hi && lo < s.hi then replace s @ rest else s::rest) spans.items [])
   let remove spans lo hi = cut spans lo hi (fun _ -> [])
-  let writable p addr =
-    List.exists (fun s -> s.charged && s.lo <= addr && addr < s.hi) (get p).vm.spans
-  let readonly p addr =
-    List.exists (fun s -> s.lo <= addr && addr < s.hi) (Lazy.force (get p).vm.protected).readonly_spans
-  let stack_guard p addr =
-    List.exists (fun s -> s.lo <= addr && addr < s.hi) (Lazy.force (get p).vm.protected).guards
+  let writable p addr = matches (get p).vm.spans addr (fun s -> s.charged)
+  let readonly p addr = matches (get p).vm.spans addr (fun s -> s.readonly)
+  let stack_guard p addr = matches (get p).vm.spans addr (fun s -> s.stack_guard)
   let heap p = let s = p.process_state in max 0 (up s.Process.proc_brk - s.Process.proc_brk_lo)
   let fits state used delta =
     delta <= 0 || Int64.unsigned_compare (Int64.add (Int64.of_int used) (Int64.of_int delta)) state.soft <= 0
@@ -262,7 +298,7 @@ module Browser_data = struct
               match Vfs.lookup ~cwd:"/" name with
               | None -> Lwt.fail (Vfs.Err 2)
               | Some n -> Lwt.map (fun (_,_,_,_,ph) -> elf_ranges image.Elf.interp_base ph) (Elf.parse n)) in
-        Lwt.map (fun other -> (get p).vm <- new_vm (main @ other);
+        Lwt.map (fun other -> (get p).vm <- new_vm (of_list (main @ other));
           if !previous = None then Option.iter (fun h ->
             ignore (install_segment ~deferred:false p node (image.Elf.prog_entry-entry) headers h))
             (List.find_opt (large_segment 5) headers);
@@ -285,20 +321,13 @@ module Browser_data = struct
     Lwt_mutex.with_lock vm.lock (fun () ->
       let old = vm.spans in
       let finite = state.soft <> Int64.minus_one in
-      let delta spans = if finite && spans != old then bytes spans - Lazy.force vm.charge else 0 in
+      let delta spans = if finite && spans != old then spans.charged_bytes - old.charged_bytes else 0 in
       let fits_delta delta = delta <= 0 || not finite ||
-        fits state (Lazy.force vm.charge + heap th.proc) delta in
+        fits state (old.charged_bytes + heap th.proc) delta in
       let commit delta update =
         if not (fits_delta delta) then ret (-12)
         else Lwt.map (fun rc ->
-          if rc >= 0 then begin
-            let spans = update rc in
-            if spans != old then begin
-              vm.spans <- spans;
-              vm.protected <- protections spans;
-              vm.charge <- lazy (bytes spans)
-            end
-          end;
+          if rc >= 0 then vm.spans <- update rc;
           rc) (fallback th nr) in
       match nr with
       | 214 ->
@@ -318,9 +347,9 @@ module Browser_data = struct
           if eligible && a 3 land 32 <> 0 && result >= Mem.lo && hi <= !Mem.hi then
             Guest.memset result 0 len;
           if fixed then remove_views th.proc addr (addr+len);
-          let rest = remove old result hi in
+          let rest = if fixed && result = addr then rest else remove old result hi in
           let stack_guard = stack_reservation && result >= Guest.high_base in
-          if eligible then {lo=result; hi; charged=data; readonly=false; stack_guard} :: rest else rest)
+          if eligible then add_span {lo=result; hi; charged=data; readonly=false; stack_guard} rest else rest)
       | 215 ->
         let lo = down (a 0) in
         let rest = remove old lo (checked_end lo (a 1)) in
@@ -334,13 +363,13 @@ module Browser_data = struct
         commit (delta updated) (fun _ -> updated)
       | _ -> (* mremap needs one mapping with the same attributes throughout. *)
         let addr = a 0 and old_end = checked_end (a 0) (a 1) and len = checked_end 0 (a 2) in
-        let parts = List.filter (fun s -> s.lo < old_end && addr < s.hi) old in
+        let parts = Array.fold_right (fun s rest -> if s.lo < old_end && addr < s.hi then s::rest else rest) old.items [] in
         match parts with
         | [] -> fallback th nr
         | [s] when s.lo <= addr && s.hi >= old_end ->
           let rest = remove old addr old_end in
           commit (if s.charged then len-(old_end-addr) else 0)
-            (fun result -> {s with lo=result;hi=result+len} :: rest)
+            (fun result -> add_span {s with lo=result;hi=result+len} rest)
         | _ -> ret (-14))
 
   let handle fallback th nr = match nr with
