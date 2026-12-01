@@ -69,7 +69,7 @@ static uintptr_t snap_address(const struct snap_page *p)
     return p->slab->base + 4096UL * p->index;
 }
 
-/* Both pages are aligned. Compare a cache line at a time so equal pages
+/* Both inputs are aligned to a 64-bit word. Compare a cache line at a time so equal pages
  * do not pay a branch for every byte in the freestanding libc memcmp. */
 static int snap_equal(const uint64_t *a, const uint64_t *b)
 {
@@ -363,6 +363,29 @@ static const uint8_t *archive_bytes(uint64_t handle, uint64_t offset, size_t siz
     return (const uint8_t *)(uintptr_t)view->block_view_gpa + offset;
 }
 
+/* Weak file origins for low identity pages. A collision only discards a
+ * hint. Guest writes and address reuse require a full comparison at fork. */
+#define ORIGIN_ENTRIES (1u << 15)
+struct file_origin { uintptr_t page, offset; };
+static struct file_origin file_origins[ORIGIN_ENTRIES];
+
+static struct file_origin *origin_slot(uintptr_t page)
+{
+    return &file_origins[(page >> 12) % ORIGIN_ENTRIES];
+}
+
+value browser_remember_read(value address, value file_offset, value length)
+{
+    uintptr_t start = Long_val(address), size = Long_val(length);
+    uintptr_t offset = Long_val(file_offset);
+    if (start < lx_lo || start >= lx_hi || size > lx_hi - start ||
+        ((offset - start) & 7)) return Val_unit;
+    for (uintptr_t page = (start + 4095) & ~(uintptr_t)4095;
+         page + 4096 <= start + size; page += 4096)
+        *origin_slot(page) = (struct file_origin){ page, offset + (page - start) };
+    return Val_unit;
+}
+
 /* The caller retains the view only as a source of reads. */
 value browser_root_view(value size)
 {
@@ -530,6 +553,21 @@ static value snapshot_page(value parent, value child, value address, value prior
         return Val_long(0);
     uint64_t *dst = pgt_slot((uint64_t *)Long_val(child), page, 1);
     if (!dst) return Val_long(-1);
+    if (record && !deferred && !(*src & PG_RO) && phys >= lx_lo && phys < lx_hi) {
+        const struct file_origin *origin = origin_slot(phys);
+        if (origin->page == phys && open_snapshot_disk()) {
+            const uint8_t *view = archive_bytes(disk_handle, origin->offset, 4096);
+            if (view && snap_equal((const uint64_t *)view, (const uint64_t *)phys)) {
+                uint64_t attrs = (*src & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+                /* Preserve permissions. An unaligned file page goes through
+                 * the existing pager when the child first accesses it. */
+                *dst = ((uintptr_t)view & 4095) ? attrs : attrs | (uintptr_t)view | PG_PAGE;
+                *record = (origin->offset << 1) | 1;
+                ++snap_root_for(Long_val(child), 0)->low_count;
+                return Val_long(1);
+            }
+        }
+    }
     struct snap_page *p = NULL;
     uint64_t hash = 0;
     int is_zero;

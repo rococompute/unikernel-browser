@@ -1,6 +1,6 @@
 --- a/lx/blk.ml
 +++ b/lx/blk.ml
-@@ -162,4 +162,60 @@
+@@ -162,4 +162,64 @@
      ((Soma_effect.call_callback ((Obj.magic policy_native), (Obj.magic ()))),
      (fun ops -> Soma_effect.return (Obj.magic run ops))))))
 +
@@ -34,6 +34,7 @@
 +      Lwt.bind (disk.read_sectors ((offset + prefix) / disk.sector) buffer) (fun () ->
 +        edge (len - tail) tail))
 +
++external remember_read : int -> int -> int -> unit = "browser_remember_read" [@@noalloc]
 +external root_view : int -> Cstruct.buffer option = "browser_root_view"
 +
 +let root_archive = ref None
@@ -52,7 +53,10 @@
 +let read_into_guest disk offset len addr =
 +  match subview disk offset len with
 +  | None -> read_guest_blocks disk offset len addr
-+  | Some view -> Guest.poke_cstruct addr view; Lwt.return_unit
++  | Some view ->
++    Guest.poke_cstruct addr view;
++    if len >= 4096 && identity_destination addr len then remember_read addr offset len;
++    Lwt.return_unit
 +
 +let read_string_blocks = read_string
 +let read_string disk offset len =

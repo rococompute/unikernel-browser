@@ -500,10 +500,43 @@ static void read_pattern(int fd, unsigned char *area, size_t length) {
     for (size_t i = 0; i < length; ++i) CHECK(area[i + 1] == (i + 37) % 251);
 }
 
+/* A fork can share a clean archive page. A private byte changed before
+ * fork must reach the child even when the rest of that page still matches. */
+static void check_file_backed_fork(int fd) {
+    const size_t length = 3 * 4096;
+    unsigned char *area = mmap(NULL, length, PROT_READ | PROT_WRITE,
+        MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    CHECK(area != MAP_FAILED && pread(fd, area, length, 0) == (ssize_t)length);
+    area[4096 + 1234] ^= 255;
+    int gate[2], status;
+    CHECK(pipe(gate) == 0);
+    pid_t child = fork();
+    CHECK(child >= 0);
+    if (!child) {
+        char ready;
+        close(gate[1]);
+        CHECK(read(gate[0], &ready, 1) == 1);
+        for (size_t i = 0; i < length; ++i)
+            CHECK(area[i] == ((i % 251) ^ (i == 4096 + 1234 ? 255 : 0)));
+        area[4096 + 1234] = 17;
+        area[8192] = 31;
+        CHECK(area[8192] == 31 && area[4096 + 1234] == 17);
+        _exit(0);
+    }
+    close(gate[0]);
+    area[0] = 29;
+    CHECK(write(gate[1], "x", 1) == 1);
+    close(gate[1]);
+    CHECK(waitpid(child, &status, 0) == child && status == 0);
+    CHECK(area[0] == 29 && area[4096 + 1234] == (((4096 + 1234) % 251) ^ 255));
+    CHECK(area[8192] == 8192 % 251 && munmap(area, length) == 0);
+}
+
 static void check_disk_copyout(void) {
     const size_t length = 300 * 1024 + 9;
     int fd = open("/pattern", O_RDONLY);
     CHECK(fd >= 0);
+    check_file_backed_fork(fd);
     unsigned char *area = mmap(NULL, length + 2, PROT_READ | PROT_WRITE,
         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     CHECK(area != MAP_FAILED);
