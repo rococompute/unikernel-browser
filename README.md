@@ -34,8 +34,8 @@ uses to detect namespace and IPC support.
 | HTTPS on Linux arm64 | The packaged browser fetched `https://example.com/` and returned the Example Domain page with certificate verification enabled |
 | Pathname Unix stream sockets in Solo5 | Two guest processes pass bind/listen/accept, bidirectional I/O and EOF checks |
 | User namespace probe in Solo5 | Chromium creates a child, maps its IDs, drops capabilities, enters a nested user namespace and reaps the child successfully |
-| Zygote boot handshake in Solo5 | Chromium accepts the boot packet and its sender PID. The zygote sees itself as PID 1 and its filesystem helper completes |
-| Headless DOM in Solo5 | The zygote exits during capability setup, before sending its ready message or rendering the JavaScript fixture |
+| Zygote handshake in Solo5 | Chromium accepts the boot and ready messages with their sender PIDs. The zygote receives child-launch requests with guest file descriptors |
+| Headless DOM in Solo5 | A utility-process fork exhausts the private-frame pool. The browser exits with status 191 before producing the expected DOM |
 
 The DOM test opens [calc.html](fixtures/calc.html), where JavaScript computes a value and inserts it into an initially empty output element. Both runners require a successful exit and the serialized element `<output>42</output>`. The Linux control uses a non-root process in a fresh network namespace. The guest uses the offline HVT launcher.
 
@@ -52,11 +52,14 @@ The runtime probe verifies that the sender sees PID 1 in its own PID namespace
 and that its parent receives the outer PID. It also checks that a
 `CLONE_FS` helper's root change restricts subsequent path lookups by its parent.
 
-The traced zygote enters a nested user namespace, reaps the filesystem helper,
-and audits its open descriptors. It then calls `capset` to retain
-`CAP_SYS_ADMIN` for creating per-child PID namespaces. The guest rejects that
-request with `EPERM`. The browser receives EOF while waiting for the second
-zygote message. See Chromium's [namespace sandbox setup](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.79/sandbox/policy/linux/sandbox_linux.cc)
+The zygote retains `CAP_SYS_ADMIN` within its guest user namespace so it can
+create a PID namespace per child. The init process and forked zygote
+synchronize on a Unix stream socket. The browser receives the 10-byte ready
+message from the forked zygote, then sends launch requests with
+`SCM_RIGHTS` over a sequenced-packet socket. The runtime tests check that a
+transferred descriptor works after the sender closes its copy and that
+`waitid` reports the child's namespace PID and exit status. See Chromium's
+[namespace sandbox setup](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.79/sandbox/policy/linux/sandbox_linux.cc)
 and [zygote host handshake](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.79/content/browser/zygote_host/zygote_host_impl_linux.cc).
 
 The [browser kernel patch](runtime/el0.patch) runs Linux programs at AArch64
@@ -73,14 +76,18 @@ and child, synchronizes their writes through pipes, and checks both values.
 It also checks that 512 successive children can allocate a fresh zeroed page
 and exit without exhausting the pool.
 
-Ordinary low memory still has a shared identity mapping. Fork can also
-borrow a live parent page table for inherited demand-paged contents. Full
-renderer isolation requires ownership checks for low mappings, stable
-fork-time contents for inherited private pages, and per-renderer PID and network
-namespace support. The default DOM test stops before starting a renderer.
+The Chromium fork path snapshots mapped private pages before the parent
+resumes. The regression changes two pages in the parent before allowing the
+child to read them. It checks the child's fork-time contents and verifies that
+its write to an initially zero page stays private.
 
-In a separate offline diagnostic with sandboxing disabled, Chromium got past
-the profile-singleton socket and its invalid-flag checks for `memfd_create`
-and `eventfd2`. It subsequently reported that it did not receive the zygote
-child's IPC ping. JavaScript execution in Chromium on Solo5 remains unverified.
-The pathname socket implementation covers local byte streams. The sequenced-packet path supports sender credentials. Ancillary file descriptor transfer remains outstanding.
+In a traced run the forked zygote used 81,541 private 4 KiB pages (about
+319 MiB) and shared read-only backing for 4,251 zero pages. Later the browser
+and zygote each attempted another fork with no 2 MiB frame chunks left.
+The zygote's `clone(CLONE_NEWPID | SIGCHLD)` returned `ENOMEM`. A child of
+the other zygote also received `SIGSEGV` during library initialization.
+The cause of that fault is still open. The guest JavaScript fixture has yet
+to pass.
+
+Full renderer isolation also requires enforcing ownership across the remaining
+low identity mappings and implementing network namespaces.
