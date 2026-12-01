@@ -78,6 +78,9 @@ module Browser_credentials = struct
       Guest.set_u32 data ns.effective; Guest.set_u32 (data + 4) ns.permitted; 0
     end else
       let e = Guest.get_u32 data and p = Guest.get_u32 (data + 4) in
+      if !trace then Logs.info (fun m -> m
+        "userns[%d] capset effective=%#x permitted=%#x available=%#x"
+        th.tid e p ns.permitted);
       if Guest.peek (data + 8) 16 <> String.make 16 '\000' ||
          p land (lnot ns.permitted) <> 0 || e land (lnot p) <> 0 then -1
       else (ns.effective <- e; ns.permitted <- p; 0)

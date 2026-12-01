@@ -143,7 +143,7 @@ static int pid_namespace_init(void *arg) {
     int fd = open("/proc/self/stat", O_RDONLY);
     if (fd < 0 || read(fd, data, sizeof(data)) < 3 || memcmp(data, "1 (", 3)) return 2;
     close(fd);
-    char stack[65536];
+    static _Alignas(16) char stack[65536];
     int flags = CLONE_FS | CLONE_VM | CLONE_VFORK | SIGCHLD;
     int child = clone(seal_filesystem, stack + sizeof(stack), flags, NULL);
     int status;

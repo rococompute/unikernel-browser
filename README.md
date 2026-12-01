@@ -34,7 +34,8 @@ uses to detect namespace and IPC support.
 | HTTPS on Linux arm64 | The packaged browser fetched `https://example.com/` and returned the Example Domain page with certificate verification enabled |
 | Pathname Unix stream sockets in Solo5 | Two guest processes pass bind/listen/accept, bidirectional I/O and EOF checks |
 | User namespace probe in Solo5 | Chromium creates a child, maps its IDs, drops capabilities, enters a nested user namespace and reaps the child successfully |
-| Headless DOM under Kykeon | The zygote sends its boot message. The host receives no sender credentials. The zygote also lacks its required PID namespace. The guest exits before rendering the fixture |
+| Zygote boot handshake in Solo5 | Chromium accepts the boot packet and its sender PID. The zygote sees itself as PID 1 and its filesystem helper completes |
+| Headless DOM in Solo5 | The zygote exits during capability setup, before sending its ready message or rendering the JavaScript fixture |
 
 The DOM test opens [calc.html](fixtures/calc.html), where JavaScript computes a value and inserts it into an initially empty output element. Both runners require a successful exit and the serialized element `<output>42</output>`. The Linux control uses a non-root process in a fresh network namespace. The guest uses the offline HVT launcher.
 
@@ -45,16 +46,18 @@ namespace. The runtime regression checks that the parent keeps its IDs,
 mapping writes are one-shot, and the child retains its namespace and
 `no_new_privs` across ELF exec.
 
-With default sandbox flags, the zygote re-execs Chromium and maps its ICU data
-and V8 snapshot. In a traced Solo5 run it sent a 12-byte boot message.
-The host received 12 bytes with `msg_controllen == 0`. Chromium's socket
-reader initializes the sender PID to -1 and the host requires a PID greater
-than 1. Independently, the guest reported `ENOENT` for
-`/proc/self/ns/pid` and the zygote launched with only `CLONE_NEWUSER`.
-Its sandbox code requires a new PID namespace whose init process sees PID 1.
-See the pinned Chromium [socket reader](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.79/base/posix/unix_domain_socket.cc),
-[zygote host](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.79/content/browser/zygote_host/zygote_host_impl_linux.cc)
-and [namespace sandbox checks](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.79/sandbox/policy/linux/sandbox_linux.cc).
+With the default sandbox enabled, the browser receives the 12-byte zygote boot
+packet with 32 bytes of ancillary data carrying the sender's credentials.
+The runtime probe verifies that the sender sees PID 1 in its own PID namespace
+and that its parent receives the outer PID. It also checks that a
+`CLONE_FS` helper's root change restricts subsequent path lookups by its parent.
+
+The traced zygote enters a nested user namespace, reaps the filesystem helper,
+and audits its open descriptors. It then calls `capset` to retain
+`CAP_SYS_ADMIN` for creating per-child PID namespaces. The guest rejects that
+request with `EPERM`. The browser receives EOF while waiting for the second
+zygote message. See Chromium's [namespace sandbox setup](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.79/sandbox/policy/linux/sandbox_linux.cc)
+and [zygote host handshake](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.79/content/browser/zygote_host/zygote_host_impl_linux.cc).
 
 The [browser kernel patch](runtime/el0.patch) runs Linux programs at AArch64
 EL0 and the Kykeon kernel at EL1. Guest page tables grant EL0 access only
@@ -73,12 +76,11 @@ and exit without exhausting the pool.
 Ordinary low memory still has a shared identity mapping. Fork can also
 borrow a live parent page table for inherited demand-paged contents. Full
 renderer isolation requires ownership checks for low mappings, stable
-fork-time contents for inherited private pages, and PID and network
+fork-time contents for inherited private pages, and per-renderer PID and network
 namespace support. The default DOM test stops before starting a renderer.
 
 In a separate offline diagnostic with sandboxing disabled, Chromium got past
 the profile-singleton socket and its invalid-flag checks for `memfd_create`
 and `eventfd2`. It subsequently reported that it did not receive the zygote
 child's IPC ping. JavaScript execution in Chromium on Solo5 remains unverified.
-The pathname socket implementation covers local byte streams. Ancillary
-descriptor and credential transfer are additional IPC requirements.
+The pathname socket implementation covers local byte streams. The sequenced-packet path supports sender credentials. Ancillary file descriptor transfer remains outstanding.
