@@ -63,7 +63,7 @@ value browser_map_shared_page(value root, value address, value backing, value wr
         pa < lx_lo || pa >= lx_hi || ((pa | va) & 4095)) return Val_false;
     uint64_t *slot = pgt_slot((uint64_t *)Long_val(root), va, 1);
     if (!slot) return Val_false;
-    *slot = pa | PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_EL0 | PG_PXN | PG_UXN |
+    *slot = pa | PG_PAGE | PG_LEAF_ATTRS | PG_NORMAL | PG_EL0 | PG_PXN | PG_UXN |
         (Bool_val(writable) ? 0 : (PG_RO | BROWSER_READONLY));
     return Val_true;
 }

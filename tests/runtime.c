@@ -195,20 +195,24 @@ static void check_private_pages(void) {
     if (pid == 0) {
         close(ready[0]);
         close(resume[1]);
-        page[0] = 17;
-        CHECK(write(ready[1], &byte, 1) == 1);
-        CHECK(read(resume[0], &byte, 1) == 1);
-        CHECK(page[0] == 17);
+        for (int turn = 0; turn < 8; ++turn) {
+            page[0] = 17 + turn;
+            CHECK(write(ready[1], &byte, 1) == 1);
+            CHECK(read(resume[0], &byte, 1) == 1);
+            CHECK(page[0] == 17 + turn);
+        }
         _exit(0);
     }
     close(ready[1]);
     close(resume[0]);
-    CHECK(read(ready[0], &byte, 1) == 1);
-    CHECK(page[0] == 0);
-    page[0] = 29;
-    CHECK(write(resume[1], &byte, 1) == 1);
+    for (int turn = 0; turn < 8; ++turn) {
+        CHECK(read(ready[0], &byte, 1) == 1);
+        CHECK(page[0] == (turn ? 28 + turn : 0));
+        page[0] = 29 + turn;
+        CHECK(write(resume[1], &byte, 1) == 1);
+    }
     CHECK(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
-    CHECK(page[0] == 29);
+    CHECK(page[0] == 36);
     CHECK(munmap(address, 4096) == 0);
     close(ready[0]);
     close(resume[1]);

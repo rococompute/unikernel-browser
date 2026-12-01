@@ -34,7 +34,7 @@ static int browser_install_vdso(uint64_t *root)
         memcpy((void *)vdso_frame, browser_vdso_bytes, sizeof(browser_vdso_bytes));
         __builtin___clear_cache((char *)vdso_frame, (char *)vdso_frame + sizeof(browser_vdso_bytes));
     }
-    uint64_t attrs = PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_EL0 | PG_RO | PG_PXN;
+    uint64_t attrs = PG_PAGE | PG_LEAF_ATTRS | PG_NORMAL | PG_EL0 | PG_RO | PG_PXN;
     *code = vdso_frame | attrs;
     *data = (vdso_frame + 4096) | attrs | PG_UXN;
     return 1;
