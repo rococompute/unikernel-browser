@@ -134,9 +134,32 @@ module Browser_credentials = struct
     Fun.protect ~finally:(fun () -> set_reg th index old)
       (fun () -> set_reg th index value; f ())
 
+  external clone_page_attrs : int -> int -> int -> bool = "browser_clone_page_attrs"
+
+  let snapshot_private_pages parent child =
+    let source = parent.process_state and target = child.process_state in
+    let high = Option.get target.Process.proc_hvm in
+    let window = Option.get target.Process.proc_gspace in
+    let snapshot page =
+      if (page < window.Guest.lo || page >= window.Guest.hi) &&
+         not (Hashtbl.mem high.high_state.Memory.space_pages page) then begin
+        ignore (hvm_page child page);
+        if not (clone_page_attrs source.Process.proc_space target.Process.proc_space page)
+        then raise Guest.Fault
+      end in
+    Option.iter (fun pages -> Hashtbl.iter (fun page _ -> snapshot page) pages)
+      high.high_state.Memory.space_parent_pages;
+    high.high_state <- {high.high_state with Memory.space_parent_pages=None};
+    let range (start,size) =
+      if start >= Mem.lo && start < !Mem.hi && size > 0 && size <= !Mem.hi-start then
+        for i = 0 to (Mem.round_up size / 4096)-1 do snapshot (start+i*4096) done in
+    List.iter range source.Process.proc_maps;
+    range (source.Process.proc_brk_lo,source.Process.proc_brk-source.Process.proc_brk_lo)
+
   let fork_in_namespace th flags stack ptid tls ctid =
     (* Kykeon's fallback borrows the parent image until child exit or exec.
        A reaper and its child must be able to rendezvous immediately. *)
+    ignore (ensure_hvm th.proc);
     let view = clone_effects.Clone.cow_state th.proc in
     if not (Clone.cow_allowed view) then begin
       if !trace then Logs.info (fun m -> m
@@ -149,8 +172,11 @@ module Browser_credentials = struct
         Clone.write_child32 = (fun child addr _ ->
           clone_effects.write_child32 child addr (ids child).local);
         make_cow = (fun parent child ->
-          if clone_effects.make_cow parent child then true
-          else (proc_exit child 9; Hashtbl.remove procs (ids child).global; raise (Vfs.Err 12)))
+          try
+            if not (clone_effects.make_cow parent child) then raise Guest.Fault;
+            snapshot_private_pages parent child; true
+          with Guest.Fault ->
+            proc_exit child 9; Hashtbl.remove procs (ids child).global; raise (Vfs.Err 12))
       } in
       Clone.launch ops Guest.r_sp Guest.r_tpidr th flags stack ptid tls ctid
 

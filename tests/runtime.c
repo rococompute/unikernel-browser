@@ -198,19 +198,25 @@ static void check_descriptor_packet(void) {
 static int check_reaper(void) {
     int sync[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, sync)) return 11;
+    volatile char *private_page = mmap((void *)(20UL << 30), 4096, PROT_READ | PROT_WRITE,
+        MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (private_page == MAP_FAILED) return 16;
+    private_page[0] = 42;
     pid_t worker = fork();
     if (worker < 0) return 12;
     if (!worker) {
         char byte;
         close(sync[1]);
-        _exit(read(sync[0], &byte, 1) == 1 && byte == 'C' && getppid() == 1 ? 37 : 1);
+        _exit(read(sync[0], &byte, 1) == 1 && byte == 'C' && getppid() == 1 && private_page[0] == 42 ? 37 : 1);
     }
+    private_page[0] = 17;
     close(sync[0]);
     if (send(sync[1], "C", 1, MSG_NOSIGNAL) != 1) return 13;
     close(sync[1]);
     siginfo_t info = {0};
     if (waitid(P_ALL, 0, &info, WEXITED) || info.si_pid != worker ||
         info.si_code != CLD_EXITED || info.si_status != 37) return 14;
+    munmap((void *)private_page, 4096);
     return 0;
 }
 

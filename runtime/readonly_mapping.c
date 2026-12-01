@@ -18,3 +18,18 @@ value browser_readonly_pages(value vroot, value vaddr, value vlength)
         *pgt_slot((uint64_t *)root, page, 0) |= PG_RO | PG_UXN;
     return Val_true;
 }
+
+/* Preserve the source PTE's access and execute permissions on an owned fork
+ * frame. Parent tables can contain 2 MiB blocks; pgt_slot splits them. */
+value browser_clone_page_attrs(value parent, value child, value address)
+{
+    if (!Long_val(parent) || !Long_val(child)) return Val_false;
+    uintptr_t page = Long_val(address);
+    uint64_t *src = pgt_slot((uint64_t *)Long_val(parent), page, 1);
+    uint64_t *dst = pgt_slot((uint64_t *)Long_val(child), page, 0);
+    if (!src || !dst || (*src & 3) != PG_PAGE || !(*src & PG_EL0) ||
+        (*dst & 3) != PG_PAGE || !(*dst & PG_EL0))
+        return Val_false;
+    *dst = (*dst & PG_ADDR_MASK) | (*src & ~PG_ADDR_MASK);
+    return Val_true;
+}
