@@ -363,6 +363,20 @@ static const uint8_t *archive_bytes(uint64_t handle, uint64_t offset, size_t siz
     return (const uint8_t *)(uintptr_t)view->block_view_gpa + offset;
 }
 
+/* The caller retains the view only as a source of reads. */
+value browser_root_view(value size)
+{
+    solo5_handle_t handle;
+    struct solo5_block_info info;
+    if (Long_val(size) <= 0 ||
+        solo5_block_acquire("rootfs", &handle, &info) != SOLO5_R_OK ||
+        info.capacity != (uint64_t)Long_val(size)) return Val_int(0);
+    const uint8_t *view = archive_bytes(handle, 0, info.capacity);
+    if (!view) return Val_int(0);
+    return caml_alloc_some(caml_ba_alloc_dims(CAML_BA_UINT8 | CAML_BA_C_LAYOUT | CAML_BA_EXTERNAL,
+                                              1, (void *)view, (intnat)info.capacity));
+}
+
 int browser_read_archive(uint64_t handle, uint64_t offset, void *dest, size_t len)
 {
     const uint8_t *src = archive_bytes(handle, offset, len);
@@ -571,6 +585,31 @@ value browser_snapshot_page(value parent, value child, value address, value prio
     return snapshot_page(parent, child, address, prior, 0);
 }
 
+/* Unchanged file leaves borrow immutable archive storage. They have no
+ * frame holds to acquire. Both the page table and low-slot index must
+ * remain in the same leaf array throughout each copy. */
+static size_t inherit_file_pages(uintptr_t parent, uintptr_t child, uintptr_t page,
+                                 uintptr_t stop, struct snap_root *dest)
+{
+    uint64_t *src = pgt_walk((uint64_t *)parent, page, 0);
+    uintptr_t *old = low_slot(parent, page, 0);
+    if (!src || !old || !(*src & FILE_PAGE) || !(*old & 1)) return 0;
+    size_t count = (stop - page) / 4096;
+    size_t leaves = 512 - ((page >> 12) & 511);
+    size_t records = 512 - (((page - lx_lo) >> 12) & 511);
+    if (count > leaves) count = leaves;
+    if (count > records) count = records;
+    uint64_t *dst = pgt_slot((uint64_t *)child, page, 1);
+    uintptr_t *out = low_slot(child, page, 1);
+    if (!dst || !out) return 0;
+    size_t n = 0;
+    while (n < count && (src[n] & FILE_PAGE) && (old[n] & 1) && !out[n]) ++n;
+    memcpy(dst, src, n * sizeof(*dst));
+    memcpy(out, old, n * sizeof(*out));
+    dest->low_count += n;
+    return n;
+}
+
 /* Ordinary forks construct a new identity map. Deferred text has no eager
  * identity copy, so transfer the parent's current leaves before scheduling
  * the child. A changed private page gets its current bytes and permissions. */
@@ -578,14 +617,21 @@ value browser_inherit_text(value parent, value child)
 {
     struct snap_root *source = snap_root_for(Long_val(parent), 0);
     if (!source || !source->deferred_count) return Val_true;
+    struct snap_root *dest = snap_root_for(Long_val(child), 1);
+    if (!dest) return Val_false;
     for (unsigned i = 0; i < source->deferred_count; ++i) {
         struct deferred_segment segment = source->deferred[i];
-        for (uintptr_t page = segment.start; page < segment.stop; page += 4096) {
+        for (uintptr_t page = segment.start; page < segment.stop;) {
+            size_t n = inherit_file_pages(Long_val(parent), Long_val(child), page, segment.stop, dest);
+            if (n) {
+                page += 4096 * n;
+                continue;
+            }
             if (Long_val(snapshot_page(parent, child, Val_long(page), Val_long(0), 1)) <= 0)
                 return Val_false;
+            page += 4096;
         }
     }
-    struct snap_root *dest = snap_root_for(Long_val(child), 0);
     memcpy(dest->deferred, source->deferred, sizeof(dest->deferred));
     dest->deferred_count = source->deferred_count;
     return Val_true;

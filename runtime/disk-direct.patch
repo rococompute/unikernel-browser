@@ -1,6 +1,6 @@
 --- a/lx/blk.ml
 +++ b/lx/blk.ml
-@@ -162,4 +162,34 @@
+@@ -162,4 +162,60 @@
      ((Soma_effect.call_callback ((Obj.magic policy_native), (Obj.magic ()))),
      (fun ops -> Soma_effect.return (Obj.magic run ops))))))
 +
@@ -33,5 +33,48 @@
 +    Lwt.bind (edge 0 prefix) (fun () ->
 +      Lwt.bind (disk.read_sectors ((offset + prefix) / disk.sector) buffer) (fun () ->
 +        edge (len - tail) tail))
++
++external root_view : int -> Cstruct.buffer option = "browser_root_view"
++
++let root_archive = ref None
++let root_device ~sector ~size read =
++  let disk = v ~sector ~size read in
++  root_archive := Option.map (fun buffer -> disk, Cstruct.of_bigarray buffer) (root_view size);
++  disk
++
++let subview disk offset len =
++  match !root_archive with
++  | Some (root, view) when disk == root && offset >= 0 && len > 0 && len <= disk.size &&
++                           offset <= disk.size - len -> Some (Cstruct.sub view offset len)
++  | _ -> None
++
++let read_guest_blocks = read_into_guest
++let read_into_guest disk offset len addr =
++  match subview disk offset len with
++  | None -> read_guest_blocks disk offset len addr
++  | Some view -> Guest.poke_cstruct addr view; Lwt.return_unit
++
++let read_string_blocks = read_string
++let read_string disk offset len =
++  match subview disk offset len with
++  | None -> read_string_blocks disk offset len
++  | Some view -> Lwt.return (Cstruct.to_string view)
 
  (** val soma_main :
+--- a/boot_outer_setup.ml
++++ b/boot_outer_setup.ml
+@@ -226,5 +226,5 @@
+ (* native boot_outer_setup_native.build_disk *)
+ let soma_native_626f6f745f6f757465725f73657475705f6e6174697665_6275696c645f6469736b : ((Uint63.t) * ((Uint63.t) * ((Uint63.t, (Cstruct.t, unit Soma_handles.promise) Soma_effect.callback) Soma_effect.callback))) -> (Lx.Blk.t) =
+-  fun (a0, (a1, a2)) -> Lx.Blk.v ~sector:a0 ~size:a1 a2
++  fun (a0, (a1, a2)) -> Lx.Blk.root_device ~sector:a0 ~size:a1 a2
+
+ (* native boot_outer_setup_native.int_of_int64 *)
+--- a/lx/blk.mli
++++ b/lx/blk.mli
+@@ -97,4 +97,5 @@
+
+ val v : factory Soma_effect.entry
++val root_device : factory Soma_effect.entry
+
+ val load :
