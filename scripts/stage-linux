@@ -36,4 +36,11 @@ for bin do
 done
 cp -L --parents /etc/ssl/certs/ca-certificates.crt /etc/fonts/fonts.conf /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf "$root"
 chown 1000:1000 "$root/home/browser"
-tar --blocking-factor=64 --format=ustar -cf /out/rootfs.tar -C "$root" .
+# Seven directory headers followed by the chrome header place its first
+# byte at offset 4096, so full ELF pages can map the read-only archive.
+cd "$root"
+{
+  printf '%s\0' . ./opt ./opt/chromium ./home ./home/browser ./tmp ./fixtures ./opt/chromium/chrome
+  find . ! -path . ! -path ./opt ! -path ./opt/chromium ! -path ./home \
+    ! -path ./home/browser ! -path ./tmp ! -path ./fixtures ! -path ./opt/chromium/chrome -print0
+} | tar --blocking-factor=64 --format=ustar -cf /out/rootfs.tar --no-recursion --null -T -

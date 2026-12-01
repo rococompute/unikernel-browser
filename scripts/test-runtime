@@ -12,8 +12,24 @@ KYKEON_IMAGE="$PWD/_build/browser.hvt" scripts/run-hvt "$stage/disk.tar" \
 
 test_exec_text() {
   zig cc -target aarch64-linux-musl "$@" -O2 tests/exec-text.c -o "$stage/text-probe"
-  "$kykeon/scripts/mkrootfs.sh" "$stage/text.tar" "$stage/text-probe=/usr/bin/text-probe"
-  KYKEON_IMAGE="$PWD/_build/browser.hvt" scripts/run-hvt "$stage/text.tar" \
+  # Put the ELF payload on a 4 KiB boundary and pad the device to 16 KiB.
+  # This exercises direct mappings on HVF and block reads on older tenders.
+  python3 - "$stage" <<'PYTHON'
+import io
+import sys
+import tarfile
+from pathlib import Path
+stage = Path(sys.argv[1])
+disk = stage / "text.tar"
+with tarfile.open(disk, "w", format=tarfile.USTAR_FORMAT) as archive:
+    padding = tarfile.TarInfo("alignment")
+    padding.size = 3072
+    archive.addfile(padding, io.BytesIO(bytes(padding.size)))
+    archive.add(stage / "text-probe", arcname="usr/bin/text-probe")
+with disk.open("ab") as out:
+    out.write(bytes(-out.tell() % 16384))
+PYTHON
+  SOLO5_HVT_READONLY_BLOCK=rootfs KYKEON_IMAGE="$PWD/_build/browser.hvt" scripts/run-hvt "$stage/text.tar" \
     --cmd=/usr/bin/text-probe --console=raw --stdin-null --timeout=20 --trace >"$stage/text.log" 2>&1 || {
       cat "$stage/text.log"
       exit 1

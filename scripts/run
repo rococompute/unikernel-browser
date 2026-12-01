@@ -4,6 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 export KYKEON_IMAGE="$PWD/_build/browser.hvt"
 rootfs="$PWD/_build/rootfs.tar"
+export SOLO5_HVT_READONLY_BLOCK=rootfs
 # Use guest-page-sized sectors for executable faults. Bulk ELF reads span
 # multiple sectors. Older archives may require a smaller sector for alignment.
 size=$(wc -c < "$rootfs")

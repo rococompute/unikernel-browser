@@ -18,12 +18,16 @@
 +#include "hvt_abi.h"
 
  #define CAML_NAME_SPACE
-@@ -70,5 +71,11 @@
+@@ -70,5 +71,15 @@
      solo5_result_t result;
 
 -    result = solo5_block_read(handle, offset, buf, size);
 +    /* block.ml supplies sector-aligned reads. HVT checks the handle,
 +     * disk extent and entire guest buffer before serving this request. */
++    extern int browser_read_archive(uint64_t, uint64_t, void *, size_t);
++    if (browser_read_archive(handle, offset, buf, size))
++        CAMLreturn(Val_int(SOLO5_R_OK));
++
 +    volatile struct hvt_hc_block_read request = {
 +        .handle = handle, .offset = offset, .data = buf, .len = size
 +    };

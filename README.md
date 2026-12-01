@@ -15,7 +15,7 @@ scripts/test guest
 
 The build produces `_build/browser.hvt` (the browser kernel) and `_build/rootfs.tar` (the browser payload). Run `scripts/run` to boot headless Chromium directly or `scripts/run --trace` to see guest system calls.
 
-On macOS, when the companion Solo5 checkout is present at `../solo5-mac/solo5`, the build also compiles its HVT tender into `_build/solo5-hvt`. Set `SOLO5_SOURCE` to use a different Solo5 checkout. Run `scripts/build-tender` to rebuild just the tender. The launcher prefers this local binary, falls back to the installed tender, and accepts an explicit path via `KYKEON_HVT`. The macOS tender can serve block reads from a read-only host mapping of the disk image. The guest still receives a checked copy of each requested range.
+On macOS, when the companion Solo5 checkout is present at `../solo5-mac/solo5`, the build also compiles its HVT tender into `_build/solo5-hvt`. Set `SOLO5_SOURCE` to use a different Solo5 checkout. Run `scripts/build-tender` to rebuild just the tender. The launcher prefers this local binary, falls back to the installed tender, and accepts an explicit path via `KYKEON_HVT`. On macOS the launcher requests a read-only view of the root archive. The tender reserves the view within the configured VM memory budget. The browser reads from it directly and can execute page-aligned ELF segments in place. Other tenders use ordinary block reads.
 
 The launcher uses 4 KiB root-disk sectors and selects a smaller sector for older archives that require it. The archive is padded to 32 KiB. The HVT reader batches contiguous sectors into requests of up to 4 MiB when loading an executable.
 
@@ -88,7 +88,7 @@ and exit without exhausting the pool.
 
 Chromium runs as the upstream C++ binary. The guest's [OCaml syscall layer](runtime/namespace_syscalls.ml)
 walks the parent mappings at fork. The [C frame allocator and page-table code](runtime/shared_frames.c)
-keeps one immutable copy of identical eligible 4 KiB pages across live snapshots. For large executable ELF segments, a snapshot can refer to a full page in the mounted root archive by its byte offset. For a fresh position-independent executable, the loader can defer one large read-only data segment and one large code segment. It reads the partial pages at each boundary and fetches full pages on first access. Forks inherit pending file offsets and read-only frames, and take snapshots of pages whose contents have changed. Keep the mounted archive immutable for the lifetime of the guest.
+keeps one immutable copy of identical eligible 4 KiB pages across live snapshots. For large executable ELF segments, a snapshot can refer to a full page in the mounted root archive by its byte offset. For a fresh position-independent executable, the loader can defer one large read-only data segment and one large code segment. It reads partial pages at each boundary. Full pages use the immutable archive view when aligned, or the block pager on first access. Forks inherit pending file offsets and read-only frames, and take snapshots of pages whose contents have changed. Keep the mounted archive immutable for the lifetime of the guest.
 It compares all bytes before sharing a frame. Children map these frames read-only and
 take private copies on write. Destroying an address space releases its snapshot references.
 

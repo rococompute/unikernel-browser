@@ -341,8 +341,40 @@ static int open_snapshot_disk(void)
     return disk_buffer != NULL;
 }
 
+/* HVT v2 extensions are append-only. Support building with older Solo5
+ * headers, and inspect the extension only when the tender advertises it. */
+#ifndef HVT_FEATURE_BLOCK_VIEW
+#define HVT_FEATURE_BLOCK_VIEW (1U << 4)
+struct browser_boot_view {
+    struct hvt_boot_info boot;
+    uint64_t block_view_handle, block_view_gpa, block_view_size;
+};
+#else
+#define browser_boot_view hvt_boot_info
+#endif
+
+static const uint8_t *archive_bytes(uint64_t handle, uint64_t offset, size_t size)
+{
+    const struct hvt_boot_info *boot = (const void *)HVT_AARCH64_BOOT_INFO;
+    if (!(boot->host_features & HVT_FEATURE_BLOCK_VIEW)) return NULL;
+    const struct browser_boot_view *view = (const void *)boot;
+    if (handle != view->block_view_handle || offset > view->block_view_size ||
+        size > view->block_view_size - offset) return NULL;
+    return (const uint8_t *)(uintptr_t)view->block_view_gpa + offset;
+}
+
+int browser_read_archive(uint64_t handle, uint64_t offset, void *dest, size_t len)
+{
+    const uint8_t *src = archive_bytes(handle, offset, len);
+    if (!src) return 0;
+    memcpy(dest, src, len);
+    return 1;
+}
+
 static const uint64_t *disk_page_bytes(uintptr_t offset)
 {
+    const uint8_t *view = archive_bytes(disk_handle, offset, 4096);
+    if (view) return (const uint64_t *)view;
     static uintptr_t cached;
     static size_t valid;
     if (offset > disk_info.capacity || disk_info.capacity - offset < 4096)
@@ -386,8 +418,8 @@ static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page, uintptr_t
     uintptr_t frame = snap_address(p);
     *record = frame;
     uint64_t *slot = pgt_slot((uint64_t *)root, page, 0);
-    if (slot && (*slot & FILE_PAGE) && !(*slot & 3))
-        *slot = (*slot & ~FILE_PAGE) | frame | PG_PAGE;
+    if (slot && (*slot & FILE_PAGE))
+        *slot = (*slot & ~(PG_ADDR_MASK | FILE_PAGE)) | frame | PG_PAGE;
     return frame;
 }
 
@@ -416,7 +448,12 @@ value browser_exec_disk(value vroot, value vstart, value vstop, value voffset, v
     for (uintptr_t page = first; page < stop; page += 4096, offset += 4096) {
         uint64_t *slot = pgt_slot((uint64_t *)root, page, 0);
         *low_slot(root, page, 0) = (offset << 1) | 1;
-        *slot = (*slot & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+        /* Aligned immutable file pages can execute in place. Keep the
+         * offset for software reads, CoW, and inheritance across forks. */
+        uint64_t attrs = (*slot & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+        const uint8_t *view = archive_bytes(disk_handle, offset, 4096);
+        *slot = view && !((uintptr_t)view & 4095)
+            ? attrs | (uintptr_t)view | PG_PAGE : attrs;
     }
     r->low_count += (stop - first) / 4096;
     if (Bool_val(deferred))
@@ -449,7 +486,7 @@ static value snapshot_page(value parent, value child, value address, value prior
         if (*record) return Val_long((*record & 1) ? 1 : *record);
     }
     uint64_t *src = pgt_slot((uint64_t *)Long_val(parent), page, 1);
-    if (record && src && (*src & FILE_PAGE) && !(*src & 3)) {
+    if (record && src && (*src & FILE_PAGE)) {
         uintptr_t *old = low_slot(Long_val(parent), page, 0);
         uint64_t *dst = pgt_slot((uint64_t *)Long_val(child), page, 1);
         if (!dst || !old || !(*old & 1)) return Val_long(-1);
