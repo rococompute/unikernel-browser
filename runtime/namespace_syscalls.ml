@@ -470,10 +470,19 @@ module Browser_credentials = struct
         let state = th.proc.process_state in
         let high = (Option.get state.Process.proc_hvm).high_state in
         let pages = Hashtbl.create 16 in
-        let collect page _ =
-          if page >= start && page < stop then Hashtbl.replace pages page () in
-        Hashtbl.iter collect high.Memory.space_pages;
-        Option.iter (Hashtbl.iter collect) high.Memory.space_parent_pages;
+        (* Small mprotect ranges are common in Chromium. Walk the smaller of
+           the requested range and the resident table, including inherited pages. *)
+        let count = (stop-start)/4096 in
+        let collect table =
+          if count < Hashtbl.length table then
+            for i = 0 to count-1 do
+              let page = start+i*4096 in
+              if Hashtbl.mem table page then Hashtbl.replace pages page ()
+            done
+          else Hashtbl.iter (fun page _ ->
+            if page >= start && page < stop then Hashtbl.replace pages page ()) table in
+        collect high.Memory.space_pages;
+        Option.iter collect high.Memory.space_parent_pages;
         let frames = Hashtbl.fold (fun page () rest ->
           (page, Option.value ~default:0 (private_frame th.proc page)) :: rest) pages [] in
         ret (if protect_private_pages state.Process.proc_space (Array.of_list frames) (a 2 = 3)
