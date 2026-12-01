@@ -442,6 +442,11 @@ static int check_namespace_events(void) {
             read(event, &value, 8) != 8 || value != 1)
             return 57;
     }
+    watch.events = EPOLLIN | EPOLLONESHOT;
+    if (epoll_ctl(ep, EPOLL_CTL_MOD, event, &watch) || write(event, &value, 8) != 8 ||
+        epoll_wait(ep, &ready, 1, 0) != 1 || epoll_wait(ep, &ready, 1, 0) != 0 ||
+        epoll_ctl(ep, EPOLL_CTL_MOD, event, &watch) || epoll_wait(ep, &ready, 1, 0) != 1 ||
+        ready.events != EPOLLIN || ready.data.u64 != 42) return 58;
     close(event);
     close(ep);
     return 0;
