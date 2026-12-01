@@ -1,6 +1,5 @@
 module Browser_credentials = struct
   open Browser_userns
-  external readonly_pages : int -> int -> int -> bool = "browser_readonly_pages"
   type control = Uid | Gid | Groups
   module Handles = Ephemeron.K1.Make(struct
     type t = obj
@@ -444,13 +443,18 @@ module Browser_credentials = struct
       | 278 | 99 | 214 -> fallback th nr
       | 222 ->
         let addr, size, flags = a 0, a 1, a 3 in
-        if flags = 1 && a 2 = 1 && size > 0 && size <= !Mem.hi - Mem.lo &&
-           readable_file th (a 4) then begin
-          ignore (ensure_hvm th.proc);
-          Lwt.map (fun address ->
-            if address < 0 then address
-            else if readonly_pages th.proc.process_state.Process.proc_space address (Mem.round_up size)
-            then address else -12) (fallback th nr)
+        if flags = 1 && List.mem (a 2) [1;3] && size > 0 && size <= !Mem.hi - Mem.lo &&
+           a 5 >= 0 && a 5 land 4095 = 0 then begin
+          let writable = a 2 = 3 and offset = a 5 in
+          match get_fd th.proc (a 4) with
+          | Some {obj={k=Reg node;fl;_};_} when
+              fl land 0x200000 = 0 && (fl land 3 = 2 || (fl land 3 = 0 && not writable)) &&
+              (match node.kind with Vfs.File _ -> true | _ -> false) ->
+            let backing = match shared_lookup node.Vfs.ino offset (Mem.round_up size) with
+              | Some addr -> ret addr | None -> fallback th nr in
+            Lwt.map (fun addr -> if addr < 0 then addr
+              else Browser_data.file_view th.proc addr size writable) backing
+          | _ -> ret (-13)
         end else if flags land 3 <> 2 || (flags land 32 = 0 && not (readable_file th (a 4))) then ret (-13)
         else if flags land 0x100010 <> 0 && not (owns_mapping th addr size) then ret (-12)
         else if flags land 0x100010 = 0 && flags land 0x20020 = 0x20020 && a 2 = 0 then

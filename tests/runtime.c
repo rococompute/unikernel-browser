@@ -36,8 +36,11 @@ static int write_control(const char *path, const char *value) {
     return rc;
 }
 
-static int namespace_child(void *unused) {
-    (void)unused;
+static int namespace_child(void *inherited_fd) {
+    int fd = *(int *)inherited_fd;
+    volatile char *shared = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (shared == MAP_FAILED || shared[0] != 6) return 56;
+    shared[1] = 7;
     if (getuid() != 65534 || getgid() != 65534) return 1;
     if (write_control("/proc/self/uid_map", "42 0 1") >= 0 || errno != EPERM) return 2;
     if (write_control("/proc/self/gid_map", "43 1000 1") >= 0 || errno != EPERM) return 3;
@@ -492,6 +495,8 @@ int main(int argc, char **argv) {
         struct __user_cap_data_struct caps[2] = {0};
         int fd = open("/usr/bin/probe", O_RDONLY);
         if (fd < 0) return 17;
+        if (mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0) != MAP_FAILED ||
+            errno != EACCES) return 57;
         const char *header = mmap(NULL, 4096, PROT_READ, MAP_SHARED, fd, 0);
         if (header == MAP_FAILED || memcmp(header, "\177ELF", 4)) return 18;
         close(fd);
@@ -526,12 +531,18 @@ int main(int argc, char **argv) {
     check_frame_reuse();
     char stack[65536];
     int ns_status;
-    pid_t ns_child = clone(namespace_child, stack + sizeof(stack), CLONE_NEWUSER | SIGCHLD, NULL);
+    int sharedfd = memfd_create("inherited", 0);
+    CHECK(sharedfd >= 0 && ftruncate(sharedfd, 4096) == 0);
+    volatile char *shared = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, sharedfd, 0);
+    CHECK(shared != MAP_FAILED);
+    shared[0] = 6;
+    pid_t ns_child = clone(namespace_child, stack + sizeof(stack), CLONE_NEWUSER | SIGCHLD, &sharedfd);
     CHECK(ns_child > 0 && waitpid(ns_child, &ns_status, 0) == ns_child);
     if (!WIFEXITED(ns_status) || WEXITSTATUS(ns_status)) {
         fprintf(stderr, "namespace child wait status %#x\n", ns_status);
         return 1;
     }
+    CHECK(shared[1] == 7 && munmap((void *)shared, 4096) == 0 && close(sharedfd) == 0);
     CHECK(getuid() == 1000 && getgid() == 1000);
     CHECK(clone(namespace_child, stack + sizeof(stack), CLONE_NEWPID | SIGCHLD, NULL) == -1 && errno == EINVAL);
     puts("User namespace mappings, capability drop, nested unshare and ELF re-exec passed");
