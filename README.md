@@ -35,7 +35,7 @@ uses to detect namespace and IPC support.
 | Pathname Unix stream sockets in Solo5 | Two guest processes pass bind/listen/accept, bidirectional I/O and EOF checks |
 | User namespace probe in Solo5 | Chromium creates a child, maps its IDs, drops capabilities, enters a nested user namespace and reaps the child successfully |
 | Zygote handshake in Solo5 | Chromium accepts the boot and ready messages with their sender PIDs. The zygote receives child-launch requests with guest file descriptors |
-| Headless DOM in Solo5 | Chromium starts worker threads. A forked child fails to mark its protected-memory section read-only before the fixture renders |
+| Headless DOM in Solo5 | Passes offline with Chromium’s default sandbox settings. The serialized DOM contains `<output>42</output>` and Solo5 exits 0 |
 
 The DOM test opens [calc.html](fixtures/calc.html), where JavaScript computes a value and inserts it into an initially empty output element. Both runners require a successful exit and the serialized element `<output>42</output>`. The Linux control uses a non-root process in a fresh network namespace. The guest uses the offline HVT launcher.
 
@@ -98,13 +98,13 @@ Chromium now lowers its guest `RLIMIT_DATA`, starts worker threads, and
 uses epoll, eventfd and nonblocking Mojo sockets. The network service can
 re-execute the browser through `/proc/self/exe`.
 
-The Solo5 JavaScript fixture still fails. In a traced run a forked child
-called `mprotect(0x78a10000, 0x1000e, PROT_READ)` and received `EPERM`.
-The child then executed the trap reached when
-`base::AutoWritableMemoryBase::SetMemoryReadOnly` returns false in
-`base::AutoWritableMemoryInitializer`. The request covers 17 guest pages.
-The syscall layer has a single-page path for private fork frames. This
-request also falls outside the ranges accepted by its ordinary mapping check.
+V8 protects its data tables with multi-page `mprotect` calls and reserves
+virtual address space for generated code. Mojo passes shared-memory
+descriptors over Unix sockets. The guest maps the same backing at distinct
+virtual addresses and checks the access mode of descriptors received by a
+sandboxed child. On AArch64, V8 can read the cache line size and synchronize
+newly generated instructions. Chromium's synchronization library can read
+the virtual counter from EL0.
 
 Full renderer isolation also requires enforcing ownership across the remaining
 low identity mappings and implementing network namespaces.
