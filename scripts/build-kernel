@@ -18,7 +18,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     subprocess.run(["rsync", "-a", "--delete", "--exclude=/_build", "--exclude=/dist",
                     "--exclude=/.extract", "--exclude=/.receipts", f"{source}/", f"{tree}/"], check=True)
-    for name in ("el0.patch", "private-frames.patch", "file-view-translation.patch"):
+    for name in ("el0.patch", "private-frames.patch", "file-view-translation.patch", "user-cache.patch"):
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime" / name)],
                        cwd=tree, check=True)
     with (tree / "lx/lx_stubs.c").open("a") as stubs:

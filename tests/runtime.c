@@ -514,6 +514,10 @@ int main(int argc, char **argv) {
     CHECK(waitpid(self_child, &self_status, 0) == self_child &&
           WIFEXITED(self_status) && WEXITSTATUS(self_status) == 42);
     CHECK((getauxval(AT_HWCAP) & HWCAP_CPUID) == 0);
+    unsigned long cache_type;
+    __asm__ volatile ("mrs %0, ctr_el0" : "=r"(cache_type));
+    CHECK((4UL << (cache_type & 15)) >= 4);
+    __builtin___clear_cache((char *)main, (char *)main + 64);
     check_guest_mode();
     puts("Guest signal frame records AArch64 EL0");
     char *zero = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -574,7 +578,11 @@ int main(int argc, char **argv) {
     pid_t pid = fork();
     CHECK(pid >= 0);
     if (pid == 0) {
-        check_guest_mode();
+        unsigned long cache_type;
+    __asm__ volatile ("mrs %0, ctr_el0" : "=r"(cache_type));
+    CHECK((4UL << (cache_type & 15)) >= 4);
+    __builtin___clear_cache((char *)main, (char *)main + 64);
+    check_guest_mode();
         close(server);
         int client = socket(AF_UNIX, SOCK_STREAM, 0);
         CHECK(client >= 0);

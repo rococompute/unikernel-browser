@@ -1,0 +1,15 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -221,6 +221,12 @@
+     __asm__ __volatile__("mrs %0, vbar_el1" : "=r"(lx_saved_vbar));
+     __asm__ __volatile__("msr vbar_el1, %0\n isb" ::"r"((uint64_t)lx_vectors)
+                          : "memory");
++    /* AArch64 userspace JITs read the cache line sizes and synchronize
++     * instructions by virtual address. EL0 translations still govern access. */
++    uint64_t sctlr;
++    __asm__ __volatile__("mrs %0, sctlr_el1" : "=r"(sctlr));
++    sctlr |= (UINT64_C(1) << 15) | (UINT64_C(1) << 26); /* UCT, UCI */
++    __asm__ __volatile__("msr sctlr_el1, %0\n isb" :: "r"(sctlr) : "memory");
+     lx_installed = 1;
+ }
+ 
