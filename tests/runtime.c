@@ -8,6 +8,8 @@
 #include <sys/resource.h>
 #include <signal.h>
 #include <pthread.h>
+#include <stdatomic.h>
+#include <time.h>
 #include <sys/auxv.h>
 #include <asm/hwcap.h>
 #include <ucontext.h>
@@ -25,6 +27,30 @@
 #include <unistd.h>
 
 #define CHECK(expr) do { if (!(expr)) { perror(#expr); exit(1); } } while (0)
+
+static long long nanoseconds(struct timespec value) {
+    return value.tv_sec * 1000000000LL + value.tv_nsec;
+}
+
+static void *wake_clock_reader(void *state) {
+    struct timespec delay = {.tv_nsec = 20000000};
+    CHECK(nanosleep(&delay, NULL) == 0);
+    atomic_store((atomic_int *)state, 1);
+    return NULL;
+}
+
+static void check_runnable_timer(void) {
+    struct timespec before, now;
+    atomic_int awake = 0;
+    pthread_t timer;
+    CHECK(pthread_create(&timer, NULL, wake_clock_reader, &awake) == 0);
+    CHECK(clock_gettime(CLOCK_MONOTONIC, &before) == 0);
+    while (!atomic_load(&awake)) {
+        CHECK(clock_gettime(CLOCK_MONOTONIC, &now) == 0);
+        CHECK(nanoseconds(now) - nanoseconds(before) < 2000000000LL);
+    }
+    CHECK(pthread_join(timer, NULL) == 0);
+}
 
 static int write_control(const char *path, const char *value) {
     int fd = open(path, O_WRONLY);
@@ -523,6 +549,7 @@ int main(int argc, char **argv) {
     __asm__ volatile ("mrs %0, ctr_el0" : "=r"(cache_type));
     CHECK((4UL << (cache_type & 15)) >= 4);
     __builtin___clear_cache((char *)main, (char *)main + 64);
+    check_runnable_timer();
     check_guest_mode();
     puts("Guest signal frame records AArch64 EL0");
     char *zero = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -592,6 +619,7 @@ int main(int argc, char **argv) {
     __asm__ volatile ("mrs %0, ctr_el0" : "=r"(cache_type));
     CHECK((4UL << (cache_type & 15)) >= 4);
     __builtin___clear_cache((char *)main, (char *)main + 64);
+    check_runnable_timer();
     check_guest_mode();
         close(server);
         int client = socket(AF_UNIX, SOCK_STREAM, 0);
