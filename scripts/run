@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 kykeon=${KYKEON:-../kykeon}
 export KYKEON_IMAGE="$PWD/_build/browser.hvt"
 rootfs="$PWD/_build/rootfs.tar"
-# HVT reads one sector per hypercall. Older archives may have shorter padding.
+# The archive must end on a sector boundary. Older archives may have shorter padding.
 size=$(wc -c < "$rootfs")
 sector=32768
 while [ "$sector" -gt 512 ] && [ $((size % sector)) -ne 0 ]; do
