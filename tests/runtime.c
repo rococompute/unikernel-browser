@@ -2,6 +2,10 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <sched.h>
+#include <signal.h>
+#include <sys/auxv.h>
+#include <asm/hwcap.h>
+#include <ucontext.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <stdio.h>
@@ -18,7 +22,28 @@
 
 static int child(void *unused) { (void)unused; return 0; }
 
+static volatile sig_atomic_t saved_mode = -1;
+
+static void inspect_context(int signum, siginfo_t *info, void *context) {
+    (void)signum;
+    (void)info;
+    ucontext_t *uc = context;
+    saved_mode = uc->uc_mcontext.pstate & 0x1f;
+}
+
+static void check_guest_mode(void) {
+    struct sigaction action = {.sa_sigaction = inspect_context, .sa_flags = SA_SIGINFO};
+    CHECK(sigemptyset(&action.sa_mask) == 0);
+    CHECK(sigaction(SIGUSR1, &action, NULL) == 0);
+    saved_mode = -1;
+    CHECK(kill(getpid(), SIGUSR1) == 0);
+    CHECK(saved_mode == 0);
+}
+
 int main(void) {
+    CHECK((getauxval(AT_HWCAP) & HWCAP_CPUID) == 0);
+    check_guest_mode();
+    puts("Guest signal frame records AArch64 EL0");
     char stack[65536];
     errno = 0;
     CHECK(clone(child, stack + sizeof(stack), CLONE_NEWUSER | SIGCHLD, NULL) == -1 && errno == EINVAL);
@@ -51,6 +76,7 @@ int main(void) {
     pid_t pid = fork();
     CHECK(pid >= 0);
     if (pid == 0) {
+        check_guest_mode();
         close(server);
         int client = socket(AF_UNIX, SOCK_STREAM, 0);
         CHECK(client >= 0);

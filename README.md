@@ -20,7 +20,8 @@ The [upstream arm64 portable release](https://ungoogled-software.github.io/ungoo
 After changing the runtime, run `scripts/build-kernel` to relink just the HVT.
 It builds in a private copy under `_build/kykeon`. Run `scripts/test-runtime`
 with Zig on the host to cross-compile and boot a small Linux arm64 syscall
-test in the Solo5 guest. It exercises two processes exchanging bytes over a
+test in the Solo5 guest. It checks the exception level in signal frames from
+both a parent and a forked child. It also exercises two processes exchanging bytes over a
 pathname socket, EOF, stale socket paths, and the error returns Chromium
 uses to detect namespace and IPC support.
 
@@ -39,9 +40,15 @@ The DOM test opens [calc.html](fixtures/calc.html), where JavaScript computes a 
 On the original Kykeon image (`475a5ed`), Chromium's namespace probe
 created a child with `CLONE_NEWUSER`. The child failed to open
 `/proc/self/gid_map` with `ENOENT` and exited. The browser kernel now rejects
-unsupported namespace creation at `clone`. Renderer sandbox support still
-requires enforced isolation and namespace semantics. The default browser
-test continues to report this as a failure.
+unsupported namespace creation at `clone`.
+
+The [browser kernel patch](runtime/el0.patch) runs Linux programs at AArch64
+EL0 and the Kykeon kernel at EL1. Guest page tables grant EL0 access only
+to guest memory. Guest processes still share mappings of the low guest
+memory arena, so a renderer can see memory belonging to another guest
+process. Renderer isolation requires per-process memory mappings as well
+as the user, PID and network namespace semantics Chromium requests. The
+default DOM test stops before starting a renderer.
 
 In a separate offline diagnostic with sandboxing disabled, Chromium got past
 the profile-singleton socket and its invalid-flag checks for `memfd_create`
