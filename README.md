@@ -35,7 +35,7 @@ uses to detect namespace and IPC support.
 | Pathname Unix stream sockets in Solo5 | Two guest processes pass bind/listen/accept, bidirectional I/O and EOF checks |
 | User namespace probe in Solo5 | Chromium creates a child, maps its IDs, drops capabilities, enters a nested user namespace and reaps the child successfully |
 | Zygote handshake in Solo5 | Chromium accepts the boot and ready messages with their sender PIDs. The zygote receives child-launch requests with guest file descriptors |
-| Headless DOM in Solo5 | The utility-process fork and sandbox thread check succeed. Lowering the child’s data limit fails before the fixture renders |
+| Headless DOM in Solo5 | Chromium starts worker threads. A forked child fails to mark its protected-memory section read-only before the fixture renders |
 
 The DOM test opens [calc.html](fixtures/calc.html), where JavaScript computes a value and inserts it into an initially empty output element. Both runners require a successful exit and the serialized element `<output>42</output>`. The Linux control uses a non-root process in a fresh network namespace. The guest uses the offline HVT launcher.
 
@@ -94,10 +94,17 @@ with `openat(proc_fd, ".", O_DIRECTORY | O_CLOEXEC)` and checks
 `self/task/` relative to the new descriptor. The guest regression covers
 both operations and verifies that walking out through `..` remains denied.
 
-The JavaScript fixture still fails. Chromium reads its current `RLIMIT_DATA`
-successfully, then receives `EPERM` from `prlimit64` when it tries to lower
-the limit. The child stops at the corresponding check in
-[Chromium's Linux sandbox initialization](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.79/sandbox/policy/linux/sandbox_linux.cc#447).
+Chromium now lowers its guest `RLIMIT_DATA`, starts worker threads, and
+uses epoll, eventfd and nonblocking Mojo sockets. The network service can
+re-execute the browser through `/proc/self/exe`.
+
+The Solo5 JavaScript fixture still fails. In a traced run a forked child
+called `mprotect(0x78a10000, 0x1000e, PROT_READ)` and received `EPERM`.
+The child then executed the trap reached when
+`base::AutoWritableMemoryBase::SetMemoryReadOnly` returns false in
+`base::AutoWritableMemoryInitializer`. The request covers 17 guest pages.
+The syscall layer has a single-page path for private fork frames. This
+request also falls outside the ranges accepted by its ordinary mapping check.
 
 Full renderer isolation also requires enforcing ownership across the remaining
 low identity mappings and implementing network namespaces.
