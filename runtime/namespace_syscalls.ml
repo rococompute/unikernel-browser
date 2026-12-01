@@ -139,6 +139,10 @@ module Browser_credentials = struct
 
   external protect_private_page : int -> int -> int -> bool -> bool = "browser_protect_private_page"
 
+  external free_frame_chunks : unit -> int = "browser_free_frame_chunks"
+
+  external snapshot_zero : int -> int -> int -> int = "browser_snapshot_zero"
+
   let snapshotted = Members.create 16
 
   let private_frame p address =
@@ -154,21 +158,34 @@ module Browser_credentials = struct
     let source = parent.process_state and target = child.process_state in
     let high = Option.get target.Process.proc_hvm in
     let window = Option.get target.Process.proc_gspace in
+    let zeros = Hashtbl.create 64 in
     let snapshot page =
       if (page < window.Guest.lo || page >= window.Guest.hi) &&
-         not (Hashtbl.mem high.high_state.Memory.space_pages page) then begin
+         not (Hashtbl.mem high.high_state.Memory.space_pages page || Hashtbl.mem zeros page) then
+        match snapshot_zero source.Process.proc_space target.Process.proc_space page with
+        | -1 -> raise Guest.Fault
+        | frame when frame > 0 -> Hashtbl.add zeros page frame
+        | _ ->
         ignore (hvm_page child page);
         if not (clone_page_attrs source.Process.proc_space target.Process.proc_space page)
         then raise Guest.Fault
-      end in
+      in
     Option.iter (fun pages -> Hashtbl.iter (fun page _ -> snapshot page) pages)
       high.high_state.Memory.space_parent_pages;
-    high.high_state <- {high.high_state with Memory.space_parent_pages=None};
+    if Members.mem snapshotted parent then
+      Option.iter (fun h -> Option.iter (fun inherited ->
+        Hashtbl.iter (fun page _ -> snapshot page) inherited) h.high_state.Memory.space_parent_pages)
+        source.Process.proc_hvm;
     let range (start,size) =
       if start >= Mem.lo && start < !Mem.hi && size > 0 && size <= !Mem.hi-start then
         for i = 0 to (Mem.round_up size / 4096)-1 do snapshot (start+i*4096) done in
     List.iter range source.Process.proc_maps;
-    range (source.Process.proc_brk_lo,source.Process.proc_brk-source.Process.proc_brk_lo)
+    range (source.Process.proc_brk_lo,source.Process.proc_brk-source.Process.proc_brk_lo);
+    high.high_state <- {high.high_state with Memory.space_parent_pages=
+      (if Hashtbl.length zeros = 0 then None else Some zeros)};
+    if !trace then Logs.info (fun m -> m "fork snapshot pid=%d private=%d zero=%d free_chunks=%d"
+      (ids child).global (Hashtbl.length high.high_state.Memory.space_pages)
+      (Hashtbl.length zeros) (free_frame_chunks ()))
 
   let fork_in_namespace th flags stack ptid tls ctid =
     (* Kykeon's fallback borrows the parent image until child exit or exec.
@@ -195,6 +212,9 @@ module Browser_credentials = struct
             if not (clone_effects.make_cow parent child) then raise Guest.Fault;
             snapshot_private_pages parent child; Members.replace snapshotted child (); true
           with Guest.Fault ->
+            if !trace then Logs.info (fun m -> m
+              "fork snapshot failed: parent=%d child=%d free_frame_chunks=%d"
+              (ids parent).global (ids child).global (free_frame_chunks ()));
             proc_exit child 9; Hashtbl.remove procs (ids child).global; raise (Vfs.Err 12))
       } in
       Clone.launch ops Guest.r_sp Guest.r_tpidr th flags stack ptid tls ctid
