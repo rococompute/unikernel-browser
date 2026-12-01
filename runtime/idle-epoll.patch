@@ -1,0 +1,14 @@
+--- a/lx/kernel_events.ml
++++ b/lx/kernel_events.ml
+@@ -703,7 +703,10 @@
+ let collect_entry entry0 counter0 address maximum =
+   Events_entry_get (entry0, Entry_mask, (fun mask -> Events_entry_object
+     (entry0, (fun object0 -> Events_ready (object0, mask, (fun now ->
+-    Events_report (entry0, (fun report0 -> Events_entry_get (entry0,
++    (* No level or edge can be reported for an empty readiness mask.
++       Clear the prior sample so the next rising edge is visible. *)
++    if eq now zero then Events_entry_set (entry0, Entry_last, zero, Events_done ())
++    else Events_report (entry0, (fun report0 -> Events_entry_get (entry0,
+     Entry_last, (fun last -> Events_entry_set (entry0, Entry_last,
+     (land0 last now), (Events_counter_get (counter0, (fun count ->
+     if (&&) (lt count maximum) (negb (eq report0 zero))
