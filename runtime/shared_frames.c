@@ -88,6 +88,26 @@ static uint64_t snap_sample(const uint64_t *data)
     return hash ^ (hash >> 32);
 }
 
+/* Only EL0 executes snapshot frames. Consecutive copies can share the
+ * cache barriers as long as all pending bytes are synchronized at entry. */
+static uintptr_t pending_code_start, pending_code_end;
+
+static void sync_snapshot_code(void)
+{
+    if (!pending_code_end) return;
+    __builtin___clear_cache((char *)pending_code_start, (char *)pending_code_end);
+    pending_code_end = 0;
+}
+
+static void record_snapshot_code(uintptr_t frame)
+{
+    if (frame != pending_code_end) {
+        sync_snapshot_code();
+        pending_code_start = frame;
+    }
+    pending_code_end = frame + 4096;
+}
+
 static struct snap_page *snap_intern(const uint64_t *data, uint64_t sample)
 {
     unsigned bucket = sample % SNAP_BUCKETS;
@@ -142,7 +162,7 @@ static struct snap_page *snap_intern(const uint64_t *data, uint64_t sample)
     *p = (struct snap_page){.slab=s, .index=64*word+bit, .hash=hash, .bucket=bucket, .next=*head};
     s->pages[p->index] = p;
     memcpy((void *)snap_address(p), data, 4096);
-    __builtin___clear_cache((char *)snap_address(p), (char *)snap_address(p) + 4096);
+    record_snapshot_code(snap_address(p));
     *head = p;
     return p;
 }

@@ -1,18 +1,20 @@
 --- a/lx/lx_stubs.c
 +++ b/lx/lx_stubs.c
-@@ -427,4 +427,5 @@
+@@ -427,4 +427,6 @@
 
  static void browser_drop_snapshot(uintptr_t root);
++static void sync_snapshot_code(void);
 +static int browser_disk_fault(uintptr_t root, struct lx_ctx *ctx);
  value lx_space_free(value vpgd)
  {
-@@ -514,7 +515,9 @@
+@@ -514,7 +516,10 @@
      context->pstate = (context->pstate & 0xf0000000UL) | 0x3c0;
      browser_clock_slice(context);
 -    ttbr0_switch(t);
 -    lx_enter_asm(context);
 -    ttbr0_switch(lx_default_ttbr);
 +    do {
++        sync_snapshot_code();
 +        ttbr0_switch(t);
 +        lx_enter_asm(context);
 +        ttbr0_switch(lx_default_ttbr);
