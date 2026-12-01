@@ -36,11 +36,24 @@ static uintptr_t snap_address(const struct snap_page *p)
     return p->slab->base + 4096UL * p->index;
 }
 
+/* Both pages are aligned. Compare a cache line at a time so equal pages
+ * do not pay a branch for every byte in the freestanding libc memcmp. */
+static int snap_equal(const uint64_t *a, const uint64_t *b)
+{
+    for (size_t i = 0; i < 512; i += 8) {
+        uint64_t different = 0;
+        for (size_t j = 0; j < 8; ++j)
+            different |= a[i + j] ^ b[i + j];
+        if (different) return 0;
+    }
+    return 1;
+}
+
 static struct snap_page *snap_intern(const uint64_t *data, uint64_t hash)
 {
     unsigned bucket = hash % SNAP_BUCKETS;
     for (struct snap_page *p = snap_table[bucket]; p; p = p->next)
-        if (p->hash == hash && !memcmp((void *)snap_address(p), data, 4096))
+        if (p->hash == hash && snap_equal((const uint64_t *)snap_address(p), data))
             return p;
 
     struct snap_page *p = malloc(sizeof(*p));
