@@ -409,7 +409,7 @@ module Browser_credentials = struct
           | Some {obj={k=Sockpair _; _}; _} -> true | _ -> false) -> fallback th nr
       | 212 when (match get_fd th.proc (a 0) with Some { obj = { k = Sockpair _; _ }; _ } -> true | _ -> false) -> fallback th nr
       | 211 when (match get_fd th.proc (a 0) with Some { obj = { k = Sockpair _; _ }; _ } -> true | _ -> false) ->
-        if Guest.get_u64 (a 1 + 40) = 0 then fallback th nr else ret (-95)
+        fallback th nr
       | 131 when a 0 = (ids th.proc).local ->
         (match List.find_opt (fun t -> t.alive && thread_id t = a 1)
             th.proc.process_state.Process.proc_threads with

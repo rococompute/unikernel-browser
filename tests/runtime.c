@@ -203,9 +203,9 @@ static int pid_namespace_init(void *arg) {
     return sendmsg(sock, &msg, 0) == 1 ? 0 : 3;
 }
 
-static void check_descriptor_packet(void) {
+static void check_descriptor_packet(int kind) {
     int sv[2], fds[2], received = -1;
-    CHECK(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sv) == 0 && pipe(fds) == 0);
+    CHECK(socketpair(AF_UNIX, kind, 0, sv) == 0 && pipe(fds) == 0);
     union { struct cmsghdr align; char bytes[CMSG_SPACE(sizeof(int))]; } ctrl = {0};
     char byte = 'R';
     struct iovec iov = {&byte, 1};
@@ -502,7 +502,8 @@ int main(int argc, char **argv) {
     check_private_pages();
     check_packet_credentials();
     check_pid_namespace();
-    check_descriptor_packet();
+    check_descriptor_packet(SOCK_SEQPACKET);
+    check_descriptor_packet(SOCK_STREAM);
     check_frame_reuse();
     char stack[65536];
     int ns_status;

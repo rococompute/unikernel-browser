@@ -1,9 +1,9 @@
 (* AF_UNIX SOCK_SEQPACKET uses the underlying pipe for readiness and EOF.
    Each queued record owns its payload and the sender identity at send time. *)
 module Browser_packets = struct
-  type packet = { bytes : string; pid : Browser_userns.pid; rights : obj list }
+  type packet = { bytes : string; mutable offset : int; pid : Browser_userns.pid; mutable rights : obj list }
   type channel = { packets : packet Queue.t; mutable bytes : int; mutable passcred : bool }
-  type endpoint = { rx : channel; tx : channel }
+  type endpoint = { rx : channel; tx : channel; stream : bool }
   module Endpoints = Ephemeron.K1.Make(struct
     type t = obj
     let equal = (==)
@@ -66,11 +66,15 @@ module Browser_packets = struct
       if flags land 0x40 <> 0 || file.fl land 0x800 <> 0 then
         ret (Option.value (attempt ()) ~default:(-11))
       else Lwt.map (function `Ok n -> n | _ -> -4) (wait_until th attempt) in
-    if send then begin
-      if total > 212992 then ret (-90)
-      else let bytes = String.concat "" (List.map (fun (p,n) -> Guest.peek p n) ranges) in
+    if ep.stream && total = 0 then ret 0 else if send then begin
+      if not ep.stream && total > 212992 then ret (-90)
+      else let total = min total 212992 in
+        let _, pieces = List.fold_left (fun (left,pieces) (addr,len) ->
+          let n = min left len in left-n, (if n = 0 then pieces else Guest.peek addr n :: pieces))
+          (total,[]) ranges in
+        let bytes = String.concat "" (List.rev pieces) in
         let rights = if nr = 211 then read_rights th msg else [] in
-        let packet = { bytes; pid = Browser_userns.ids th.proc; rights } in
+        let packet = { bytes; offset=0; pid = Browser_userns.ids th.proc; rights } in
         wait (fun () ->
           if tx.readers = 0 then Some (-32)
           else if ep.tx.bytes + total > 212992 || Queue.length ep.tx.packets >= 1024 then None
@@ -97,13 +101,13 @@ module Browser_packets = struct
           end; Some 0
         | None -> None
         | Some pkt ->
-          let size = String.length pkt.bytes in
+          let size = String.length pkt.bytes - pkt.offset in
           let copied = List.fold_left (fun pos (addr,n) ->
             let count = min n (size - pos) in
-            if count > 0 then Guest.poke addr (String.sub pkt.bytes pos count);
+            if count > 0 then Guest.poke addr (String.sub pkt.bytes (pkt.offset+pos) count);
             pos + count) 0 ranges in
           if nr = 212 then begin
-            let truncated = ref (if copied < size then 0x20 else 0) in
+            let truncated = ref (if not ep.stream && copied < size then 0x20 else 0) in
             let used = if not ep.rx.passcred then 0 else begin
               let n = if ctrl = 0 then 0 else min 32 (max 0 capacity) in
               if n < 28 then truncated := !truncated lor 8;
@@ -142,22 +146,27 @@ module Browser_packets = struct
             Guest.set_u32 (msg + 48) !truncated
           end;
           if flags land 2 = 0 then begin
-            ignore (Queue.pop ep.rx.packets); List.iter obj_close pkt.rights; ep.rx.bytes <- ep.rx.bytes - size;
+            List.iter obj_close pkt.rights; pkt.rights <- [];
+            let consumed = if ep.stream then copied else size in
+            if consumed = size then ignore (Queue.pop ep.rx.packets)
+            else pkt.offset <- pkt.offset + consumed;
+            ep.rx.bytes <- ep.rx.bytes - consumed;
             Buffer.truncate rx.pbuf (Queue.length ep.rx.packets);
             rx.pgen <- rx.pgen + 1; notify ()
           end;
-          Some (if flags land 0x20 <> 0 then size else copied))
+          Some (if not ep.stream && flags land 0x20 <> 0 then size else copied))
 
   let handle fallback th nr =
     let a = reg th in
-    if nr = 199 && a 0 = 1 && a 1 land 15 = 5 then begin
+    if nr = 199 && a 0 = 1 && List.mem (a 1 land 15) [1;5] then begin
+      let stream = a 1 land 15 = 1 in
       let out = a 3 in
       Lwt.map (fun rc ->
         if rc = 0 then begin
           let left = channel () and right = channel () in
           let attach ptr rx tx =
             let fd = Option.get (get_fd th.proc (Guest.get_u32 ptr)) in
-            Endpoints.replace endpoints fd.obj { rx; tx } in
+            Endpoints.replace endpoints fd.obj { rx; tx; stream } in
           attach out left right; attach (out + 4) right left
         end; rc) (fallback th nr)
     end else if not (List.mem nr [63;64;65;66;206;207;208;209;211;212]) then fallback th nr
