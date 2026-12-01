@@ -1,0 +1,33 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -519,9 +519,30 @@
+     return Val_unit;
+ }
+ 
++#include <solo5.h>
++#include "hvt_abi.h"
++
++/* Older installed guest bindings still expose the v2 boot feature word. */
++#ifndef HVT_FEATURE_USER_MEMORY_ZERO
++#define HVT_AARCH64_BOOT_INFO 0x10000
++#define HVT_FEATURE_USER_MEMORY_ZERO (1U << 2)
++#define HVT_HYPERCALL_USER_MEMORY_ZERO 10
++struct hvt_hc_user_memory_zero { void *data; size_t len; int ret; };
++#endif
++
+ value lx_memset(value addr, value c, value len)
+ {
+     CHECK(addr, Long_val(len));
++    const struct hvt_boot_info *boot = (const void *)HVT_AARCH64_BOOT_INFO;
++    if (Int_val(c) == 0 && Long_val(len) >= 65536 &&
++        (boot->host_features & HVT_FEATURE_USER_MEMORY_ZERO)) {
++        volatile struct hvt_hc_user_memory_zero request = {
++            .data = ADDR(addr), .len = Long_val(len), .ret = SOLO5_R_EINVAL
++        };
++        hvt_do_hypercall(HVT_HYPERCALL_USER_MEMORY_ZERO, &request);
++        if (request.ret == SOLO5_R_OK)
++            return Val_unit;
++    }
+     memset(ADDR(addr), Int_val(c), Long_val(len));
+     return Val_unit;
+ }

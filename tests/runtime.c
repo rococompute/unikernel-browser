@@ -654,6 +654,17 @@ int main(int argc, char **argv) {
     CHECK(mmap(zero, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
                -1, 0) == zero);
     CHECK(zero[0] == 0 && zero[8191] == 0 && munmap(zero, 8192) == 0);
+    /* Rewrite dirty pages, including partial host pages at either end. */
+    size_t guard = 4096, span = 17 * 4096, total = span + 2 * guard;
+    unsigned char *dirty = mmap(NULL, total, PROT_READ | PROT_WRITE,
+                                MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    CHECK(dirty != MAP_FAILED);
+    memset(dirty, 0x5a, total);
+    CHECK(mmap(dirty + guard, span, PROT_READ | PROT_WRITE,
+               MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == dirty + guard);
+    for (size_t i = 0; i < total; i++)
+        CHECK(dirty[i] == ((i < guard || i >= guard + span) ? 0x5a : 0));
+    CHECK(munmap(dirty, total) == 0);
     check_allocated_file_range();
     check_fd_directory();
     check_shared_file_views();
