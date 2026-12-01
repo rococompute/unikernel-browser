@@ -15,7 +15,7 @@ scripts/test guest
 
 The build produces `_build/browser.hvt` (the browser kernel) and `_build/rootfs.tar` (the browser payload). Run `scripts/run` to boot headless Chromium directly or `scripts/run --trace` to see guest system calls.
 
-The browser root disk uses 32 KiB sectors. The HVT reader batches contiguous sectors into requests of up to 4 MiB when loading an executable. The build pads the tar archive to that boundary. The launcher also accepts older archives and selects the largest supported sector that divides the file size.
+The launcher uses 4 KiB root-disk sectors and selects a smaller sector for older archives that require it. The archive is padded to 32 KiB. The HVT reader batches contiguous sectors into requests of up to 4 MiB when loading an executable.
 
 The [upstream arm64 portable release](https://ungoogled-software.github.io/ungoogled-chromium-binaries/releases/linux_portable/arm64/156.0.8078.79-1) is pinned to 156.0.8078.79-1. The fetcher checks the archive against the published SHA-256. The build stages the browser executable unmodified. System libraries come from Debian trixie at build time.
 
@@ -26,6 +26,12 @@ test in the Solo5 guest. It checks the exception level in signal frames from
 both a parent and a forked child. It also exercises two processes exchanging bytes over a
 pathname socket, EOF, stale socket paths, and the error returns Chromium
 uses to detect namespace and IPC support.
+
+## Measuring startup
+
+Run `scripts/bench-startup` on the Apple Silicon host after building the browser. It rotates through five trials per case using a new guest, a fresh profile, the same Chromium binary and the offline JavaScript fixture. Timing starts at browser launch and includes shutdown. VM boot, Linux archive extraction and cache preparation are outside the measurement. Each run must render `42` and exit successfully.
+
+The two Apple Container cases use one vCPU and 4 GiB of memory. In `resident`, Linux has just extracted the browser. In `evicted`, the benchmark asks Linux to discard file pages for the browser, libraries, shared data and fixture. It checks the entire Chromium executable with `mincore` before timing either case. The host filesystem cache can stay warm in all three cases.
 
 ## Bring-up status
 

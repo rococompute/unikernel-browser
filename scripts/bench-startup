@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Measure the offline fixture in fresh guests. Requires a built browser and Apple Container."""
+import argparse
+from pathlib import Path
+import re
+import statistics
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD = ROOT / "_build"
+LINUX = """
+set -eu
+tar --no-overwrite-dir -xf /input/rootfs.tar -C /
+cd /home/browser
+/bench/linux-cache "$1"
+start=$(date +%s%N)
+unshare --net setpriv --reuid=1000 --regid=1000 --clear-groups env HOME=/home/browser LANG=C \\
+  timeout -k 2 60 /opt/chromium/chrome --headless --user-data-dir=/tmp/browser-profile \\
+  --dump-dom file:///fixtures/calc.html > /tmp/dom
+end=$(date +%s%N)
+grep -Fq '<output>42</output>' /tmp/dom
+echo "elapsed_ns=$((end-start))"
+"""
+
+
+def measure(case, directory):
+    if case == "Kykeon":
+        args = [ROOT / "scripts/run"]
+    else:
+        args = ["container", "run", "--rm", "--arch", "arm64", "--cpus", "1", "--memory", "4G",
+                "-v", f"{BUILD}:/input:ro", "-v", f"{directory}:/bench:ro", "debian:trixie-slim",
+                "sh", "-ec", LINUX, "bench", case]
+    run = subprocess.run(args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         text=True, errors="replace", timeout=120)
+    if case == "Kykeon":
+        elapsed = re.search(r"agent exited with status 0 after ([\d.]+)s", run.stdout)
+        if elapsed and run.returncode == 0 and all(
+                marker in run.stdout for marker in ("<output>42</output>", "solo5_exit(0)")):
+            return round(float(elapsed[1]) * 1000)
+    else:
+        elapsed = re.search(r"^elapsed_ns=(\d+)$", run.stdout, re.MULTILINE)
+        if elapsed and run.returncode == 0:
+            return round(int(elapsed[1]) / 1_000_000)
+    raise SystemExit(f"{case} did not complete the fixture:\n{run.stdout}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runs", type=int, default=5, help="trials per case (default 5)")
+    options = parser.parse_args()
+    if options.runs < 1:
+        parser.error("--runs must be positive")
+    cases = ["Kykeon", "resident", "evicted"]
+    samples = {case: [] for case in cases}
+    with tempfile.TemporaryDirectory(dir=BUILD) as directory:
+        subprocess.run(["zig", "cc", "-target", "aarch64-linux-musl", "-static", "-O2",
+                        ROOT / "benchmarks/linux-cache.c", "-o", Path(directory) / "linux-cache"], check=True)
+        for i in range(options.runs):
+            shift = i % len(cases)
+            for case in cases[shift:] + cases[:shift]:
+                ms = measure(case, directory)
+                samples[case].append(ms)
+                print(f"Trial {i + 1}  {case:8}  {ms} ms", flush=True)
+    for case in cases:
+        print(f"Median   {case:8}  {statistics.median(samples[case]):g} ms")
+
+
+if __name__ == "__main__":
+    main()
