@@ -189,7 +189,12 @@ let browser_syscall th number =
 
 let syscall th number =
   try
-    let result = Browser_data.handle (Browser_credentials.handle browser_syscall) th number in
+    let limit_output =
+      if number = 261 then reg th 3 else if number = 163 then reg th 1 else 0 in
+    let readonly addr = Browser_credentials.explicit_readonly th.proc.process_state.Process.proc_space addr in
+    let result = if limit_output <> 0 &&
+        (readonly limit_output || readonly (limit_output + 15)) then ret (-14)
+      else Browser_data.handle (Browser_credentials.handle browser_syscall) th number in
     let result = if List.mem number [24;57;93;94;221;436] then
       Lwt.map (fun rc -> Browser_packets.sweep (); rc) result else result in
     if not !trace || number <> 212 then result else

@@ -302,6 +302,8 @@ static int check_fork_protection(void) {
     if (!child) {
         if (mprotect((void *)protected_section, 4097, PROT_READ)) _exit(40);
         if (protected_section[4096] != 7) _exit(41);
+        if (syscall(SYS_prlimit64, 0, RLIMIT_NPROC, NULL, protected_section + 4096) != -1 ||
+            errno != EFAULT || protected_section[4096] != 7) _exit(46);
         protected_section[8191] = 9;
         _exit(42);
     }
