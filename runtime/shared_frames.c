@@ -9,6 +9,7 @@ struct snap_slab {
     uintptr_t base;
     unsigned used;
     uint64_t occupied[8];
+    struct snap_page *pages[512];
 };
 struct snap_page {
     struct snap_page *next;
@@ -28,6 +29,7 @@ struct snap_root {
 };
 static struct snap_page *snap_table[SNAP_BUCKETS];
 static struct snap_slab *snap_slabs;
+static struct snap_slab **snap_by_chunk;
 static struct snap_root *snap_roots;
 static uintptr_t snap_zero;
 
@@ -61,10 +63,15 @@ static struct snap_page *snap_intern(const uint64_t *data, uint64_t hash)
     struct snap_slab *s = snap_slabs;
     while (s && s->used == 512) s = s->next;
     if (!s) {
+        if (!snap_by_chunk) {
+            snap_by_chunk = calloc((frame_end - frame_begin) / FRAME_CHUNK, sizeof(*snap_by_chunk));
+            if (!snap_by_chunk) { free(p); return NULL; }
+        }
         s = calloc(1, sizeof(*s));
         if (!s) { free(p); return NULL; }
         s->base = Long_val(browser_frame_alloc(Val_long(FRAME_CHUNK), Val_long(FRAME_CHUNK)));
         if (!s->base) { free(s); free(p); return NULL; }
+        snap_by_chunk[(s->base - frame_begin) / FRAME_CHUNK] = s;
         s->next = snap_slabs;
         snap_slabs = s;
     }
@@ -74,6 +81,7 @@ static struct snap_page *snap_intern(const uint64_t *data, uint64_t hash)
     s->occupied[word] |= UINT64_C(1) << bit;
     ++s->used;
     *p = (struct snap_page){.slab=s, .index=64*word+bit, .hash=hash, .next=snap_table[bucket]};
+    s->pages[p->index] = p;
     memcpy((void *)snap_address(p), data, 4096);
     snap_table[bucket] = p;
     return p;
@@ -116,6 +124,7 @@ static void browser_drop_snapshot(uintptr_t root)
             while (*link != p) link = &(*link)->next;
             *link = p->next;
             p->slab->occupied[p->index / 64] &= ~(UINT64_C(1) << (p->index % 64));
+            p->slab->pages[p->index] = NULL;
             --p->slab->used;
             free(p);
         }
@@ -127,9 +136,29 @@ static void browser_drop_snapshot(uintptr_t root)
         struct snap_slab *s = *link;
         if (s->used) { link = &s->next; continue; }
         *link = s->next;
+        snap_by_chunk[(s->base - frame_begin) / FRAME_CHUNK] = NULL;
         browser_frame_release(Val_long(s->base), Val_long(FRAME_CHUNK));
         free(s);
     }
+}
+
+static uint64_t snap_hash(const uint64_t *data, int *is_zero)
+{
+    /* Independent lanes let the CPU overlap the four multiply chains.
+     * The hash selects candidates only; snap_equal verifies the contents. */
+    uint64_t lanes[4] = {0};
+    uint64_t nonzero = 0;
+    for (size_t i = 0; i < 512; i += 4) {
+        for (size_t j = 0; j < 4; ++j) {
+            nonzero |= data[i + j];
+            lanes[j] = (lanes[j] ^ data[i + j]) * UINT64_C(1099511628211);
+        }
+    }
+    uint64_t hash = lanes[0];
+    for (size_t j = 1; j < 4; ++j)
+        hash = (hash ^ lanes[j]) * UINT64_C(1099511628211);
+    *is_zero = !nonzero;
+    return hash ^ (hash >> 32);
 }
 
 /* prior is the immutable backing recorded by the parent. A read-only PTE
@@ -144,22 +173,25 @@ value browser_snapshot_page(value parent, value child, value address, value prio
         return Val_long(0);
     uint64_t *dst = pgt_slot((uint64_t *)Long_val(child), page, 1);
     if (!dst) return Val_long(-1);
-    const uint64_t *data = (const uint64_t *)phys;
-    /* Independent lanes let the CPU overlap the four multiply chains.
-     * The hash selects candidates only; snap_equal verifies the contents. */
-    uint64_t lanes[4] = {0};
-    uint64_t nonzero = 0;
-    for (size_t i = 0; i < 512; i += 4) {
-        for (size_t j = 0; j < 4; ++j) {
-            nonzero |= data[i + j];
-            lanes[j] = (lanes[j] ^ data[i + j]) * UINT64_C(1099511628211);
+    struct snap_page *p = NULL;
+    uint64_t hash = 0;
+    int is_zero;
+    /* A matching read-only parent PTE names an already interned frame.
+     * Acquire a hold for the child before it can outlive the parent. */
+    if ((*src & PG_RO) && phys == (uintptr_t)Long_val(prior)) {
+        is_zero = phys == snap_zero;
+        if (!is_zero) {
+            if (!snap_by_chunk || phys < frame_begin || phys >= frame_end) return Val_long(-1);
+            struct snap_slab *slab = snap_by_chunk[(phys - frame_begin) / FRAME_CHUNK];
+            if (!slab) return Val_long(-1);
+            p = slab->pages[(phys - slab->base) / 4096];
+            if (!p) return Val_long(-1);
         }
+    } else {
+        hash = snap_hash((const uint64_t *)phys, &is_zero);
     }
-    uint64_t hash = lanes[0];
-    for (size_t j = 1; j < 4; ++j)
-        hash = (hash ^ lanes[j]) * UINT64_C(1099511628211);
     uintptr_t frame;
-    if (!nonzero) {
+    if (is_zero) {
         if (!snap_zero)
             snap_zero = Long_val(browser_frame_alloc(Val_long(FRAME_CHUNK), Val_long(FRAME_CHUNK)));
         if (!snap_zero) return Val_long(-1);
@@ -167,7 +199,7 @@ value browser_snapshot_page(value parent, value child, value address, value prio
     } else {
         struct snap_batch *batch = snap_hold_space(Long_val(child));
         if (!batch) return Val_long(-1);
-        struct snap_page *p = snap_intern(data, hash ^ (hash >> 32));
+        if (!p) p = snap_intern((const uint64_t *)phys, hash);
         if (!p) return Val_long(-1);
         ++p->refs;
         batch->pages[batch->count++] = p;
