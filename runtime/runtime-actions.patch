@@ -1,47 +1,47 @@
 --- a/lx/kernel_runtime.ml
 +++ b/lx/kernel_runtime.ml
-@@ -1250,8 +1250,38 @@
+@@ -1250,8 +1250,39 @@
      ('a1, 'a2) effects -> ('a1, 'a2) action_type -> unit Soma_handles.promise
      Soma_effect.entry **)
  
--let perform e initial =
--  Soma_effect.export (perform_program e initial)
 +(* Run synchronous actions until the policy requests a thread scope or a wait. *)
-+let rec perform e current =
-+  let run = perform e in
-+  match Gradual_rt.check current with
-+  | Runtime_done -> Lwt.return_unit
-+  | Runtime_scope (thread, body) -> e.scope thread (fun () -> run body)
-+  | Runtime_pause next -> Lwt.bind (e.pause ()) (fun () -> run next)
-+  | Runtime_await (promise, next) -> Lwt.bind promise (fun result -> run (next result))
-+  | Runtime_async (body, next) -> e.async (fun () -> run body); run next
-+  | Runtime_start (config, thread) -> run (start config thread)
-+  | Runtime_loop (config, thread, remaining) -> run (loop_step config thread remaining)
-+  | Runtime_step (config, thread, remaining) -> run (step config thread remaining)
-+  | Runtime_alive (thread, next) -> run (next (e.alive thread))
-+  | Runtime_has_pending (thread, next) -> run (next (e.pending thread))
-+  | Runtime_enter (thread, next) -> e.enter thread; run next
-+  | Runtime_get (thread, index, next) -> run (next (e.get thread index))
-+  | Runtime_set (thread, index, value, next) -> e.set thread index value; run next
-+  | Runtime_increment next -> e.increment (); run next
-+  | Runtime_state (promise, next) -> run (next (e.state promise))
-+  | Runtime_trace next -> run (next (e.trace ()))
-+  | Runtime_hvm (thread, next) -> run (next (e.hvm thread))
-+  | Runtime_cow (high, next) -> let lo, hi = e.cow high in run (next lo hi)
-+  | Runtime_has_page (high, page, next) -> run (next (e.has_page high page))
-+  | Runtime_call (thread, number, handler, next) ->
-+    run (next (Soma_effect.export (syscall_catch e thread number handler)))
-+  | Runtime_page (thread, address, next) ->
-+    run (next (Soma_effect.export (populate_catch e thread address)))
-+  | other ->
-+    let progress = Soma_effect.export (execute_step e run other) in
-+    match progress with
-+    | Soma_effect.Continue next -> run next
-+    | Soma_effect.Finish ready -> Soma_effect.export (dispatch e run ready)
+ let perform e initial =
+-  Soma_effect.export (perform_program e initial)
++  let rec run current =
++    match Gradual_rt.check current with
++    | Runtime_done -> Lwt.return_unit
++    | Runtime_scope (thread, body) -> e.scope thread (fun () -> run body)
++    | Runtime_pause next -> Lwt.bind (e.pause ()) (fun () -> run next)
++    | Runtime_await (promise, next) -> Lwt.bind promise (fun result -> run (next result))
++    | Runtime_async (body, next) -> e.async (fun () -> run body); run next
++    | Runtime_start (config, thread) -> run (start config thread)
++    | Runtime_loop (config, thread, remaining) -> run (loop_step config thread remaining)
++    | Runtime_step (config, thread, remaining) -> run (step config thread remaining)
++    | Runtime_alive (thread, next) -> run (next (e.alive thread))
++    | Runtime_has_pending (thread, next) -> run (next (e.pending thread))
++    | Runtime_enter (thread, next) -> e.enter thread; run next
++    | Runtime_get (thread, index, next) -> run (next (e.get thread index))
++    | Runtime_set (thread, index, value, next) -> e.set thread index value; run next
++    | Runtime_increment next -> e.increment (); run next
++    | Runtime_state (promise, next) -> run (next (e.state promise))
++    | Runtime_trace next -> run (next (e.trace ()))
++    | Runtime_hvm (thread, next) -> run (next (e.hvm thread))
++    | Runtime_cow (high, next) -> let lo, hi = e.cow high in run (next lo hi)
++    | Runtime_has_page (high, page, next) -> run (next (e.has_page high page))
++    | Runtime_call (thread, number, handler, next) ->
++      run (next (Soma_effect.export (syscall_catch e thread number handler)))
++    | Runtime_page (thread, address, next) ->
++      run (next (Soma_effect.export (populate_catch e thread address)))
++    | other ->
++      let progress = Soma_effect.export (execute_step e run other) in
++      match progress with
++      | Soma_effect.Continue next -> run next
++      | Soma_effect.Finish ready -> Soma_effect.export (dispatch e run ready)
++  in run initial
  
  (** val run :
      ('a1, 'a2) effects -> runtime_config -> 'a1 -> unit Soma_handles.promise
-@@ -1264,9 +1294,7 @@
+@@ -1264,9 +1295,7 @@
      ('a1, 'a2) effects -> runtime_config -> 'a1 -> unit Soma_effect.entry **)
  
  let spawn_thread e config thread =
