@@ -148,6 +148,8 @@ static int pid_namespace_init(void *arg) {
     int fd = open("/proc/self/stat", O_RDONLY);
     if (fd < 0 || read(fd, data, sizeof(data)) < 3 || memcmp(data, "1 (", 3)) return 2;
     close(fd);
+    int procfd = open("/proc", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (procfd < 0) return 11;
     static _Alignas(16) char stack[65536];
     int flags = CLONE_FS | CLONE_VM | CLONE_VFORK | SIGCHLD;
     int child = clone(seal_filesystem, stack + sizeof(stack), flags, NULL);
@@ -155,6 +157,14 @@ static int pid_namespace_init(void *arg) {
     if (child <= 1 || waitpid(child, &status, 0) != child || status) return 4;
     if (open("/usr/bin/probe", O_RDONLY) >= 0 || errno != ENOENT) return 5;
     if (access("/proc", F_OK) == 0 || errno != ENOENT) return 6;
+    int reopened = openat(procfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (reopened < 0 || reopened == procfd || fcntl(reopened, F_GETFD) != FD_CLOEXEC) return 12;
+    close(procfd);
+    struct stat st;
+    if (fstatat(reopened, "self/task/", &st, 0) || !S_ISDIR(st.st_mode) || st.st_nlink != 3)
+        return 13;
+    if (openat(reopened, "../usr/bin/probe", O_RDONLY) >= 0 || errno != ENOENT) return 14;
+    close(reopened);
     struct __user_cap_header_struct hdr = {.version = _LINUX_CAPABILITY_VERSION_3};
     struct __user_cap_data_struct caps[2] = {0};
     caps[0].effective = caps[0].permitted = 1U << CAP_SYS_ADMIN;

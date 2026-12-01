@@ -260,7 +260,12 @@ module Browser_credentials = struct
     match nr, member with
     | (48 | 56 | 78 | 79), Some ns when ns.fs.root <> None && not (sealed_path th nr) ->
       let raw = Guest.cstring (a 1) in
-      if raw = "/" && nr = 56 && a 2 land 3 = 0 then
+      if nr = 56 && raw = "." && a 2 land (lnot 0xa4000) = 0 then
+        (match get_fd th.proc (s32 (a 0)) with
+         | Some {obj={k=Dirh (node, _); _}; _} when node == Lazy.force proc_dir ->
+           ret (snd (fd_for th "/proc" (a 2) (Dirh (node, ref None))))
+         | _ -> ret (-2))
+      else if raw = "/" && nr = 56 && a 2 land 3 = 0 then
         ret (snd (fd_for th "/" (a 2) (Dirh (Option.get ns.fs.root, ref None))))
       else ret (-2)
     | 221, Some ns when ns.fs.root <> None -> ret (-13)
