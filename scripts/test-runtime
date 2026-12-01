@@ -7,12 +7,12 @@ trap 'rm -rf "$stage"' EXIT
 zig cc -target aarch64-linux-musl -static -O2 tests/runtime.c -o "$stage/probe"
 python3 -c 'import sys; sys.stdout.buffer.write(bytes(range(251)) * 1536)' > "$stage/pattern"
 "$kykeon/scripts/mkrootfs.sh" "$stage/disk.tar" "$stage/probe=/usr/bin/probe" "$stage/pattern=/pattern"
-KYKEON_IMAGE="$PWD/_build/browser.hvt" "$kykeon/scripts/run.sh" "$stage/disk.tar" \
+KYKEON_IMAGE="$PWD/_build/browser.hvt" scripts/run-hvt "$stage/disk.tar" \
   --cmd=/usr/bin/probe --console=raw --stdin-null --timeout=20
 
 zig cc -target aarch64-linux-musl -static -O2 tests/exec-text.c -o "$stage/text-probe"
 "$kykeon/scripts/mkrootfs.sh" "$stage/text.tar" "$stage/text-probe=/usr/bin/text-probe"
-KYKEON_IMAGE="$PWD/_build/browser.hvt" "$kykeon/scripts/run.sh" "$stage/text.tar" \
+KYKEON_IMAGE="$PWD/_build/browser.hvt" scripts/run-hvt "$stage/text.tar" \
   --cmd=/usr/bin/text-probe --console=raw --stdin-null --timeout=20 --trace >"$stage/text.log" 2>&1 || {
     cat "$stage/text.log"
     exit 1

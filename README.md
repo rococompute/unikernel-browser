@@ -15,6 +15,8 @@ scripts/test guest
 
 The build produces `_build/browser.hvt` (the browser kernel) and `_build/rootfs.tar` (the browser payload). Run `scripts/run` to boot headless Chromium directly or `scripts/run --trace` to see guest system calls.
 
+On macOS, when the companion Solo5 checkout is present at `../solo5-mac/solo5`, the build also compiles its HVT tender into `_build/solo5-hvt`. Set `SOLO5_SOURCE` to use a different Solo5 checkout. Run `scripts/build-tender` to rebuild just the tender. The launcher prefers this local binary, falls back to the installed tender, and accepts an explicit path via `KYKEON_HVT`. The macOS tender can serve block reads from a read-only host mapping of the disk image. The guest still receives a checked copy of each requested range.
+
 The launcher uses 4 KiB root-disk sectors and selects a smaller sector for older archives that require it. The archive is padded to 32 KiB. The HVT reader batches contiguous sectors into requests of up to 4 MiB when loading an executable.
 
 The [upstream arm64 portable release](https://ungoogled-software.github.io/ungoogled-chromium-binaries/releases/linux_portable/arm64/156.0.8078.79-1) is pinned to 156.0.8078.79-1. The fetcher checks the archive against the published SHA-256. The build stages the browser executable unmodified. System libraries come from Debian trixie at build time.

@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+if [ -z "${KYKEON_HVT:-}" ] && [ "$(uname -s)" = Darwin ] && [ -x _build/solo5-hvt ]; then
+  export KYKEON_HVT="$PWD/_build/solo5-hvt"
+fi
+exec "${KYKEON:-../kykeon}/scripts/run.sh" "$@"

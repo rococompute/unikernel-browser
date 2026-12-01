@@ -1,6 +1,9 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+if [ "$(uname -s)" = Darwin ] && [ -f "${SOLO5_SOURCE:-../solo5-mac/solo5}/configure.sh" ]; then
+  scripts/build-tender
+fi
 scripts/fetch
 kykeon=${KYKEON:-../kykeon}
 test -r "$kykeon/unikernel/mirage/main.ml" || { echo 'Prepare the sibling Kykeon unikernel sources first' >&2; exit 1; }

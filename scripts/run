@@ -2,7 +2,6 @@
 # Boot the browser in the offline Solo5 guest; pass --trace for a syscall log.
 set -eu
 cd "$(dirname "$0")/.."
-kykeon=${KYKEON:-../kykeon}
 export KYKEON_IMAGE="$PWD/_build/browser.hvt"
 rootfs="$PWD/_build/rootfs.tar"
 # Use guest-page-sized sectors for executable faults. Bulk ELF reads span
@@ -19,7 +18,7 @@ case "${1:-}" in
 esac
 # The tender splits its command line before Kykeon parses the guest command.
 escaped=$(printf '%s' "$command" | sed 's/ /\\ /g')
-exec "$kykeon/scripts/run.sh" "$rootfs" \
+exec scripts/run-hvt "$rootfs" \
   --cwd=/home/browser --env=HOME=/home/browser --env=LANG=C \
   --console=raw --stdin-null --timeout=60 "$@" \
   "--cmd=$escaped"
