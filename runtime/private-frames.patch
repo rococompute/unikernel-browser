@@ -92,7 +92,7 @@
 +        Store_field(r, 1, Val_long(frame_begin));
          CAMLreturn(caml_alloc_some(r));
      }
-@@ -653,4 +692,37 @@
+@@ -653,4 +692,40 @@
  }
  
 +/* Reserved chunks are inaccessible to EL0 until individual frames are
@@ -113,7 +113,10 @@
 +{
 +    if (Long_val(align) != FRAME_CHUNK || Long_val(size) != FRAME_CHUNK)
 +        caml_failwith("browser: unexpected frame allocation size");
-+    return Val_long(claim_frame_chunk());
++    uintptr_t chunk = claim_frame_chunk();
++    if (chunk && host_zero_available())
++        host_zero((void *)chunk, FRAME_CHUNK);
++    return Val_long(chunk);
 +}
 +
 +value browser_frame_release(value address, value size)

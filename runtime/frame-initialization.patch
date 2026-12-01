@@ -1,16 +1,19 @@
 --- a/lx/kernel_memory.ml
 +++ b/lx/kernel_memory.ml
-@@ -1203,7 +1203,13 @@
+@@ -1203,7 +1203,16 @@
      'a1 -> high_state -> (Uint63.t -> ('a1, 'a2) memory_action) -> ('a1, 'a2)
      memory_action **)
  
 -let frame high state continue =
-+(* New chunks and spare frames may contain bytes from their previous use.
-+   Initialize an anonymous frame before mapping it. A full-page copy
-+   initializes the destination itself before the map action runs. *)
++external prezeros_chunks : unit -> bool = "browser_prezeros_chunks" [@@noalloc]
++let fresh_chunk_is_zero = prezeros_chunks ()
++
++(* A new linear allocation is clean when the tender zeroes entire chunks.
++   Spare frames may have been written since the chunk was claimed. A
++   full-page copy initializes its destination in either case. *)
 +let frame_for_page ~clear high state continue =
-+  let publish value =
-+    if clear then Memory_zero (value, memory_page, continue value)
++  let publish fresh value =
++    if clear && not (fresh && fresh_chunk_is_zero) then Memory_zero (value, memory_page, continue value)
 +    else continue value in
    match if Gradual_rt.is_exc_value state
          then
@@ -20,7 +23,7 @@
                 (Memory_current (high, address, (Memory_end (high,
                 (add0 address memory_chunk), (Memory_current (high,
 -               (add0 address memory_page), (continue address))))))))
-+               (add0 address memory_page), (publish address))))))))
++               (add0 address memory_page), (publish true address))))))))
             | None -> Memory_fault))
      else Memory_current (high,
             (add0
@@ -29,7 +32,7 @@
                else state.high_current)
               memory_page),
 -           (continue
-+           (publish
++           (publish true
               (if Gradual_rt.is_exc_value state
                then
                  Obj.magic Gradual_rt.propagate (Gradual_rt.prim "int") state
@@ -37,7 +40,7 @@
    | value :: rest ->
 -    Memory_spare (high, rest, (Memory_zero (value, memory_page,
 -      (continue value))))
-+    Memory_spare (high, rest, publish value)
++    Memory_spare (high, rest, publish false value)
 +
 +let frame high state continue = frame_for_page ~clear:true high state continue
  

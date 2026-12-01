@@ -1,6 +1,6 @@
 --- a/lx/lx_stubs.c
 +++ b/lx/lx_stubs.c
-@@ -519,9 +519,30 @@
+@@ -519,9 +519,45 @@
      return Val_unit;
  }
  
@@ -15,19 +15,35 @@
 +struct hvt_hc_user_memory_zero { void *data; size_t len; int ret; };
 +#endif
 +
++static int host_zero_available(void)
++{
++    const struct hvt_boot_info *boot = (const void *)HVT_AARCH64_BOOT_INFO;
++    return (boot->host_features & HVT_FEATURE_USER_MEMORY_ZERO) != 0;
++}
++
++value browser_prezeros_chunks(value unit)
++{
++    (void)unit;
++    return Val_bool(host_zero_available());
++}
++
++static void host_zero(void *data, size_t len)
++{
++    volatile struct hvt_hc_user_memory_zero request = {
++        .data = data, .len = len, .ret = SOLO5_R_EINVAL
++    };
++    hvt_do_hypercall(HVT_HYPERCALL_USER_MEMORY_ZERO, &request);
++    if (request.ret != SOLO5_R_OK)
++        memset(data, 0, len);
++}
++
  value lx_memset(value addr, value c, value len)
  {
      CHECK(addr, Long_val(len));
-+    const struct hvt_boot_info *boot = (const void *)HVT_AARCH64_BOOT_INFO;
-+    if (Int_val(c) == 0 && Long_val(len) >= 65536 &&
-+        (boot->host_features & HVT_FEATURE_USER_MEMORY_ZERO)) {
-+        volatile struct hvt_hc_user_memory_zero request = {
-+            .data = ADDR(addr), .len = Long_val(len), .ret = SOLO5_R_EINVAL
-+        };
-+        hvt_do_hypercall(HVT_HYPERCALL_USER_MEMORY_ZERO, &request);
-+        if (request.ret == SOLO5_R_OK)
-+            return Val_unit;
-+    }
-     memset(ADDR(addr), Int_val(c), Long_val(len));
+-    memset(ADDR(addr), Int_val(c), Long_val(len));
++    if (Int_val(c) == 0 && Long_val(len) >= 65536 && host_zero_available())
++        host_zero(ADDR(addr), Long_val(len));
++    else
++        memset(ADDR(addr), Int_val(c), Long_val(len));
      return Val_unit;
  }
