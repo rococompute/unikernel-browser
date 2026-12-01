@@ -35,6 +35,15 @@ Run `scripts/bench-startup` on the Apple Silicon host after building the browser
 
 The two Apple Container cases use one vCPU and 4 GiB of memory. In `resident`, Linux has just extracted the browser. In `evicted`, the benchmark asks Linux to discard file pages for the browser, libraries, shared data and fixture. It checks the entire Chromium executable with `mincore` before timing either case. The host filesystem cache can stay warm in all three cases.
 
+On an Apple M4 Pro at commit `fade8d3`, median launch-to-exit times for the offline fixture were:
+
+| Trials per case | Kykeon / Solo5 | Apple Container, resident | Apple Container, evicted |
+|---|---:|---:|---:|
+| 11 | 515 ms | 348 ms | 789 ms |
+| 9 (repeat) | 514 ms | 350 ms | 802 ms |
+
+Across the 20 trials per case, Kykeon took 47.6% longer than resident-cache Linux. The browser guest uses a 1,024-step scheduler quantum and a 16 MiB OCaml nursery. The longer quantum improved startup throughput. In a separate pipe test where the parent kept issuing syscalls after writing, median time from the write to the child running increased from 0.30 ms to 1.35 ms (seven trials per build).
+
 ## Bring-up status
 
 | Check | Observed result |
