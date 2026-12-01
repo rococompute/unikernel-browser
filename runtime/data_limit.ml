@@ -4,7 +4,7 @@
 module Browser_data = struct
   let ret = Lwt.return
   module Members = Browser_userns.Members
-  type span = { lo:int; hi:int; charged:bool }
+  type span = { lo:int; hi:int; charged:bool; readonly:bool }
   type vm = { mutable spans:span list; lock:Lwt_mutex.t }
   type limits = { mutable soft:int64; mutable hard:int64; mutable vm:vm }
   let new_vm spans = {spans; lock=Lwt_mutex.create ()}
@@ -39,6 +39,8 @@ module Browser_data = struct
   let bytes spans = List.fold_left (fun sum s -> if s.charged then sum+s.hi-s.lo else sum) 0 spans
   let writable p addr =
     List.exists (fun s -> s.charged && s.lo <= addr && addr < s.hi) (get p).vm.spans
+  let readonly p addr =
+    List.exists (fun s -> s.readonly && s.lo <= addr && addr < s.hi) (get p).vm.spans
   let heap p = let s = p.process_state in max 0 (up s.Process.proc_brk - s.Process.proc_brk_lo)
   let fits state used delta =
     delta <= 0 || Int64.unsigned_compare (Int64.add (Int64.of_int used) (Int64.of_int delta)) state.soft <= 0
@@ -69,7 +71,7 @@ module Browser_data = struct
     List.filter_map (fun (h:Elf.phdr) ->
       if h.typ <> 1 || h.memsz = 0 then None else
       let start = bias+h.vaddr in
-      Some {lo=down start; hi=up (start+h.memsz); charged=h.flags land 3 = 2}) headers
+      Some {lo=down start; hi=up (start+h.memsz); charged=h.flags land 3 = 2; readonly=false}) headers
 
   let providers loader lookup stack claim =
     let load,setup = Kernel_exec_elf.providers loader lookup stack claim in
@@ -111,7 +113,7 @@ module Browser_data = struct
         commit ((if data then len else 0) + bytes rest - bytes old) (fun result ->
           let hi = result+len in
           let rest = remove old result hi in
-          if eligible then {lo=result; hi; charged=data} :: rest else rest)
+          if eligible then {lo=result; hi; charged=data; readonly=false} :: rest else rest)
       | 215 ->
         let lo = down (a 0) in
         let rest = remove old lo (checked_end lo (a 1)) in
@@ -119,7 +121,7 @@ module Browser_data = struct
       | 226 ->
         if a 1 = 0 then fallback th nr else
         let updated = cut old (a 0) (checked_end (a 0) (a 1))
-            (fun s -> [{s with charged=charged (a 2)}]) in
+            (fun s -> [{s with charged=charged (a 2); readonly=a 2 = 1}]) in
         commit (bytes updated - bytes old) (fun _ -> updated)
       | _ -> (* mremap needs one mapping with the same attributes throughout. *)
         let addr = a 0 and old_end = checked_end (a 0) (a 1) and len = checked_end 0 (a 2) in

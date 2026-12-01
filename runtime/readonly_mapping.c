@@ -45,20 +45,20 @@ value browser_explicit_readonly(value root, value address)
     return Val_bool(slot && (*slot & BROWSER_READONLY));
 }
 
-value browser_protect_private_pages(value root, value address, value frames, value writable)
+value browser_protect_private_pages(value root, value pages, value writable)
 {
     uint64_t *table = (uint64_t *)Long_val(root);
-    uintptr_t start = Long_val(address);
-    size_t count = Wosize_val(frames);
+    size_t count = Wosize_val(pages);
     for (size_t i = 0; i < count; ++i) {
-        uintptr_t frame = Long_val(Field(frames, i));
-        uint64_t *slot = pgt_slot(table, start + i * 4096, 0);
+        value item = Field(pages, i);
+        uintptr_t frame = Long_val(Field(item, 1));
+        uint64_t *slot = pgt_slot(table, Long_val(Field(Field(pages, i), 0)), 0);
         if (!frame || !slot || (*slot & 3) != PG_PAGE || !(*slot & PG_EL0) ||
             (*slot & PG_ADDR_MASK) != frame)
             return Val_false;
     }
     for (size_t i = 0; i < count; ++i) {
-        uint64_t *slot = pgt_slot(table, start + i * 4096, 0);
+        uint64_t *slot = pgt_slot(table, Long_val(Field(Field(pages, i), 0)), 0);
         *slot |= PG_UXN;
         if (Bool_val(writable)) *slot &= ~(PG_RO | BROWSER_READONLY);
         else *slot |= PG_RO | BROWSER_READONLY;

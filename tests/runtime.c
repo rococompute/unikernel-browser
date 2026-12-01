@@ -300,6 +300,16 @@ static int check_fork_protection(void) {
     protected_section[4096] = 7;
     pid_t child = fork();
     if (!child) {
+        volatile char *sparse = mmap(NULL, 64UL << 20, PROT_NONE,
+            MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+        if (sparse == MAP_FAILED || (unsigned long)sparse < (8UL << 30) ||
+            mprotect((void *)sparse, 65536, PROT_READ | PROT_WRITE)) _exit(49);
+        sparse[0] = 5;
+        if (mprotect((void *)sparse, 65536, PROT_READ) ||
+            syscall(SYS_prlimit64, 0, RLIMIT_NPROC, NULL, sparse + 4096) != -1 ||
+            errno != EFAULT || sparse[8192] || sparse[0] != 5) _exit(50);
+        if (mprotect((void *)sparse, 65536, PROT_READ | PROT_WRITE)) _exit(51);
+        sparse[8192] = 7;
         if (mprotect((void *)protected_section, 4097, PROT_READ)) _exit(40);
         if (protected_section[4096] != 7) _exit(41);
         if (syscall(SYS_prlimit64, 0, RLIMIT_NPROC, NULL, protected_section + 4096) != -1 ||

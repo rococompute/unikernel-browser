@@ -139,11 +139,16 @@ module Browser_credentials = struct
 
   external explicit_readonly : int -> int -> bool = "browser_explicit_readonly"
 
-  let demand_page proc addr =
-    if explicit_readonly proc.process_state.Process.proc_space addr then raise Guest.Fault;
-    hvm_page proc addr
+  external protect_private_pages : int -> (int * int) array -> bool -> bool = "browser_protect_private_pages"
 
-  external protect_private_pages : int -> int -> int array -> bool -> bool = "browser_protect_private_pages"
+  let demand_page proc addr =
+    let root = proc.process_state.Process.proc_space in
+    if explicit_readonly root addr then raise Guest.Fault;
+    let frame = hvm_page proc addr in
+    if addr >= Guest.high_base && lookup proc <> None && Browser_data.readonly proc addr &&
+       not (protect_private_pages root [|addr land (lnot 4095), frame|] false)
+    then raise Guest.Fault;
+    frame
 
   external free_frame_chunks : unit -> int = "browser_free_frame_chunks"
 
@@ -424,6 +429,20 @@ module Browser_credentials = struct
         end else if flags land 3 <> 2 || (flags land 32 = 0 && not (readable_file th (a 4))) then ret (-13)
         else if flags land 0x100010 <> 0 && not (owns_mapping th addr size) then ret (-12)
         else fallback th nr
+      | 226 when a 0 >= Guest.high_base && List.mem (a 2) [1;3] &&
+                 owns_mapping th (a 0) (a 1) && Members.mem snapshotted th.proc ->
+        let start = a 0 and stop = a 0 + Mem.round_up (a 1) in
+        let state = th.proc.process_state in
+        let high = (Option.get state.Process.proc_hvm).high_state in
+        let pages = Hashtbl.create 16 in
+        let collect page _ =
+          if page >= start && page < stop then Hashtbl.replace pages page () in
+        Hashtbl.iter collect high.Memory.space_pages;
+        Option.iter (Hashtbl.iter collect) high.Memory.space_parent_pages;
+        let frames = Hashtbl.fold (fun page () rest ->
+          (page, Option.value ~default:0 (private_frame th.proc page)) :: rest) pages [] in
+        ret (if protect_private_pages state.Process.proc_space (Array.of_list frames) (a 2 = 3)
+             then 0 else -13)
       | 226 when a 0 land 4095 = 0 && a 1 > 0 && a 1 <= !Mem.hi - Mem.lo &&
                  (a 2 = 1 || (a 2 = 3 && (a 1 <= 4096 ||
                    explicit_readonly th.proc.process_state.Process.proc_space (a 0)))) &&
@@ -434,9 +453,9 @@ module Browser_credentials = struct
          | None -> ret (-12)
          | Some first ->
            let frames = Array.init (Mem.round_up len / 4096) (fun i ->
-             if i = 0 then first else
-             Option.value ~default:0 (private_frame th.proc (addr + 4096*i))) in
-           ret (if protect_private_pages th.proc.process_state.Process.proc_space addr frames (a 2 = 3)
+             let page = addr + 4096*i in
+             page, (if i = 0 then first else Option.value ~default:0 (private_frame th.proc page))) in
+           ret (if protect_private_pages th.proc.process_state.Process.proc_space frames (a 2 = 3)
                 then 0 else -13))
       | 215 | 226 | 233 when owns_mapping th (a 0) (a 1) -> fallback th nr
       | 67 when readable_file th (a 0) -> fallback th nr
