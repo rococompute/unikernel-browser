@@ -35,7 +35,7 @@ uses to detect namespace and IPC support.
 | Pathname Unix stream sockets in Solo5 | Two guest processes pass bind/listen/accept, bidirectional I/O and EOF checks |
 | User namespace probe in Solo5 | Chromium creates a child, maps its IDs, drops capabilities, enters a nested user namespace and reaps the child successfully |
 | Zygote handshake in Solo5 | Chromium accepts the boot and ready messages with their sender PIDs. The zygote receives child-launch requests with guest file descriptors |
-| Headless DOM in Solo5 | The utility-process fork succeeds. The child traps during startup and the guest has yet to produce the expected DOM |
+| Headless DOM in Solo5 | The utility-process fork and sandbox thread check succeed. Lowering the child’s data limit fails before the fixture renders |
 
 The DOM test opens [calc.html](fixtures/calc.html), where JavaScript computes a value and inserts it into an initially empty output element. Both runners require a successful exit and the serialized element `<output>42</output>`. The Linux control uses a non-root process in a fresh network namespace. The guest uses the offline HVT launcher.
 
@@ -89,10 +89,15 @@ utility-process fork, which previously returned `ENOMEM`, completed with
 The runtime probe exercises sibling writes, a kernel read into a child buffer,
 and reclamation across 784 MiB of successive nonzero snapshots.
 
-The JavaScript fixture still fails. In the traced run the new child received
-`ENOENT` from `openat(12, ".", O_DIRECTORY | O_CLOEXEC)`, then took
-`SIGTRAP`. The zygote subsequently repeated an interrupted poll. The cause
-of the child trap remains under investigation.
+After chroot, Chromium reopens its retained `/proc` directory descriptor
+with `openat(proc_fd, ".", O_DIRECTORY | O_CLOEXEC)` and checks
+`self/task/` relative to the new descriptor. The guest regression covers
+both operations and verifies that walking out through `..` remains denied.
+
+The JavaScript fixture still fails. Chromium reads its current `RLIMIT_DATA`
+successfully, then receives `EPERM` from `prlimit64` when it tries to lower
+the limit. The child stops at the corresponding check in
+[Chromium's Linux sandbox initialization](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.79/sandbox/policy/linux/sandbox_linux.cc#447).
 
 Full renderer isolation also requires enforcing ownership across the remaining
 low identity mappings and implementing network namespaces.
