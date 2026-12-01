@@ -33,6 +33,15 @@ module Browser_userns = struct
     | Some a, Some b when a == b -> sender.local
     | Some a, _ -> (match List.find_opt (fun (space, _) -> space == a) sender.ancestors with
       | Some (_, n) -> n | None -> 0)
+  module Threads = Ephemeron.K1.Make(struct
+    type t = thread
+    let equal = (==)
+    let hash t = t.tid
+  end)
+  let tids = Threads.create 16
+  let thread_id th = match Threads.find_opt tids th with
+    | Some tid -> tid
+    | None -> (ids th.proc).local
   let local_child parent local =
     Hashtbl.fold (fun global child found ->
       if child.process_state.Process.proc_ppid = (ids parent).global &&

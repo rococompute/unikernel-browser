@@ -72,7 +72,7 @@ module Browser_credentials = struct
     let hdr = a 0 and data = a 1 in
     if Guest.get_u32 hdr <> 0x20080522 then
       (Guest.set_u32 hdr 0x20080522; -22)
-    else if Guest.get_u32 (hdr + 4) <> 0 && Guest.get_u32 (hdr + 4) <> (ids th.proc).local then -1
+    else if Guest.get_u32 (hdr + 4) <> 0 && Guest.get_u32 (hdr + 4) <> thread_id th then -1
     else if nr = 90 then begin
       Guest.memset data 0 24;
       Option.iter (fun ns -> Guest.set_u32 data ns.effective; Guest.set_u32 (data + 4) ns.permitted) member; 0
@@ -303,6 +303,18 @@ module Browser_credentials = struct
       (* Dispatch namespaced operations explicitly. The base kernel assumes
          a single UID and cannot enforce these credentials on its own. *)
       match nr with
+      | 220 when List.mem (a 0) [0x3d0f00;0x7d0f00] && (ids th.proc).space <> None ->
+        let mapped addr = Browser_data.writable th.proc addr in
+        if not (mapped (a 1-1) && mapped (a 3) && mapped (a 2) && mapped (a 4)) ||
+           (a 2 lor a 4) land 3 <> 0 then ret (-14) else
+        let space = Option.get (ids th.proc).space in
+        let ops = {clone_effects with
+          Clone.new_thread = (fun p tid ctx ->
+            let child = clone_effects.new_thread p tid ctx in
+            Threads.add tids child space.next; space.next <- space.next+1; child);
+          thread_id
+        } in
+        Clone.launch ops Guest.r_sp Guest.r_tpidr th (a 0) (a 1) (a 2) (a 3) (a 4)
       | 220 when (ids th.proc).space <> None &&
                  (List.mem (a 0) [17; 0x1200011] || (a 0 land (lnot 0x80000) = 0x4311 && a 1 <> 0 &&
                    (a 0 land 0x80000 = 0 || a 3 <> 0)) ||
@@ -368,19 +380,21 @@ module Browser_credentials = struct
       | 212 when (match get_fd th.proc (a 0) with Some { obj = { k = Sockpair _; _ }; _ } -> true | _ -> false) -> fallback th nr
       | 211 when (match get_fd th.proc (a 0) with Some { obj = { k = Sockpair _; _ }; _ } -> true | _ -> false) ->
         if Guest.get_u64 (a 1 + 40) = 0 then fallback th nr else ret (-95)
-      | 131 when a 0 = (ids th.proc).local && a 1 = (ids th.proc).local ->
-        let pid = th.proc.process_state.Process.proc_pid in
-        let old0 = a 0 and old1 = a 1 in
-        Fun.protect ~finally:(fun () -> set_reg th 0 old0; set_reg th 1 old1)
-          (fun () -> set_reg th 0 pid; set_reg th 1 th.tid; fallback th nr)
-      | 172 | 178 -> ret (ids th.proc).local
+      | 131 when a 0 = (ids th.proc).local ->
+        (match List.find_opt (fun t -> t.alive && thread_id t = a 1)
+            th.proc.process_state.Process.proc_threads with
+         | None -> ret (-3)
+         | Some target -> with_reg th 0 (ids th.proc).global (fun () ->
+             with_reg th 1 target.tid (fun () -> fallback th nr)))
+      | 172 -> ret (ids th.proc).local
+      | 178 -> ret (thread_id th)
       | 173 ->
         let parent = th.proc.process_state.Process.proc_ppid in
         ret (match Hashtbl.find_opt procs parent with
           | Some p -> pid_for th.proc (ids p) | None -> if (ids th.proc).space = None then parent else 0)
-      | 96 -> Lwt.map (fun rc -> if rc < 0 then rc else (ids th.proc).local) (fallback th nr)
+      | 96 -> Lwt.map (fun rc -> if rc < 0 then rc else thread_id th) (fallback th nr)
       | 78 when path th = "/proc/self/exe" -> fallback th nr
-      | 293 -> ret (-38)
+      | 293 | 435 -> ret (-38)
       | 278 | 99 | 214 -> fallback th nr
       | 222 ->
         let addr, size, flags = a 0, a 1, a 3 in

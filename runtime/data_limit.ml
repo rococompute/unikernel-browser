@@ -37,6 +37,8 @@ module Browser_data = struct
       (if h < s.hi then [{s with lo=h}] else [])) spans
   let remove spans lo hi = cut spans lo hi (fun _ -> [])
   let bytes spans = List.fold_left (fun sum s -> if s.charged then sum+s.hi-s.lo else sum) 0 spans
+  let writable p addr =
+    List.exists (fun s -> s.charged && s.lo <= addr && addr < s.hi) (get p).vm.spans
   let heap p = let s = p.process_state in max 0 (up s.Process.proc_brk - s.Process.proc_brk_lo)
   let fits state used delta =
     delta <= 0 || Int64.unsigned_compare (Int64.add (Int64.of_int used) (Int64.of_int delta)) state.soft <= 0

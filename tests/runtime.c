@@ -7,6 +7,7 @@
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <signal.h>
+#include <pthread.h>
 #include <sys/auxv.h>
 #include <asm/hwcap.h>
 #include <ucontext.h>
@@ -255,6 +256,21 @@ static int check_data_limit(void) {
     return setrlimit(RLIMIT_DATA, &old) ? 33 : 0;
 }
 
+static void *record_tid(void *arg) {
+    *(long *)arg = syscall(SYS_gettid);
+    return getpid() == 1 ? arg : NULL;
+}
+
+static int check_namespace_thread(void) {
+    pthread_t worker;
+    long tid = 0;
+    void *answer = NULL;
+    if (pthread_create(&worker, NULL, record_tid, &tid)) return 34;
+    if (pthread_join(worker, &answer) || answer != &tid || tid <= 1 ||
+        syscall(SYS_gettid) != 1) return 35;
+    return 0;
+}
+
 static int check_reaper(void) {
     int sync[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, sync)) return 11;
@@ -294,6 +310,7 @@ static int check_reaper(void) {
     if (private_page[1] != 0 || private_page[4096] != 19) return 17;
     munmap((void *)private_page, 8192);
     int rc = check_data_limit();
+    if (!rc) rc = check_namespace_thread();
     return rc ? rc : check_snapshot_reclamation();
 }
 
