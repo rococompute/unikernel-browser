@@ -1,0 +1,10 @@
+#!/bin/sh
+# Boot the browser in the offline Solo5 guest; pass --trace for a syscall log.
+set -eu
+cd "$(dirname "$0")/.."
+kykeon=${KYKEON:-../kykeon}
+export KYKEON_IMAGE="$PWD/_build/browser.hvt"
+exec "$kykeon/scripts/run.sh" "$PWD/_build/rootfs.tar" \
+  --cwd=/home/browser --env=HOME=/home/browser --env=LANG=C \
+  --console=raw --stdin-null --timeout=60 "$@" \
+  '--cmd=/opt/chromium/chrome\ --headless\ --user-data-dir=/tmp/browser-profile\ --dump-dom\ file:///fixtures/calc.html'
