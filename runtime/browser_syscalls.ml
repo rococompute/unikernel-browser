@@ -188,5 +188,14 @@ let browser_syscall th number =
   else Browser_unix.handle kykeon_syscall th number
 
 let syscall th number =
-  try Browser_credentials.handle browser_syscall th number
+  try
+    let result = Browser_credentials.handle browser_syscall th number in
+    if not !trace || number <> 212 then result else
+    let msg = reg th 1 in
+    Lwt.map (fun count ->
+      if count >= 0 then
+        (try Logs.info (fun log -> log "recvmsg[%d] bytes=%d control_bytes=%d"
+               th.tid count (Guest.get_u64 (msg + 40)))
+         with Guest.Fault -> ());
+      count) result
   with Vfs.Err n -> ret (-n) | Guest.Fault -> ret (-14)

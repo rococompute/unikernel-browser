@@ -135,6 +135,11 @@ int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--check-namespace-exec") == 0) {
         struct __user_cap_header_struct hdr = {.version = _LINUX_CAPABILITY_VERSION_3};
         struct __user_cap_data_struct caps[2] = {0};
+        int fd = open("/usr/bin/probe", O_RDONLY);
+        if (fd < 0) return 17;
+        const char *header = mmap(NULL, 4096, PROT_READ, MAP_SHARED, fd, 0);
+        if (header == MAP_FAILED || memcmp(header, "\177ELF", 4)) return 18;
+        close(fd);
         return (getuid() == 7 && prctl(PR_GET_NO_NEW_PRIVS, 0L, 0L, 0L, 0L) == 1 &&
                 syscall(SYS_capget, &hdr, caps) == 0 && !caps[0].effective && !caps[0].permitted) ? 0 : 16;
     }
@@ -153,7 +158,7 @@ int main(int argc, char **argv) {
     }
     CHECK(getuid() == 1000 && getgid() == 1000);
     CHECK(clone(namespace_child, stack + sizeof(stack), CLONE_NEWPID | SIGCHLD, NULL) == -1 && errno == EINVAL);
-    puts("User namespace mappings, cap drop and nested unshare passed");
+    puts("User namespace mappings, capability drop, nested unshare and ELF re-exec passed");
 
     errno = 0;
     CHECK(memfd_create("", ~0U) == -1 && errno == EINVAL);

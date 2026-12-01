@@ -33,14 +33,28 @@ uses to detect namespace and IPC support.
 | Headless DOM on Linux arm64 | Passes with the packaged payload and Chromium's default sandbox settings |
 | HTTPS on Linux arm64 | The packaged browser fetched `https://example.com/` and returned the Example Domain page with certificate verification enabled |
 | Pathname Unix stream sockets in Solo5 | Two guest processes pass bind/listen/accept, bidirectional I/O and EOF checks |
-| Headless DOM under Kykeon | Fails during Chromium sandbox initialization with `No usable sandbox!` |
+| User namespace probe in Solo5 | Chromium creates a child, maps its IDs, drops capabilities, enters a nested user namespace and reaps the child successfully |
+| Headless DOM under Kykeon | The zygote sends its boot message. The host receives no sender credentials. The zygote also lacks its required PID namespace. The guest exits before rendering the fixture |
 
 The DOM test opens [calc.html](fixtures/calc.html), where JavaScript computes a value and inserts it into an initially empty output element. Both runners require a successful exit and the serialized element `<output>42</output>`. The Linux control uses a non-root process in a fresh network namespace. The guest uses the offline HVT launcher.
 
-On the original Kykeon image (`475a5ed`), Chromium's namespace probe
-created a child with `CLONE_NEWUSER`. The child failed to open
-`/proc/self/gid_map` with `ENOENT` and exited. The browser kernel now rejects
-unsupported namespace creation at `clone`.
+Previously the browser kernel returned `EINVAL` for
+`clone(CLONE_NEWUSER | SIGCHLD)`, and Chromium terminated with
+`No usable sandbox!`. The guest now supports a restricted single-ID user
+namespace. The runtime regression checks that the parent keeps its IDs,
+mapping writes are one-shot, and the child retains its namespace and
+`no_new_privs` across ELF exec.
+
+With default sandbox flags, the zygote re-execs Chromium and maps its ICU data
+and V8 snapshot. In a traced Solo5 run it sent a 12-byte boot message.
+The host received 12 bytes with `msg_controllen == 0`. Chromium's socket
+reader initializes the sender PID to -1 and the host requires a PID greater
+than 1. Independently, the guest reported `ENOENT` for
+`/proc/self/ns/pid` and the zygote launched with only `CLONE_NEWUSER`.
+Its sandbox code requires a new PID namespace whose init process sees PID 1.
+See the pinned Chromium [socket reader](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.79/base/posix/unix_domain_socket.cc),
+[zygote host](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.79/content/browser/zygote_host/zygote_host_impl_linux.cc)
+and [namespace sandbox checks](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.79/sandbox/policy/linux/sandbox_linux.cc).
 
 The [browser kernel patch](runtime/el0.patch) runs Linux programs at AArch64
 EL0 and the Kykeon kernel at EL1. Guest page tables grant EL0 access only
@@ -59,9 +73,8 @@ and exit without exhausting the pool.
 Ordinary low memory still has a shared identity mapping. Fork can also
 borrow a live parent page table for inherited demand-paged contents. Full
 renderer isolation requires ownership checks for low mappings, stable
-fork-time contents for inherited private pages, and the user, PID and
-network namespace semantics Chromium requests. The
-default DOM test stops before starting a renderer.
+fork-time contents for inherited private pages, and PID and network
+namespace support. The default DOM test stops before starting a renderer.
 
 In a separate offline diagnostic with sandboxing disabled, Chromium got past
 the profile-singleton socket and its invalid-flag checks for `memfd_create`

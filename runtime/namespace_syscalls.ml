@@ -133,8 +133,8 @@ module Browser_credentials = struct
          Guest.set_u64 (buf + 48) (Vfs.size node); ret 0)
     | _, None -> fallback th nr
     | _, Some ns ->
-      (* Until PID/network namespaces, exec isolation and seccomp exist, a
-         user namespace is limited to credential operations and process exit. *)
+      (* Dispatch namespaced operations explicitly. The base kernel assumes
+         a single UID and cannot enforce these credentials on its own. *)
       match nr with
       | 221 ->
         (* Re-exec preserves the process object and its namespace restrictions.
