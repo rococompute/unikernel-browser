@@ -20,6 +20,9 @@ test_exec_text() {
     }
   cat "$stage/text.log"
   grep -q 'disk-backed ELF text:' "$stage/text.log"
+  if [ "$1" = -fPIE ]; then
+    grep -q 'disk-backed ELF rodata:' "$stage/text.log"
+  fi
   grep -q 'Disk-backed ELF text survived fork' "$stage/text.log"
   grep -q 'solo5_exit(0)' "$stage/text.log"
 }

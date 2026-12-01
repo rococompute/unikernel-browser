@@ -145,14 +145,14 @@ module Browser_data = struct
 
   external exec_disk : int -> int -> int -> int -> bool -> bool = "browser_exec_disk"
 
-  let text_header = List.find_opt (fun (h:Elf.phdr) ->
-    h.typ = 1 && h.flags = 5 && h.filesz > 32 * 1024 * 1024)
-  let install_text ~deferred p node bias (headers:Elf.phdr list) =
+  let large_segment flags (h:Elf.phdr) =
+    h.typ = 1 && h.flags = flags && h.filesz > 32 * 1024 * 1024
+  let install_segment ~deferred ?previous p node bias (headers:Elf.phdr list) (h:Elf.phdr) =
     let valid_segment (h:Elf.phdr) =
       bias >= 0 && bias <= !Mem.hi && h.vaddr >= 0 && h.vaddr <= !Mem.hi - bias &&
       h.memsz >= 0 && h.memsz <= !Mem.hi - bias - h.vaddr in
-    match node.Vfs.kind, text_header headers with
-    | Vfs.File {data=Vfs.Disk {off; size}}, Some h when valid_segment h &&
+    match node.Vfs.kind with
+    | Vfs.File {data=Vfs.Disk {off; size}} when valid_segment h &&
         off >= 0 && size >= h.filesz && off <= max_int - size && h.off >= 0 &&
         h.off <= size - h.filesz && h.memsz >= h.filesz ->
       let base = bias + h.vaddr in
@@ -164,10 +164,20 @@ module Browser_data = struct
         ignore (ensure_hvm p);
         let state = p.process_state in
         match state.Process.proc_gspace with
-        | Some g when g.Guest.lo = g.hi && g.cow_lo = g.cow_hi &&
+        | Some g when g.Guest.lo = g.hi &&
+            (g.cow_lo = g.cow_hi || previous = Some (g.cow_lo,g.cow_hi)) &&
             exec_disk state.proc_space lo hi (off + h.off + (lo - base)) deferred ->
-          if !trace then Logs.info (fun m -> m "disk-backed ELF text: %d full pages" ((hi-lo)/4096));
-          p.process_state <- Process.with_gspace state (Some {g with Guest.cow_lo=lo; cow_hi=hi});
+          if !trace then Logs.info (fun m -> m "disk-backed ELF %s: %d full pages"
+            (if h.flags = 5 then "text" else "rodata") ((hi-lo)/4096));
+          (* Guest translation has one CoW window. Inside the gap between
+             the two segments, preserve the original identity translation. *)
+          let cow_lo,cow_hi,page = match previous with
+            | None -> lo,hi,g.page
+            | Some (a,b) ->
+              let gap_lo,gap_hi = if b <= lo then b,lo else hi,a in
+              let page addr = if gap_lo <= addr && addr < gap_hi then down addr else g.page addr in
+              min a lo,max b hi,page in
+          p.process_state <- Process.with_gspace state (Some {g with Guest.cow_lo; cow_hi; page});
           Some (lo, hi)
         | _ -> None
       end else None
@@ -194,25 +204,29 @@ module Browser_data = struct
   let providers loader lookup stack claim =
     let load,setup = Kernel_exec_elf.providers loader lookup stack claim in
     let load p node = Lwt.bind (Elf.parse node) (fun (etype,entry,_,_,headers) ->
-      let installed = ref false and attempted = ref false in
+      let attempted = ref false in
       (* The segment reader receives file offsets, not a program header.
          Require an unambiguous match before using its virtual address. *)
-      let header = match text_header headers with
-        | Some h when etype = 3 && not (List.exists (fun (other:Elf.phdr) ->
-            other != h && other.typ = 1 && other.off = h.off && other.filesz = h.filesz) headers) ->
-          Some h
-        | _ -> None in
+      let eligible flags =
+        List.find_opt (fun h -> large_segment flags h && not (List.exists (fun (other:Elf.phdr) ->
+            other != h && other.typ = 1 && other.off = h.off && other.filesz = h.filesz) headers)) headers in
+      let candidates = ref (if etype = 3 then List.filter_map eligible [4;5] else []) in
+      let previous = ref None in
+      let fresh_image bias = match !previous with
+        | Some (first_bias,_) -> bias = first_bias
+        | None -> p.process_state.Process.proc_space = 0 && p.process_state.proc_hvm = None in
       let read file off addr len =
         let ordinary () = Vfs.pread_guest file off addr len in
-        match header with
-        | Some h when file == node && off = h.off && len = h.filesz &&
-                      addr >= h.vaddr && not !attempted && Guest.current_space () = None &&
-                      p.process_state.Process.proc_space = 0 && p.process_state.proc_hvm = None ->
+        match List.find_opt (fun (h:Elf.phdr) -> off = h.off && len = h.filesz) !candidates with
+        | Some h when file == node && addr >= h.vaddr && Guest.current_space () = None &&
+            fresh_image (addr-h.vaddr) ->
           attempted := true;
-          (match install_text ~deferred:true p node (addr - h.vaddr) headers with
+          candidates := List.filter ((!=) h) !candidates;
+          (match install_segment ~deferred:true ?previous:(Option.map snd !previous)
+                   p node (addr-h.vaddr) headers h with
            | None -> ordinary ()
            | Some (lo,hi) ->
-             installed := true;
+             previous := Some (addr-h.vaddr, (lo,hi));
              Lwt.bind (Vfs.pread_guest file off addr (lo-addr)) (fun head ->
                Lwt.map (fun tail -> head + hi-lo + tail)
                  (Vfs.pread_guest file (off+hi-addr) hi (addr+len-hi))))
@@ -235,7 +249,10 @@ module Browser_data = struct
               | None -> Lwt.fail (Vfs.Err 2)
               | Some n -> Lwt.map (fun (_,_,_,_,ph) -> elf_ranges image.Elf.interp_base ph) (Elf.parse n)) in
         Lwt.map (fun other -> (get p).vm <- new_vm (main @ other);
-          if not !installed then ignore (install_text ~deferred:false p node (image.Elf.prog_entry-entry) headers); image) ranges)) in
+          if !previous = None then Option.iter (fun h ->
+            ignore (install_segment ~deferred:false p node (image.Elf.prog_entry-entry) headers h))
+            (List.find_opt (large_segment 5) headers);
+          image) ranges)) in
     load,setup
 
   let mapping fallback th nr =

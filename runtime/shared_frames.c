@@ -23,6 +23,9 @@ struct snap_batch {
     unsigned count;
     struct snap_page *pages[SNAP_BATCH];
 };
+/* The PIE loader defers at most one R and one RX load segment. */
+struct deferred_segment { uintptr_t start, stop; };
+
 struct snap_root {
     struct snap_root *next;
     uintptr_t root;
@@ -31,7 +34,8 @@ struct snap_root {
      * The holds above own the frames; the index has the same root lifetime. */
     uintptr_t **low;
     size_t low_count;
-    uintptr_t deferred_start, deferred_stop;
+    struct deferred_segment deferred[2];
+    unsigned deferred_count;
 };
 static struct snap_page *snap_table[SNAP_BUCKETS];
 /* Crowded sample buckets fall back to full-page hashes. */
@@ -400,6 +404,8 @@ value browser_exec_disk(value vroot, value vstart, value vstop, value voffset, v
 
     /* Reserve everything before changing any leaf. A failed registration
      * lets the loader use the ordinary eager read. */
+    struct snap_root *r = snap_root_for(root, 1);
+    if (!r || (Bool_val(deferred) && r->deferred_count == 2)) return Val_false;
     uint64_t mask = PG_ADDR_MASK | PG_EL0 | PG_RO | PG_UXN | BROWSER_READONLY | 3;
     for (uintptr_t page = first; page < stop; page += 4096) {
         uintptr_t *record = low_slot(root, page, 1);
@@ -412,12 +418,9 @@ value browser_exec_disk(value vroot, value vstart, value vstop, value voffset, v
         *low_slot(root, page, 0) = (offset << 1) | 1;
         *slot = (*slot & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
     }
-    struct snap_root *r = snap_root_for(root, 0);
     r->low_count += (stop - first) / 4096;
-    if (Bool_val(deferred)) {
-        r->deferred_start = first;
-        r->deferred_stop = stop;
-    }
+    if (Bool_val(deferred))
+        r->deferred[r->deferred_count++] = (struct deferred_segment){first, stop};
     return Val_true;
 }
 
@@ -537,14 +540,17 @@ value browser_snapshot_page(value parent, value child, value address, value prio
 value browser_inherit_text(value parent, value child)
 {
     struct snap_root *source = snap_root_for(Long_val(parent), 0);
-    if (!source || !source->deferred_start) return Val_true;
-    for (uintptr_t page = source->deferred_start; page < source->deferred_stop; page += 4096) {
-        if (Long_val(snapshot_page(parent, child, Val_long(page), Val_long(0), 1)) <= 0)
-            return Val_false;
+    if (!source || !source->deferred_count) return Val_true;
+    for (unsigned i = 0; i < source->deferred_count; ++i) {
+        struct deferred_segment segment = source->deferred[i];
+        for (uintptr_t page = segment.start; page < segment.stop; page += 4096) {
+            if (Long_val(snapshot_page(parent, child, Val_long(page), Val_long(0), 1)) <= 0)
+                return Val_false;
+        }
     }
     struct snap_root *dest = snap_root_for(Long_val(child), 0);
-    dest->deferred_start = source->deferred_start;
-    dest->deferred_stop = source->deferred_stop;
+    memcpy(dest->deferred, source->deferred, sizeof(dest->deferred));
+    dest->deferred_count = source->deferred_count;
     return Val_true;
 }
 
