@@ -298,6 +298,10 @@ module Browser_credentials = struct
         Guest.set_u32 (buf + 16) 0o40555;
         Guest.set_u32 (buf + 20) (2 + threads th.proc); ret 0
     | (90 | 91), _ -> ret (capability th member nr)
+    | 221, None when Guest.cstring (a 0) = "/proc/self/exe" ->
+      let exe = th.proc.process_state.Process.proc_exe in
+      if exe = "" then ret (-2) else
+        do_execve th exe (Guest.cstring_array (a 1)) (Guest.cstring_array (a 2))
     | _, None -> fallback th nr
     | _, Some ns ->
       (* Dispatch namespaced operations explicitly. The base kernel assumes

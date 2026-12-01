@@ -421,6 +421,16 @@ int main(int argc, char **argv) {
         return (getuid() == 7 && prctl(PR_GET_NO_NEW_PRIVS, 0L, 0L, 0L, 0L) == 1 &&
                 syscall(SYS_capget, &hdr, caps) == 0 && !caps[0].effective && !caps[0].permitted) ? 0 : 16;
     }
+    if (argc == 2 && strcmp(argv[1], "--check-self-exe") == 0) return 42;
+    pid_t self_child = fork();
+    CHECK(self_child >= 0);
+    if (self_child == 0) {
+        execl("/proc/self/exe", "probe", "--check-self-exe", (char *)NULL);
+        _exit(1);
+    }
+    int self_status;
+    CHECK(waitpid(self_child, &self_status, 0) == self_child &&
+          WIFEXITED(self_status) && WEXITSTATUS(self_status) == 42);
     CHECK((getauxval(AT_HWCAP) & HWCAP_CPUID) == 0);
     check_guest_mode();
     puts("Guest signal frame records AArch64 EL0");
