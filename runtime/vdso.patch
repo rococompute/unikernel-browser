@@ -1,0 +1,51 @@
+--- a/lx/elf_stack.ml
++++ b/lx/elf_stack.ml
+@@ -636,6 +636,9 @@
+     Uint63.t -> (Uint63.t * Uint63.t) list **)
+ 
++external vdso_address : unit -> int = "browser_vdso_address" [@@noalloc]
++
+ let auxv phdr phnum interp entry0 random0 execfn platform =
++  (33, vdso_address ()) ::
+   ((Uint63.of_int (3)), phdr) :: (((Uint63.of_int (4)),
+     (Uint63.of_int (56))) :: (((Uint63.of_int (5)),
+     phnum) :: (((Uint63.of_int (6)),
+--- a/dune.build
++++ b/dune.build
+@@ -17,7 +17,7 @@
+    mirage-net-solo5 mirage-ptime mirage-ptime.solo5 mirage-runtime
+    mirage-runtime.network mirage-sleep mirage-sleep.solo5 mirage-solo5
+    tcpip tcpip.icmpv4 tcpip.ipv6 tcpip.stack-direct tcpip.tcp tcpip.udp lx)
+- (link_flags :standard -w -70 -cclib "-z solo5-abi=hvt" -cclib "-z solo5-text-start=0xc0000000")
++ (link_flags :standard -w -70 -cclib "-Wl,--wrap=solo5_clock_monotonic" -cclib "-z solo5-abi=hvt" -cclib "-z solo5-text-start=0xc0000000")
+  (modules Main (:include build-info/boot_modules.sexp))
+  (foreign_stubs (language c) (names manifest))
+ )
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -323,6 +323,9 @@
+ #define PG_BLOCK 1UL
+ #define PG_ADDR_MASK 0x0000fffffffff000UL
+ 
++static int browser_install_vdso(uint64_t *root);
++static void browser_clock_slice(struct lx_ctx *ctx);
++
+ static uint64_t *pgt_page(void)
+ {
+     void *p = NULL;
+@@ -406,6 +409,7 @@
+             }
+         }
+     }
++    if (!browser_install_vdso(pgd)) goto allocation_failed;
+     pud[4] = 0x100000000UL | PG_BLOCK | PG_AF | PG_SH | PG_DEVICE | PG_PXN | PG_UXN;
+     __asm__ __volatile__("dsb ishst" ::: "memory");
+     return Val_long((uint64_t)pgd);
+@@ -508,6 +512,7 @@
+     /* Exec and signal restore both supply saved state. Only condition
+      * flags come from that state; select the exception level here. */
+     context->pstate = (context->pstate & 0xf0000000UL) | 0x3c0;
++    browser_clock_slice(context);
+     ttbr0_switch(t);
+     lx_enter_asm(context);
+     ttbr0_switch(lx_default_ttbr);

@@ -106,7 +106,10 @@ descriptors over Unix sockets. The guest maps the same backing at distinct
 virtual addresses and checks the access mode of descriptors received by a
 sandboxed child. On AArch64, V8 can read the cache line size and synchronize
 newly generated instructions. Chromium's synchronization library can read
-the virtual counter from EL0.
+the virtual counter from EL0. The kernel publishes an arm64 Linux vDSO through
+`AT_SYSINFO_EHDR`. Chromium can read `CLOCK_MONOTONIC` directly during a
+five-millisecond scheduling window. A clock-polling thread returns to the
+syscall path when that window expires, allowing other threads to run.
 
 Full renderer isolation also requires enforcing ownership across the remaining
 low identity mappings and implementing network namespaces.

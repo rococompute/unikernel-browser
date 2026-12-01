@@ -39,6 +39,18 @@ static void *wake_clock_reader(void *state) {
     return NULL;
 }
 
+static void check_guest_clock(void) {
+    CHECK(getauxval(AT_SYSINFO_EHDR) != 0);
+    struct timespec before, now, after;
+    for (int i = 0; i < 1000; ++i) {
+        CHECK(syscall(SYS_clock_gettime, CLOCK_MONOTONIC, &before) == 0);
+        CHECK(clock_gettime(CLOCK_MONOTONIC, &now) == 0);
+        CHECK(syscall(SYS_clock_gettime, CLOCK_MONOTONIC, &after) == 0);
+        CHECK(nanoseconds(before) <= nanoseconds(now) && nanoseconds(now) <= nanoseconds(after));
+    }
+    CHECK(clock_gettime(CLOCK_REALTIME, &now) == 0 && now.tv_sec > 0);
+}
+
 static void check_runnable_timer(void) {
     struct timespec before, now;
     atomic_int awake = 0;
@@ -550,6 +562,7 @@ int main(int argc, char **argv) {
     CHECK((4UL << (cache_type & 15)) >= 4);
     __builtin___clear_cache((char *)main, (char *)main + 64);
     check_runnable_timer();
+    check_guest_clock();
     check_guest_mode();
     puts("Guest signal frame records AArch64 EL0");
     char *zero = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -620,6 +633,7 @@ int main(int argc, char **argv) {
     CHECK((4UL << (cache_type & 15)) >= 4);
     __builtin___clear_cache((char *)main, (char *)main + 64);
     check_runnable_timer();
+    check_guest_clock();
     check_guest_mode();
         close(server);
         int client = socket(AF_UNIX, SOCK_STREAM, 0);

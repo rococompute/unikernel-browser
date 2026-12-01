@@ -18,12 +18,26 @@ with (build / "kykeon-build.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     subprocess.run(["rsync", "-a", "--delete", "--exclude=/_build", "--exclude=/dist",
                     "--exclude=/.extract", "--exclude=/.receipts", f"{source}/", f"{tree}/"], check=True)
-    for name in ("el0.patch", "private-frames.patch", "file-view-translation.patch", "user-cache.patch", "runnable-timers.patch"):
+    for name in ("el0.patch", "private-frames.patch", "file-view-translation.patch", "user-cache.patch", "runnable-timers.patch", "vdso.patch"):
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime" / name)],
                        cwd=tree, check=True)
+    opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
+    vdso = project / "runtime/vdso"
+    subprocess.run([*opam, "aarch64-solo5-none-static-cc", "-O2", "-ffreestanding", "-fPIC",
+                    "-fno-stack-protector", "-c", vdso / "clock.c", "-o", build / "browser_vdso.o"], check=True)
+    subprocess.run([*opam, "aarch64-solo5-none-static-ld", "-shared", "--hash-style=both",
+                    "-T", vdso / "layout.ld", "-s", "-soname", "linux-vdso.so.1",
+                    build / "browser_vdso.o", "-o", build / "browser_vdso.so"], check=True)
+    payload = (build / "browser_vdso.so").read_bytes()
+    if len(payload) > 4096:
+        sys.exit("The browser vDSO must fit in a single page")
+    (tree / "lx/browser_vdso_bytes.h").write_text(
+        "static const unsigned char browser_vdso_bytes[] = {" + ",".join(map(str, payload)) + "};\n")
+    shutil.copy2(vdso / "counter.h", tree / "lx/counter.h")
     with (tree / "lx/lx_stubs.c").open("a") as stubs:
         stubs.write("\n" + (project / "runtime/readonly_mapping.c").read_text())
         stubs.write((project / "runtime/shared_frames.c").read_text())
+        stubs.write((vdso / "install.c").read_text())
     kernel = tree / "lx/kernel.ml"
     text = kernel.read_text()
     anchor = "module Runtime = Kernel_runtime\n"
@@ -47,8 +61,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     data_limit = (project / "runtime/data_limit.ml").read_text()
     text = text.replace(creation, membership + "\n" + data_limit + "\n" + creation)
     kernel.write_text(text.replace(anchor, credentials + "\n" + packets + "\n" + extension + "\n" + anchor))
-    subprocess.run(["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--",
-                    "dune", "build", "--root", ".", "--profile", "release", "_build/solo5/agent.hvt"],
+    subprocess.run([*opam, "dune", "build", "--root", ".", "--profile", "release", "_build/solo5/agent.hvt"],
                    cwd=tree, check=True)
     with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as tmp:
         staged = Path(tmp.name)
