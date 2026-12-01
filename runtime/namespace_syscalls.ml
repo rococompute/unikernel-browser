@@ -290,6 +290,14 @@ module Browser_credentials = struct
       | None -> None in
     Lwt.map (function `Ok n -> n | _ -> -4) (wait_until th attempt)
 
+  let open_fd_directory th flags =
+    let node = Vfs.mk (Vfs.Dir (Hashtbl.create 16)) 0o40555 in
+    let _, fd = fd_for th "/proc/self/fd" flags (Dirh (node, ref None)) in
+    Hashtbl.iter (fun n entry ->
+      Vfs.add node (string_of_int n) (Vfs.mk (Vfs.Symlink entry.obj.opath) 0o120777))
+      th.proc.process_state.Process.proc_fds;
+    ret fd
+
   let handle fallback th nr =
     let a = reg th in
     let member = lookup th.proc in
@@ -305,6 +313,9 @@ module Browser_credentials = struct
         ret (snd (fd_for th "/" (a 2) (Dirh (Option.get ns.fs.root, ref None))))
       else ret (-2)
     | 221, Some ns when ns.fs.root <> None -> ret (-13)
+    | 56, None when a 2 land (3 lor 0x40 lor 0x200 lor 0x600000) = 0 &&
+        (Guest.cstring (a 1) = "/proc/self/fd" || proc_fd_path th = Some "/proc/self/fd") ->
+      open_fd_directory th (a 2)
     (* libc reserves private anonymous thread stacks with MAP_STACK, then
        enables the usable part with mprotect. Allocate pages on first use. *)
     | 222, None when a 0 = 0 && a 2 = 0 && a 3 = 0x20022 ->
@@ -570,14 +581,8 @@ module Browser_credentials = struct
         else if name = "/dev/null" then ret (snd (fd_for th name flags Null))
         else if List.mem name ["/dev/urandom"; "/dev/random"] && flags land 3 = 0 then
           ret (snd (fd_for th name flags Rand))
-        else if name = "/proc/self/fd" && flags land 3 = 0 then begin
-          let node = Vfs.mk (Vfs.Dir (Hashtbl.create 16)) 0o40555 in
-          let _, fd = fd_for th name flags (Dirh (node, ref None)) in
-          Hashtbl.iter (fun n entry ->
-            Vfs.add node (string_of_int n) (Vfs.mk (Vfs.Symlink entry.obj.opath) 0o120777))
-            th.proc.process_state.Process.proc_fds;
-          ret fd
-        end else if name = "/proc" && flags land 3 = 0 then
+        else if name = "/proc/self/fd" && flags land 3 = 0 then open_fd_directory th flags
+        else if name = "/proc" && flags land 3 = 0 then
           ret (snd (fd_for th name flags (Dirh (Lazy.force proc_dir, ref None))))
         else (match field name with
           | None when flags land (3 lor 0x40 lor 0x200 lor 0x410000) = 0 ->

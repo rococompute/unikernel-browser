@@ -1,6 +1,7 @@
 // Exercise the browser kernel's pathname IPC and namespace capability result.
 #define _GNU_SOURCE
 #include <errno.h>
+#include <dirent.h>
 #include <sched.h>
 #include <linux/capability.h>
 #include <sys/syscall.h>
@@ -37,6 +38,27 @@ static void *wake_clock_reader(void *state) {
     CHECK(nanosleep(&delay, NULL) == 0);
     atomic_store((atomic_int *)state, 1);
     return NULL;
+}
+
+static void check_fd_directory(void) {
+    int live = fcntl(STDIN_FILENO, F_DUPFD, 40);
+    CHECK(live >= 40);
+    int closed = fcntl(live, F_DUPFD, 80);
+    CHECK(closed >= 80 && close(closed) == 0);
+    DIR *dir = opendir("/proc/self/fd");
+    CHECK(dir != NULL);
+    int found_live = 0, found_directory = 0;
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL) {
+        char *end;
+        long number = strtol(entry->d_name, &end, 10);
+        if (*end || end == entry->d_name) continue;
+        if (number == live) found_live = 1;
+        if (number == dirfd(dir)) found_directory = 1;
+        CHECK(number != closed);
+    }
+    CHECK(found_live && found_directory);
+    CHECK(closedir(dir) == 0 && close(live) == 0);
 }
 
 static void check_guest_clock(void) {
@@ -606,6 +628,7 @@ int main(int argc, char **argv) {
     CHECK(mmap(zero, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
                -1, 0) == zero);
     CHECK(zero[0] == 0 && zero[8191] == 0 && munmap(zero, 8192) == 0);
+    check_fd_directory();
     check_shared_file_views();
     check_private_pages();
     check_packet_credentials();
