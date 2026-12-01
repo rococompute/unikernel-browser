@@ -35,7 +35,7 @@ uses to detect namespace and IPC support.
 | Pathname Unix stream sockets in Solo5 | Two guest processes pass bind/listen/accept, bidirectional I/O and EOF checks |
 | User namespace probe in Solo5 | Chromium creates a child, maps its IDs, drops capabilities, enters a nested user namespace and reaps the child successfully |
 | Zygote handshake in Solo5 | Chromium accepts the boot and ready messages with their sender PIDs. The zygote receives child-launch requests with guest file descriptors |
-| Headless DOM in Solo5 | A utility-process fork exhausts the private-frame pool. The browser exits with status 191 before producing the expected DOM |
+| Headless DOM in Solo5 | The utility-process fork succeeds. The child traps during startup and the guest has yet to produce the expected DOM |
 
 The DOM test opens [calc.html](fixtures/calc.html), where JavaScript computes a value and inserts it into an initially empty output element. Both runners require a successful exit and the serialized element `<output>42</output>`. The Linux control uses a non-root process in a fresh network namespace. The guest uses the offline HVT launcher.
 
@@ -76,18 +76,23 @@ and child, synchronizes their writes through pipes, and checks both values.
 It also checks that 512 successive children can allocate a fresh zeroed page
 and exit without exhausting the pool.
 
-The Chromium fork path snapshots mapped private pages before the parent
-resumes. The regression changes two pages in the parent before allowing the
-child to read them. It checks the child's fork-time contents and verifies that
-its write to an initially zero page stays private.
+Chromium runs as the upstream C++ binary. The guest's [OCaml syscall layer](runtime/namespace_syscalls.ml)
+walks the parent mappings at fork. The [C frame allocator and page-table code](runtime/shared_frames.c)
+keeps one immutable copy of identical eligible 4 KiB pages across live snapshots.
+It compares all bytes before sharing a frame. Children map these frames read-only and
+take private copies on write. Destroying an address space releases its snapshot references.
 
-In a traced run the forked zygote used 81,541 private 4 KiB pages (about
-319 MiB) and shared read-only backing for 4,251 zero pages. Later the browser
-and zygote each attempted another fork with no 2 MiB frame chunks left.
-The zygote's `clone(CLONE_NEWPID | SIGCHLD)` returned `ENOMEM`. A child of
-the other zygote also received `SIGSEGV` during library initialization.
-The cause of that fault is still open. The guest JavaScript fixture has yet
-to pass.
+In two traced runs with the same 766 MiB frame pool, the amount free immediately
+after the zygote reaper fork rose from 112 MiB to 420 MiB. The subsequent
+utility-process fork, which previously returned `ENOMEM`, completed with
+388 MiB free. These figures measure free space in the guest frame pool.
+The runtime probe exercises sibling writes, a kernel read into a child buffer,
+and reclamation across 784 MiB of successive nonzero snapshots.
+
+The JavaScript fixture still fails. In the traced run the new child received
+`ENOENT` from `openat(12, ".", O_DIRECTORY | O_CLOEXEC)`, then took
+`SIGTRAP`. The zygote subsequently repeated an interrupted poll. The cause
+of the child trap remains under investigation.
 
 Full renderer isolation also requires enforcing ownership across the remaining
 low identity mappings and implementing network namespaces.
