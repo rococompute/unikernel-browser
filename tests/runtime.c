@@ -186,6 +186,12 @@ static void check_private_pages(void) {
     int ready[2], resume[2], status;
     char byte = 'x';
     CHECK(pipe(ready) == 0 && pipe(resume) == 0);
+    void *inherited_address = (void *)(17UL << 30);
+    volatile unsigned char *inherited = mmap(inherited_address, 8192, PROT_READ | PROT_WRITE,
+        MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    CHECK(inherited == inherited_address);
+    inherited[0] = 61;
+    inherited[4096] = 62;
     pid_t pid = fork();
     CHECK(pid >= 0);
     void *address = (void *)(16UL << 30);
@@ -195,11 +201,22 @@ static void check_private_pages(void) {
     if (pid == 0) {
         close(ready[0]);
         close(resume[1]);
+        CHECK(inherited[0] == 61 && inherited[4096] == 62);
+        CHECK(mmap(inherited_address, 4096, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == inherited_address);
+        CHECK(inherited[0] == 0 && inherited[4096] == 62);
+        inherited[0] = 13;
         for (int turn = 0; turn < 8; ++turn) {
             page[0] = 17 + turn;
             CHECK(write(ready[1], &byte, 1) == 1);
             CHECK(read(resume[0], &byte, 1) == 1);
             CHECK(page[0] == 17 + turn);
+            if (turn == 3) {
+                CHECK(munmap(address, 4096) == 0);
+                CHECK(mmap(address, 4096, PROT_READ | PROT_WRITE,
+                           MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == address);
+                CHECK(page[0] == 0);
+            }
         }
         _exit(0);
     }
@@ -212,7 +229,8 @@ static void check_private_pages(void) {
         CHECK(write(resume[1], &byte, 1) == 1);
     }
     CHECK(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
-    CHECK(page[0] == 36);
+    CHECK(page[0] == 36 && inherited[0] == 61 && inherited[4096] == 62);
+    CHECK(munmap(inherited_address, 8192) == 0);
     CHECK(munmap(address, 4096) == 0);
     close(ready[0]);
     close(resume[1]);

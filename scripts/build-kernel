@@ -19,7 +19,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     subprocess.run(["rsync", "-a", "--delete", "--exclude=/_build", "--exclude=/dist",
                     "--exclude=/.extract", "--exclude=/.receipts", f"{source}/", f"{tree}/"], check=True)
     for name in ("el0.patch", "private-frames.patch", "file-view-translation.patch", "user-cache.patch", "runnable-timers.patch", "idle-epoll.patch",
-                 "vdso.patch", "page-pieces.patch", "disk-direct.patch", "low-snapshots.patch", "frame-initialization.patch", "hvt-block-read.patch", "user-memory-zero.patch", "disk-fault.patch", "guest-asid.patch", "ocaml-inline.patch", "elf-segment-reader.patch"):
+                 "vdso.patch", "page-pieces.patch", "disk-direct.patch", "low-snapshots.patch", "frame-initialization.patch", "fork-ranges.patch", "hvt-block-read.patch", "user-memory-zero.patch", "disk-fault.patch", "guest-asid.patch", "ocaml-inline.patch", "elf-segment-reader.patch"):
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime" / name)],
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]

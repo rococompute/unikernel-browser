@@ -198,8 +198,13 @@ module Browser_data = struct
   let copy_space ~parent child =
     if not (make_cow_child ~parent child) then false
     else if inherit_text parent.process_state.Process.proc_space child.process_state.Process.proc_space
-    then true
-    else discard_fork child
+    then begin
+      let state = child.process_state in
+      Option.iter (fun high ->
+        Hashtbl.replace Guest_abi_bindings.Guest_abi_native.fork_ranges
+          state.Process.proc_space high.high_state.Memory.space_resv) state.Process.proc_hvm;
+      true
+    end else discard_fork child
 
   let providers loader lookup stack claim =
     let load,setup = Kernel_exec_elf.providers loader lookup stack claim in
@@ -255,6 +260,16 @@ module Browser_data = struct
           image) ranges)) in
     load,setup
 
+  let forget_inheritance proc lo hi =
+    if lo >= Guest.high_base then begin
+      let root = proc.process_state.Process.proc_space in
+      let inherited = Guest_abi_bindings.Guest_abi_native.fork_ranges in
+      match Hashtbl.find_opt inherited root with
+      | Some ranges when List.exists (fun (start,size) -> start < hi && lo < start+size) ranges ->
+        Hashtbl.replace inherited root (Kernel_policy.remove_ranges lo (hi-lo) ranges)
+      | _ -> ()
+    end
+
   let mapping fallback th nr =
     let a = reg th and state = get th.proc in
     let vm = state.vm in
@@ -285,6 +300,7 @@ module Browser_data = struct
         let rest = if fixed then remove old addr (checked_end addr len) else old in
         commit ((if data then len else 0) + bytes rest - bytes old) (fun result ->
           let hi = result+len in
+          if eligible && a 3 land 32 <> 0 then forget_inheritance th.proc result hi;
           if eligible && a 3 land 32 <> 0 && result >= Mem.lo && hi <= !Mem.hi then
             Guest.memset result 0 len;
           if fixed then remove_views th.proc addr (addr+len);
@@ -294,7 +310,9 @@ module Browser_data = struct
       | 215 ->
         let lo = down (a 0) in
         let rest = remove old lo (checked_end lo (a 1)) in
-        commit 0 (fun _ -> remove_views th.proc lo (checked_end lo (a 1)); rest)
+        commit 0 (fun _ ->
+          let hi = checked_end lo (a 1) in
+          forget_inheritance th.proc lo hi; remove_views th.proc lo hi; rest)
       | 226 ->
         if a 1 = 0 then fallback th nr else
         let updated = cut old (a 0) (checked_end (a 0) (a 1))

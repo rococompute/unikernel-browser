@@ -172,7 +172,9 @@ module Browser_credentials = struct
         | Some _ as private_page -> private_page
         | None ->
           let low = low_snapshot state.Process.proc_space address in
-          match if low <> 0 then Some low else Option.bind high.high_state.Memory.space_parent_pages
+          match if low <> 0 then Some low
+                else if not (Guest_abi_bindings.Guest_abi_native.may_inherit state.Process.proc_space address) then None
+                else Option.bind high.high_state.Memory.space_parent_pages
               (fun pages -> Hashtbl.find_opt pages address) with
           | Some frame when matches_snapshot state.Process.proc_space address frame ->
             Some (hvm_page p address)
@@ -204,7 +206,9 @@ module Browser_credentials = struct
       high.high_state.Memory.space_parent_pages;
     if Members.mem snapshotted parent then
       Option.iter (fun h -> Option.iter (fun inherited ->
-        Hashtbl.iter (fun page _ -> snapshot page) inherited) h.high_state.Memory.space_parent_pages)
+        Hashtbl.iter (fun page _ ->
+          if Guest_abi_bindings.Guest_abi_native.may_inherit source.Process.proc_space page then snapshot page)
+          inherited) h.high_state.Memory.space_parent_pages)
         source.Process.proc_hvm;
     let rec run first stop =
       if first < stop then
@@ -526,16 +530,17 @@ module Browser_credentials = struct
         (* Small mprotect ranges are common in Chromium. Walk the smaller of
            the requested range and the resident table, including inherited pages. *)
         let count = (stop-start)/4096 in
-        let collect table =
+        let collect eligible table =
           if count < Hashtbl.length table then
             for i = 0 to count-1 do
               let page = start+i*4096 in
-              if Hashtbl.mem table page then Hashtbl.replace pages page ()
+              if eligible page && Hashtbl.mem table page then Hashtbl.replace pages page ()
             done
           else Hashtbl.iter (fun page _ ->
-            if page >= start && page < stop then Hashtbl.replace pages page ()) table in
-        collect high.Memory.space_pages;
-        Option.iter collect high.Memory.space_parent_pages;
+            if page >= start && page < stop && eligible page then Hashtbl.replace pages page ()) table in
+        collect (fun _ -> true) high.Memory.space_pages;
+        Option.iter (collect (Guest_abi_bindings.Guest_abi_native.may_inherit state.Process.proc_space))
+          high.Memory.space_parent_pages;
         let frames = Hashtbl.fold (fun page () rest ->
           (page, Option.value ~default:0 (private_frame th.proc page)) :: rest) pages [] in
         ret (if protect_private_pages state.Process.proc_space (Array.of_list frames) (a 2 = 3)

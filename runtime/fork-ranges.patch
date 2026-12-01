@@ -1,0 +1,40 @@
+--- a/lx/guest_abi_bindings.ml
++++ b/lx/guest_abi_bindings.ml
+@@ -8,5 +8,13 @@
+   external raw_get_u64 : (Uint63.t) -> (Uint63.t) = "lx_get_u64"
+   external space_unmap : (Uint63.t) -> (Uint63.t) -> (unit) = "lx_space_unmap"
+-  external space_free : (Uint63.t) -> (unit) = "lx_space_free"
++  external raw_space_free : int -> unit = "lx_space_free"
++  (* Keep virtual ranges, never borrowed frame addresses. The parent remains
++     responsible for the lifetime of every frame in its live page map. *)
++  let fork_ranges : (int, (int * int) list) Hashtbl.t = Hashtbl.create 16
++  let may_inherit root page =
++    page < 1 lsl 33 || match Hashtbl.find_opt fork_ranges root with
++    | None -> true
++    | Some ranges -> List.exists (fun (start,size) -> start <= page && page-start < size) ranges
++  let space_free root = Hashtbl.remove fork_ranges root; raw_space_free root
+   external space_new_ro : (Uint63.t) -> (Uint63.t) -> (Uint63.t) -> (Uint63.t) -> (Uint63.t) -> (Uint63.t) = "lx_space_new" "lx_space_new_native"
+   external raw_peek : (Uint63.t) -> (Uint63.t) -> (string) = "lx_peek"
+--- a/lx/guest_abi_bindings.mli
++++ b/lx/guest_abi_bindings.mli
+@@ -8,5 +8,7 @@
+   external raw_get_u64 : (Uint63.t) -> (Uint63.t) = "lx_get_u64"
+   external space_unmap : (Uint63.t) -> (Uint63.t) -> (unit) = "lx_space_unmap"
+-  external space_free : (Uint63.t) -> (unit) = "lx_space_free"
++  val fork_ranges : (int, (int * int) list) Hashtbl.t
++  val may_inherit : int -> int -> bool
++  val space_free : int -> unit
+   external space_new_ro : (Uint63.t) -> (Uint63.t) -> (Uint63.t) -> (Uint63.t) -> (Uint63.t) -> (Uint63.t) = "lx_space_new" "lx_space_new_native"
+   external raw_peek : (Uint63.t) -> (Uint63.t) -> (string) = "lx_peek"
+--- a/lx/kernel_memory.ml
++++ b/lx/kernel_memory.ml
+@@ -1367,6 +1367,7 @@
+                state
+            else state.high_parent
+-        then Memory_parent_lookup (high0, page0,
+-               (resolve_page high0 state space page0))
++        then if Guest_abi_bindings.Guest_abi_native.may_inherit space page0
++             then Memory_parent_lookup (high0, page0, (resolve_page high0 state space page0))
++             else resolve_page high0 state space page0 None
+         else resolve_page high0 state space page0 None))))
+   | None -> Memory_fault
