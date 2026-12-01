@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 scripts/fetch
 kykeon=${KYKEON:-../kykeon}
-test -r "$kykeon/unikernel/dist/agent.hvt" || { echo 'Build the Kykeon HVT first' >&2; exit 1; }
+test -r "$kykeon/unikernel/mirage/main.ml" || { echo 'Prepare the sibling Kykeon unikernel sources first' >&2; exit 1; }
 stage=$(mktemp -d "$PWD/_build/image.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 container run --rm --arch arm64 --memory 5G -v "$PWD:/project:ro" -v "$PWD/_build:/input:ro" -v "$stage:/out" debian:trixie-slim sh /project/scripts/stage-linux

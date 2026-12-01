@@ -1,26 +1,37 @@
-#!/bin/sh
-# Relink a private copy of the prepared Kykeon source with the browser syscall extension.
-set -eu
-cd "$(dirname "$0")/.."
-out=${1:-_build/browser.hvt}
-src=${KYKEON:-../kykeon}/unikernel
-tree="$PWD/_build/kykeon"
-mkdir -p "$tree"
-rsync -a --delete --exclude=/_build --exclude=/dist --exclude=/.extract --exclude=/.receipts \
-  "$src/" "$tree/"
-python3 - "$tree/lx/kernel.ml" <<'PY'
+#!/usr/bin/env python3
+"""Relink a private copy of prepared Kykeon sources with the browser syscall extension."""
+import fcntl
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
-kernel = Path(sys.argv[1])
-text = kernel.read_text()
-anchor = "module Runtime = Kernel_runtime\n"
-if text.count(anchor) != 1:
-    raise SystemExit("Kykeon kernel layout changed; check the browser syscall integration")
-kernel.write_text(text.replace(anchor, Path("runtime/browser_syscalls.ml").read_text() + "\n" + anchor))
-PY
-(cd "$tree" && opam exec --switch="${KYKEON_SWITCH:-kykeon}" -- dune build --root . --profile release _build/solo5/agent.hvt)
-tmp=$(mktemp "$out.XXXXXX")
-trap 'rm -f "$tmp"' EXIT
-cp "$tree/_build/solo5/agent.hvt" "$tmp"
-chmod 755 "$tmp"
-mv "$tmp" "$out"
+import tempfile
+
+project = Path(__file__).resolve().parents[1]
+build = project / "_build"
+tree = build / "kykeon"
+source = Path(os.environ.get("KYKEON", project.parent / "kykeon")).resolve() / "unikernel"
+output = Path(sys.argv[1]) if len(sys.argv) > 1 else build / "browser.hvt"
+tree.mkdir(parents=True, exist_ok=True)
+with (build / "kykeon-build.lock").open("a") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    subprocess.run(["rsync", "-a", "--delete", "--exclude=/_build", "--exclude=/dist",
+                    "--exclude=/.extract", "--exclude=/.receipts", f"{source}/", f"{tree}/"], check=True)
+    kernel = tree / "lx/kernel.ml"
+    text = kernel.read_text()
+    anchor = "module Runtime = Kernel_runtime\n"
+    if text.count(anchor) != 1:
+        sys.exit("Kykeon kernel layout changed; check the browser syscall integration")
+    extension = (project / "runtime/browser_syscalls.ml").read_text()
+    kernel.write_text(text.replace(anchor, extension + "\n" + anchor))
+    subprocess.run(["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--",
+                    "dune", "build", "--root", ".", "--profile", "release", "_build/solo5/agent.hvt"],
+                   cwd=tree, check=True)
+    with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as tmp:
+        staged = Path(tmp.name)
+    try:
+        shutil.copy2(tree / "_build/solo5/agent.hvt", staged)
+        staged.replace(output)
+    finally:
+        staged.unlink(missing_ok=True)

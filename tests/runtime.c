@@ -2,6 +2,8 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <sched.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,6 +41,12 @@ int main(void) {
     CHECK(server >= 0);
     CHECK(bind(server, (void *)&addr, sizeof(addr)) == 0);
     CHECK(listen(server, 2) == 0);
+    int listening = 0;
+    socklen_t size = sizeof(listening);
+    CHECK(getsockopt(server, SOL_SOCKET, SO_ACCEPTCONN, &listening, &size) == 0 && listening == 1);
+    struct stat meta;
+    CHECK(stat(addr.sun_path, &meta) == 0 && S_ISSOCK(meta.st_mode));
+    CHECK(open(addr.sun_path, O_RDWR) == -1 && errno == ENXIO);
 
     pid_t pid = fork();
     CHECK(pid >= 0);
@@ -64,6 +72,15 @@ int main(void) {
     CHECK(read(peer, &request, 1) == 0);
     close(peer);
     close(server);
+    int next = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0);
+    CHECK(next >= 0);
+    CHECK(connect(next, (void *)&addr, sizeof(addr)) == -1 && errno == ECONNREFUSED);
+    CHECK(bind(next, (void *)&addr, sizeof(addr)) == -1 && errno == EADDRINUSE);
+    CHECK(unlink(addr.sun_path) == 0);
+    CHECK(bind(next, (void *)&addr, sizeof(addr)) == 0);
+    CHECK(listen(next, 1) == 0);
+    CHECK(accept(next, NULL, NULL) == -1 && errno == EAGAIN);
+    close(next);
     CHECK(unlink(addr.sun_path) == 0);
     puts("Pathname socket bind, listen, accept, bidirectional I/O and EOF passed");
 }

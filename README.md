@@ -1,6 +1,6 @@
 # unikernel-browser
 
-Boot the Linux arm64 build of ungoogled Chromium in a Solo5/HVT guest on Apple Silicon. The project packages the browser, its runtime libraries, and a local page into a root disk. The sibling Kykeon project supplies the unikernel that loads the browser ELF. No model account or web connection is needed to run the fixture.
+Boot the Linux arm64 build of ungoogled Chromium in a Solo5/HVT guest on Apple Silicon. The project packages the browser, its runtime libraries, and a local page into a root disk. The browser kernel relinks the prepared Kykeon sources with guest-local syscall support in [runtime/browser_syscalls.ml](runtime/browser_syscalls.ml). No model account or web connection is needed to run the fixture.
 
 ## Build and run
 
@@ -13,9 +13,16 @@ scripts/test linux
 scripts/test guest
 ```
 
-The build produces `_build/browser.hvt` (the Kykeon kernel) and `_build/rootfs.tar` (the browser payload). Run `scripts/run` to boot headless Chromium directly or `scripts/run --trace` to see guest system calls.
+The build produces `_build/browser.hvt` (the browser kernel) and `_build/rootfs.tar` (the browser payload). Run `scripts/run` to boot headless Chromium directly or `scripts/run --trace` to see guest system calls.
 
 The [upstream arm64 portable release](https://ungoogled-software.github.io/ungoogled-chromium-binaries/releases/linux_portable/arm64/156.0.8078.79-1) is pinned to 156.0.8078.79-1. The fetcher checks the archive against the published SHA-256. The build stages the browser executable unmodified. System libraries come from Debian trixie at build time.
+
+After changing the runtime, run `scripts/build-kernel` to relink just the HVT.
+It builds in a private copy under `_build/kykeon`. Run `scripts/test-runtime`
+with Zig on the host to cross-compile and boot a small Linux arm64 syscall
+test in the Solo5 guest. It exercises two processes exchanging bytes over a
+pathname socket, EOF, stale socket paths, and the error returns Chromium
+uses to detect namespace and IPC support.
 
 ## Bring-up status
 
@@ -24,8 +31,21 @@ The [upstream arm64 portable release](https://ungoogled-software.github.io/ungoo
 | Chromium version in the Solo5 guest | Prints `Chromium 156.0.8078.79` and exits successfully |
 | Headless DOM on Linux arm64 | Passes with the packaged payload and Chromium's default sandbox settings |
 | HTTPS on Linux arm64 | The packaged browser fetched `https://example.com/` and returned the Example Domain page with certificate verification enabled |
+| Pathname Unix stream sockets in Solo5 | Two guest processes pass bind/listen/accept, bidirectional I/O and EOF checks |
 | Headless DOM under Kykeon | Fails during Chromium sandbox initialization with `No usable sandbox!` |
 
 The DOM test opens [calc.html](fixtures/calc.html), where JavaScript computes a value and inserts it into an initially empty output element. Both runners require a successful exit and the serialized element `<output>42</output>`. The Linux control uses a non-root process in a fresh network namespace. The guest uses the offline HVT launcher.
 
-The initial guest trace reached the browser zygote host on an HVT from the local Kykeon checkout at `475a5ed`. An offline diagnostic run with the Chromium sandbox disabled also stopped before rendering. In that run, the profile singleton's `socket(AF_UNIX, SOCK_STREAM, 0)` returned `EAFNOSUPPORT`. The default runner keeps Chromium's sandbox settings intact. Supporting the sandbox startup path and Unix-domain stream sockets in Kykeon are the first identified runtime tasks.
+On the original Kykeon image (`475a5ed`), Chromium's namespace probe
+created a child with `CLONE_NEWUSER`. The child failed to open
+`/proc/self/gid_map` with `ENOENT` and exited. The browser kernel now rejects
+unsupported namespace creation at `clone`. Renderer sandbox support still
+requires enforced isolation and namespace semantics. The default browser
+test continues to report this as a failure.
+
+In a separate offline diagnostic with sandboxing disabled, Chromium got past
+the profile-singleton socket and its invalid-flag checks for `memfd_create`
+and `eventfd2`. It subsequently reported that it did not receive the zygote
+child's IPC ping. JavaScript execution in Chromium on Solo5 remains unverified.
+The pathname socket implementation covers local byte streams. Ancillary
+descriptor and credential transfer are additional IPC requirements.

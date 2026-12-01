@@ -11,6 +11,7 @@ module Browser_unix = struct
   }
 
   let endpoints = ref []
+  let has_socket_nodes = ref false
   let pipe n = { pbuf = Buffer.create 128; readers = n; writers = n; pgen = 0 }
   let name e = match e.address with None -> "" | Some (_, path) -> path
 
@@ -43,14 +44,16 @@ module Browser_unix = struct
       Guest.set_u32 lenp (String.length bytes);
       Ok ()
 
-  let bind e cwd path =
+  let bind e process path =
+    let cwd = process.process_state.Process.proc_cwd in
     if e.address <> None then -22
     else
       let parent, leaf = Vfs.parent ~cwd path in
       if Hashtbl.mem (Vfs.entries parent) leaf then -98
       else begin
-        let node = Vfs.new_file ~mode:0o755 "" in
+        let node = Vfs.new_file ~mode:(0o140000 lor (0o777 land lnot process.process_state.Process.proc_umask)) "" in
         Vfs.add parent leaf node;
+        has_socket_nodes := true;
         e.address <- Some (node, path);
         0
       end
@@ -83,7 +86,7 @@ module Browser_unix = struct
     if e.backlog = None || flags land (lnot 0x80800) <> 0 then ret (-22)
     else if addr <> 0 && lenp = 0 then ret (-14)
     else
-      let take () = match Queue.peek_opt e.pending with
+      let take () = if e.file.refs <= 0 then Some (-9) else match Queue.peek_opt e.pending with
         | None -> None
         | Some file ->
           let peer = List.find (fun endpoint -> endpoint.file == file) !endpoints in
@@ -98,6 +101,24 @@ module Browser_unix = struct
       if e.file.fl land 0x800 <> 0 then ret (Option.value (take ()) ~default:(-11))
       else Lwt.map (function `Ok fd -> fd | _ -> -4) (wait_until th take)
 
+  (* A bound pathname survives close. Mark its VFS inode (also for stat)
+     and reject ordinary opens even after the last socket descriptor closes. *)
+  let opens_socket th =
+    let a = reg th in
+    let path = Guest.cstring (a 1) in
+    let base =
+      if not (Filename.is_relative path) || s32 (a 0) = -100 then
+        Some th.proc.process_state.Process.proc_cwd
+      else match get_fd th.proc (s32 (a 0)) with
+        | Some { obj = { k = Dirh _; opath; _ }; _ } -> Some opath
+        | _ -> None in
+    match base with
+    | None -> false
+    | Some cwd ->
+      match Vfs.lookup ~follow:(a 2 land 0x20000 = 0) ~cwd path with
+      | Some node -> node.mode land 0o170000 = 0o140000
+      | None -> false
+
   let handle fallback th nr =
     let a = reg th in
     if nr = 198 && a 0 = 1 then begin
@@ -111,11 +132,13 @@ module Browser_unix = struct
           (Sockpair { rx = pipe 1; tx = pipe 1; creator_pid = pid }) in
         ignore (remember file pid);
         ret (install_fd ~cloexec:(flags land 0x80000 <> 0) th.proc file)
-    end else if !endpoints = [] then fallback th nr
+    end else if nr = 56 && !has_socket_nodes && a 2 land (0x200000 lor 0x10000) = 0
+           && (a 2 land 0xc0 <> 0xc0) && opens_socket th then ret (-6)
+    else if !endpoints = [] then fallback th nr
     else match nr with
     | 57 | 436 ->
       let result = fallback th nr in collect (); result
-    | 200 | 201 | 202 | 203 | 204 | 205 | 242 | 63 | 64 | 65 | 66 | 206 | 207 | 211 | 212 ->
+    | 200 | 201 | 202 | 203 | 204 | 205 | 209 | 242 | 63 | 64 | 65 | 66 | 206 | 207 | 211 | 212 ->
       (match get_fd th.proc (a 0) with
        | None -> fallback th nr
        | Some fd -> match List.find_opt (fun e -> e.file == fd.obj) !endpoints with
@@ -126,7 +149,7 @@ module Browser_unix = struct
               collect ();
               (match pathname (a 1) (a 2) with Error n -> ret (-n) | Ok path ->
                 let cwd = th.proc.process_state.Process.proc_cwd in
-                ret (if nr = 200 then bind e cwd path else connect e cwd path))
+                ret (if nr = 200 then bind e th.proc path else connect e cwd path))
             | 201 ->
               if e.address = None || e.peer <> None then ret (-22)
               else (e.backlog <- Some (max 1 (min 4096 (s32 (a 1)))); ret 0)
@@ -135,6 +158,17 @@ module Browser_unix = struct
               (match (if nr = 204 then Some (name e) else e.peer) with
                | None -> ret (-107)
                | Some path -> (match write_name (a 1) (a 2) path with Ok () -> ret 0 | Error n -> ret (-n)))
+            | 209 when a 1 = 1 && a 2 = 30 -> (* SOL_SOCKET / SO_ACCEPTCONN *)
+              if a 4 = 0 then ret (-14)
+              else let len = min 4 (Guest.get_u32 (a 4)) in
+                if len > 0 && a 3 = 0 then ret (-14)
+                else begin
+                  let bytes = if e.backlog = None then "\000\000\000\000" else "\001\000\000\000" in
+                  Guest.poke (a 3) (String.sub bytes 0 len);
+                  Guest.set_u32 (a 4) len;
+                  ret 0
+                end
+            | 209 -> fallback th nr
             | _ when e.peer = None -> ret (-107)
             | _ -> fallback th nr
             with Vfs.Err n -> ret (-n)))
