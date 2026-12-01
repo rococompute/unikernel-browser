@@ -62,15 +62,21 @@ module Browser_data = struct
 
   let () = Kernel_shared_maps.file_page := view_page
 
-  let file_view p backing length writable =
+  let reserve_high p length =
     let high = ensure_hvm p in
-    let start = up high.high_state.Memory.space_next_va in
+    let ranges = high.high_state.Memory.space_resv in
+    let start = List.fold_left (fun pos (lo,size) ->
+      if lo < checked_end pos length && lo + size > pos then lo + size else pos)
+        (up high.high_state.Memory.space_next_va) (List.sort compare ranges) in
     let stop = checked_end start length in
     if stop > Guest.high_top then raise (Vfs.Err 12);
-    let vm = (get p).vm in
-    high.high_state <- Memory.space_with_resv high.high_state
-        ((start, stop-start)::high.high_state.Memory.space_resv);
+    high.high_state <- Memory.space_with_resv high.high_state ((start,stop-start)::ranges);
     high.high_state <- Memory.space_with_next_va high.high_state stop;
+    start
+
+  let file_view p backing length writable =
+    let start = reserve_high p length in
+    let stop = checked_end start length and vm = (get p).vm in
     vm.views <- {start;stop;backing;writable}::vm.views;
     start
 
