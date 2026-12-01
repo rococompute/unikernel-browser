@@ -208,3 +208,9 @@ let syscall th number =
          with Guest.Fault -> ());
       count) result
   with Vfs.Err n -> ret (-n) | Guest.Fault -> ret (-14)
+
+(* The browser's syscall bursts allocate short-lived scheduler and VFS values. *)
+let () =
+  let config = Gc.get () in
+  let nursery_words = 16 * 1024 * 1024 / (Sys.word_size / 8) in
+  Gc.set {config with minor_heap_size = nursery_words; space_overhead = 300}
