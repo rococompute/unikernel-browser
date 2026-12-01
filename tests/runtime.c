@@ -131,6 +131,42 @@ static void check_frame_reuse(void) {
     puts("Private frames reclaimed across 512 child exits");
 }
 
+static int pid_namespace_init(void *arg) {
+    int sock = *(int *)arg;
+    if (getpid() != 1 || getppid() != 0 || syscall(SYS_gettid) != 1) return 1;
+    char data[128];
+    int fd = open("/proc/self/stat", O_RDONLY);
+    if (fd < 0 || read(fd, data, sizeof(data)) < 3 || memcmp(data, "1 (", 3)) return 2;
+    close(fd);
+    struct iovec iov = {.iov_base = data, .iov_len = 1};
+    struct msghdr msg = {.msg_iov = &iov, .msg_iovlen = 1};
+    return sendmsg(sock, &msg, 0) == 1 ? 0 : 3;
+}
+
+static void check_pid_namespace(void) {
+    char stack[65536], byte;
+    int sv[2], on = 1, status;
+    CHECK(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sv) == 0);
+    CHECK(setsockopt(sv[0], SOL_SOCKET, SO_PASSCRED, &on, sizeof(on)) == 0);
+    pid_t outer = clone(pid_namespace_init, stack + sizeof(stack),
+                        CLONE_NEWUSER | CLONE_NEWPID | SIGCHLD, &sv[1]);
+    CHECK(outer > 1);
+    close(sv[1]);
+    CHECK(waitpid(outer, &status, 0) == outer && status == 0);
+    union { struct cmsghdr align; char bytes[CMSG_SPACE(sizeof(struct ucred))]; } control;
+    struct iovec iov = {.iov_base = &byte, .iov_len = 1};
+    struct msghdr msg = {.msg_iov = &iov, .msg_iovlen = 1, .msg_control = control.bytes,
+                         .msg_controllen = sizeof(control)};
+    CHECK(recvmsg(sv[0], &msg, 0) == 1);
+    struct cmsghdr *h = CMSG_FIRSTHDR(&msg);
+    CHECK(h && h->cmsg_level == SOL_SOCKET && h->cmsg_type == SCM_CREDENTIALS);
+    struct ucred cred;
+    memcpy(&cred, CMSG_DATA(h), sizeof(cred));
+    CHECK(cred.pid == outer);
+    close(sv[0]);
+    puts("Namespace init sees PID 1 and its parent receives the outer sender PID");
+}
+
 static void check_packet_credentials(void) {
     int sv[2], on = 1, status;
     CHECK(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sv) == 0);
@@ -183,6 +219,7 @@ int main(int argc, char **argv) {
     puts("Guest signal frame records AArch64 EL0");
     check_private_pages();
     check_packet_credentials();
+    check_pid_namespace();
     check_frame_reuse();
     char stack[65536];
     int ns_status;

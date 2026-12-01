@@ -18,7 +18,20 @@ module Browser_userns = struct
     let hash p = p.process_state.Process.proc_pid
   end)
   let members : ns Members.t = Members.create 16
-  let pending : (proc * ns) Lwt.key = Lwt.new_key ()
+  type pid_space = { node : Vfs.node }
+  type pid = { global : int; local : int; space : pid_space option }
+  let processes : pid Members.t = Members.create 16
+  let ids p = match Members.find_opt processes p with
+    | Some id -> id
+    | None -> let n = p.process_state.Process.proc_pid in {global=n; local=n; space=None}
+  let pid_for receiver sender = match (ids receiver).space, sender.space with
+    | None, _ -> sender.global
+    | Some a, Some b when a == b -> sender.local
+    | _ -> 0
+  let pid_flag = 0x20000000
+  let allowed_clone flags = flags = flag lor 17 || flags = flag lor pid_flag lor 17
+  let boot_pid_ns = lazy (Vfs.new_file ~mode:0o100444 "")
+  let pending : (proc * ns * bool) Lwt.key = Lwt.new_key ()
   let fresh depth uid gid deny_groups = {
     parent_uid = uid; parent_gid = gid; depth; uid = None; gid = None;
     deny_groups; permitted = setuid lor setgid; effective = setuid lor setgid;
@@ -34,7 +47,12 @@ module Browser_userns = struct
   let make_child ?parent () =
     let child = new_proc ?parent () in
     (match parent, Lwt.get pending with
-     | Some p, Some (creator, ns) when p == creator -> attach child ns
+     | Some p, Some (creator, ns, new_pid) when p == creator ->
+       attach child ns;
+       if new_pid then begin
+         let space = {node = Vfs.new_file ~mode:0o100444 ""} in
+         Members.replace processes child {global=child.process_state.Process.proc_pid; local=1; space=Some space}
+       end
      | Some p, _ -> Option.iter (attach child) (lookup p)
      | _ -> ());
     child

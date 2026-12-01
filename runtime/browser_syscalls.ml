@@ -179,7 +179,7 @@ let kykeon_syscall = syscall
 
 let browser_syscall th number =
   (* Only the restricted single-ID user namespace is implemented. *)
-  if number = 220 && reg th 0 land 0x7e020000 <> 0 && reg th 0 <> 0x10000011 then ret (-22)
+  if number = 220 && reg th 0 land 0x7e020000 <> 0 && not (Browser_userns.allowed_clone (reg th 0)) then ret (-22)
   (* Kykeon backs memfd with an ordinary VFS file. The supported flag is
      MFD_CLOEXEC. Reject unknown bits before the base kernel allocates an fd. *)
   else if number = 279 && reg th 1 land (lnot 1) <> 0 then ret (-22)

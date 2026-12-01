@@ -1,7 +1,7 @@
 (* AF_UNIX SOCK_SEQPACKET uses the underlying pipe for readiness and EOF.
    Each queued record owns its payload and the sender identity at send time. *)
 module Browser_packets = struct
-  type packet = { bytes : string; pid : int }
+  type packet = { bytes : string; pid : Browser_userns.pid }
   type channel = { packets : packet Queue.t; mutable bytes : int; mutable passcred : bool }
   type endpoint = { rx : channel; tx : channel }
   module Endpoints = Ephemeron.K1.Make(struct
@@ -37,7 +37,7 @@ module Browser_packets = struct
       if nr = 211 && Guest.get_u64 (msg + 40) <> 0 then ret (-95)
       else if total > 212992 then ret (-90)
       else let bytes = String.concat "" (List.map (fun (p,n) -> Guest.peek p n) ranges) in
-        let packet = { bytes; pid = th.proc.process_state.Process.proc_pid } in
+        let packet = { bytes; pid = Browser_userns.ids th.proc } in
         wait (fun () ->
           if tx.readers = 0 then Some (-32)
           else if ep.tx.bytes + total > 212992 || Queue.length ep.tx.packets >= 1024 then None
@@ -72,7 +72,7 @@ module Browser_packets = struct
                 let cmsg = Bytes.make 32 '\000' in
                 Bytes.set_int64_le cmsg 0 (Int64.of_int (min n 28));
                 Bytes.set_int32_le cmsg 8 1l; Bytes.set_int32_le cmsg 12 2l;
-                Bytes.set_int32_le cmsg 16 (Int32.of_int pkt.pid);
+                Bytes.set_int32_le cmsg 16 (Int32.of_int (Browser_userns.pid_for th.proc pkt.pid));
                 (* All current user namespaces map the same outer kernel IDs. *)
                 let uid, gid = match Browser_userns.lookup th.proc with
                   | None -> 1000, 1000

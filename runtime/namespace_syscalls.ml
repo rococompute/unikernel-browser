@@ -72,7 +72,7 @@ module Browser_credentials = struct
     let hdr = a 0 and data = a 1 in
     if Guest.get_u32 hdr <> 0x20080522 then
       (Guest.set_u32 hdr 0x20080522; -22)
-    else if Guest.get_u32 (hdr + 4) <> 0 && Guest.get_u32 (hdr + 4) <> th.tid then -1
+    else if Guest.get_u32 (hdr + 4) <> 0 && Guest.get_u32 (hdr + 4) <> (ids th.proc).local then -1
     else if nr = 90 then begin
       Guest.memset data 0 24;
       Guest.set_u32 data ns.effective; Guest.set_u32 (data + 4) ns.permitted; 0
@@ -112,13 +112,15 @@ module Browser_credentials = struct
     let a = reg th in
     let member = lookup th.proc in
     match nr, member with
-    | 220, None when a 0 = flag lor 17 ->
+    | 220, None when allowed_clone (a 0) ->
       let ns = fresh 1 1000 1000 false in
-      Lwt.with_value pending (Some (th.proc, ns)) (fun () -> fallback th nr)
-    | (48 | 56 | 79), _ when path th = "/proc/self/ns/user" ||
+      Lwt.with_value pending (Some (th.proc, ns, a 0 land pid_flag <> 0)) (fun () -> fallback th nr)
+    | (48 | 56 | 79), _ when List.mem (path th) ["/proc/self/ns/user"; "/proc/self/ns/pid"] ||
         (member = None && path th = "/proc/self/setgroups") ->
       let name = path th in
       let node = if name = "/proc/self/setgroups" then Lazy.force root_groups
+        else if name = "/proc/self/ns/pid" then
+          (match (ids th.proc).space with Some space -> space.node | None -> Lazy.force boot_pid_ns)
         else match member with Some ns -> ns.identity | None -> Lazy.force initial in
       (match nr with
        | 48 -> ret (if a 2 land 3 = 0 then 0 else -13)
@@ -159,12 +161,20 @@ module Browser_credentials = struct
         else ret (-22)
       | 98 when a 1 land 128 <> 0 && owns_mapping th (a 0 land (lnot 4095)) 4096 &&
                 List.mem (a 1 land 0x7f) [0; 1; 9; 10] -> fallback th nr
+      | 212 when (match get_fd th.proc (a 0) with Some { obj = { k = Sockpair _; _ }; _ } -> true | _ -> false) -> fallback th nr
       | 211 when (match get_fd th.proc (a 0) with Some { obj = { k = Sockpair _; _ }; _ } -> true | _ -> false) ->
         if Guest.get_u64 (a 1 + 40) = 0 then fallback th nr else ret (-95)
-      | 131 when a 0 = th.proc.process_state.Process.proc_pid && a 1 = th.tid -> fallback th nr
+      | 131 when a 0 = (ids th.proc).local && a 1 = (ids th.proc).local ->
+        let pid = th.proc.process_state.Process.proc_pid in
+        let old0 = a 0 and old1 = a 1 in
+        Fun.protect ~finally:(fun () -> set_reg th 0 old0; set_reg th 1 old1)
+          (fun () -> set_reg th 0 pid; set_reg th 1 th.tid; fallback th nr)
+      | 172 | 178 -> ret (ids th.proc).local
+      | 173 -> ret (if (ids th.proc).space = None then th.proc.process_state.Process.proc_ppid else 0)
+      | 96 -> Lwt.map (fun rc -> if rc < 0 then rc else (ids th.proc).local) (fallback th nr)
       | 78 when path th = "/proc/self/exe" -> fallback th nr
       | 293 -> ret (-38)
-      | 278 | 96 | 99 | 214 -> fallback th nr
+      | 278 | 99 | 214 -> fallback th nr
       | 222 ->
         let addr, size, flags = a 0, a 1, a 3 in
         if flags = 1 && a 2 = 1 && size > 0 && size <= !Mem.hi - Mem.lo &&
@@ -183,7 +193,7 @@ module Browser_credentials = struct
       | 261 when a 0 = 0 && a 2 = 0 -> fallback th nr
       | 25 when List.mem (a 1) [0; 1; 2; 3; 1030] -> fallback th nr
       | 61 when (match get_fd th.proc (a 0) with Some fd -> fd.obj.opath = "/proc/self/fd" | _ -> false) -> fallback th nr
-      | 23 | 24 | 57 | 80 | 93 | 94 | 113 | 134 | 135 | 139 | 169 | 172 | 178 | 436 ->
+      | 23 | 24 | 57 | 80 | 93 | 94 | 113 | 134 | 135 | 139 | 169 | 436 ->
         fallback th nr
       | 174 | 175 -> ret (visible ns.uid)
       | 176 | 177 -> ret (visible ns.gid)
@@ -203,7 +213,11 @@ module Browser_credentials = struct
       | 56 ->
         let name = path th and flags = a 2 in
         if !trace then Logs.info (fun m -> m "userns[%d] open %S" th.tid name);
-        if List.mem name ["/proc/self/stat"; "/proc/self/maps"; "/proc/self/cmdline"] &&
+        if name = "/proc/self/stat" && (ids th.proc).space <> None && flags land 3 = 0 then
+          let comm = Filename.basename th.proc.process_state.Process.proc_exe in
+          let text = filesystem_native.Kernel_filesystem.render_stat (ids th.proc).local comm 0 0 0 in
+          ret (snd (fd_for th name flags (Reg (Vfs.new_file ~mode:0o100444 text))))
+        else if List.mem name ["/proc/self/stat"; "/proc/self/maps"; "/proc/self/cmdline"] &&
             flags land (3 lor 0x40 lor 0x200) = 0 then fallback th nr
         else if name = "/dev/null" then ret (snd (fd_for th name flags Null))
         else if List.mem name ["/dev/urandom"; "/dev/random"] && flags land 3 = 0 then
