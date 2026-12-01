@@ -460,6 +460,16 @@ static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page, uintptr_t
     return frame;
 }
 
+/* PTE leaves and the low snapshot index have independent 512-page bands. */
+static size_t leaf_run(uintptr_t page, uintptr_t stop)
+{
+    size_t count = (stop - page) / 4096;
+    size_t leaves = 512 - ((page >> 12) & 511);
+    size_t records = 512 - (((page - lx_lo) >> 12) & 511);
+    if (count > leaves) count = leaves;
+    return count < records ? count : records;
+}
+
 /* Register the full pages of an executable's disk-backed PT_LOAD. */
 value browser_exec_disk(value vroot, value vstart, value vstop, value voffset, value deferred)
 {
@@ -476,21 +486,26 @@ value browser_exec_disk(value vroot, value vstart, value vstop, value voffset, v
     struct snap_root *r = snap_root_for(root, 1);
     if (!r || (Bool_val(deferred) && r->deferred_count == 2)) return Val_false;
     uint64_t mask = PG_ADDR_MASK | PG_EL0 | PG_RO | PG_UXN | BROWSER_READONLY | 3;
-    for (uintptr_t page = first; page < stop; page += 4096) {
-        uintptr_t *record = low_slot(root, page, 1);
-        uint64_t *slot = pgt_slot((uint64_t *)root, page, 1);
-        if (!record || *record || !slot || (*slot & mask) != (page | PG_EL0 | PG_PAGE))
-            return Val_false;
-    }
-    for (uintptr_t page = first; page < stop; page += 4096, offset += 4096) {
-        uint64_t *slot = pgt_slot((uint64_t *)root, page, 0);
-        *low_slot(root, page, 0) = (offset << 1) | 1;
-        /* Aligned immutable file pages can execute in place. Keep the
-         * offset for software reads, CoW, and inheritance across forks. */
-        uint64_t attrs = (*slot & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
-        const uint8_t *view = archive_bytes(disk_handle, offset, 4096);
-        *slot = view && !((uintptr_t)view & 4095)
-            ? attrs | (uintptr_t)view | PG_PAGE : attrs;
+
+    const uint8_t *view = archive_bytes(disk_handle, offset, stop - first);
+    if ((uintptr_t)view & 4095) view = NULL;
+    for (int publish = 0; publish <= 1; ++publish) {
+        for (uintptr_t page = first; page < stop;) {
+            size_t count = leaf_run(page, stop);
+            uintptr_t *record = low_slot(root, page, !publish);
+            uint64_t *slot = pgt_slot((uint64_t *)root, page, !publish);
+            if (!record || !slot) return Val_false;
+            for (size_t i = 0; i < count; ++i, page += 4096) {
+                if (!publish) {
+                    if (record[i] || (slot[i] & mask) != (page | PG_EL0 | PG_PAGE))
+                        return Val_false;
+                } else {
+                    record[i] = ((offset + (page - first)) << 1) | 1;
+                    uint64_t attrs = (slot[i] & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+                    slot[i] = view ? attrs | (uintptr_t)(view + (page - first)) | PG_PAGE : attrs;
+                }
+            }
+        }
     }
     r->low_count += (stop - first) / 4096;
     if (Bool_val(deferred))
@@ -632,11 +647,7 @@ static size_t inherit_file_pages(uintptr_t parent, uintptr_t child, uintptr_t pa
     uint64_t *src = pgt_walk((uint64_t *)parent, page, 0);
     uintptr_t *old = low_slot(parent, page, 0);
     if (!src || !old || !(*src & FILE_PAGE) || !(*old & 1)) return 0;
-    size_t count = (stop - page) / 4096;
-    size_t leaves = 512 - ((page >> 12) & 511);
-    size_t records = 512 - (((page - lx_lo) >> 12) & 511);
-    if (count > leaves) count = leaves;
-    if (count > records) count = records;
+    size_t count = leaf_run(page, stop);
     uint64_t *dst = pgt_slot((uint64_t *)child, page, 1);
     uintptr_t *out = low_slot(child, page, 1);
     if (!dst || !out) return 0;
