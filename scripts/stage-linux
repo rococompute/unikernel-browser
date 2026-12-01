@@ -36,4 +36,4 @@ for bin do
 done
 cp -L --parents /etc/ssl/certs/ca-certificates.crt /etc/fonts/fonts.conf /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf "$root"
 chown 1000:1000 "$root/home/browser"
-tar --format=ustar -cf /out/rootfs.tar -C "$root" .
+tar --blocking-factor=64 --format=ustar -cf /out/rootfs.tar -C "$root" .
