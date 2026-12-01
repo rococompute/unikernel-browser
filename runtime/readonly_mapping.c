@@ -68,8 +68,8 @@ value browser_map_shared_page(value root, value address, value backing, value wr
     return Val_true;
 }
 
-/* A disk read during ELF loading can fill a contiguous low mapping directly. */
-value browser_elf_load_buffer(value addr, value length)
+/* A root disk read can fill an identity-mapped low buffer directly. */
+value browser_disk_buffer(value addr, value length)
 {
     uintptr_t start = Long_val(addr);
     long size = Long_val(length);

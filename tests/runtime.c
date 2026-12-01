@@ -415,7 +415,36 @@ static int check_fork_protection(void) {
     return protected_section[4096] == 7 ? 0 : 45;
 }
 
+static void read_pattern(int fd, unsigned char *area, size_t length) {
+    CHECK(pread(fd, area + 1, length, 37) == (ssize_t)length);
+    CHECK(area[0] == 0xa5 && area[length + 1] == 0xa5);
+    for (size_t i = 0; i < length; ++i) CHECK(area[i + 1] == (i + 37) % 251);
+}
+
+static void check_disk_copyout(void) {
+    const size_t length = 300 * 1024 + 9;
+    int fd = open("/pattern", O_RDONLY);
+    CHECK(fd >= 0);
+    unsigned char *area = mmap(NULL, length + 2, PROT_READ | PROT_WRITE,
+        MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    CHECK(area != MAP_FAILED);
+    memset(area, 0xa5, length + 2);
+    read_pattern(fd, area, length);
+    memset(area, 0xa5, length + 2);
+    pid_t child = fork();
+    CHECK(child >= 0);
+    if (child == 0) {
+        read_pattern(fd, area, length);
+        _exit(0);
+    }
+    int status;
+    CHECK(waitpid(child, &status, 0) == child && status == 0);
+    for (size_t i = 0; i < length + 2; ++i) CHECK(area[i] == 0xa5);
+    CHECK(munmap(area, length + 2) == 0 && close(fd) == 0);
+}
+
 static int check_reaper(void) {
+    check_disk_copyout();
     int sync[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, sync)) return 11;
     volatile char *private_page = mmap(NULL, 8192, PROT_READ | PROT_WRITE,
