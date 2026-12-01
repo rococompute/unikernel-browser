@@ -92,24 +92,28 @@
 +        Store_field(r, 1, Val_long(frame_begin));
          CAMLreturn(caml_alloc_some(r));
      }
-@@ -653,4 +692,33 @@
+@@ -653,4 +692,37 @@
  }
  
-+/* High-memory and fork CoW allocators both request aligned 2 MiB
-+ * chunks. A chunk belongs to one address space until its teardown. */
-+value browser_frame_alloc(value align, value size)
++/* Reserved chunks are inaccessible to EL0 until individual frames are
++ * initialized and mapped. Snapshot copies overwrite a complete frame. */
++static uintptr_t claim_frame_chunk(void)
 +{
-+    if (Long_val(align) != FRAME_CHUNK || Long_val(size) != FRAME_CHUNK)
-+        caml_failwith("browser: unexpected frame allocation size");
 +    for (uintptr_t addr = frame_begin; addr < frame_end; addr += FRAME_CHUNK) {
 +        size_t i = (addr - frame_begin) / FRAME_CHUNK;
 +        if (!frame_used[i]) {
 +            frame_used[i] = 1;
-+            memset((void *)addr, 0, FRAME_CHUNK);
-+            return Val_long(addr);
++            return addr;
 +        }
 +    }
-+    return Val_long(0);
++    return 0;
++}
++
++value browser_claim_chunk(value align, value size)
++{
++    if (Long_val(align) != FRAME_CHUNK || Long_val(size) != FRAME_CHUNK)
++        caml_failwith("browser: unexpected frame allocation size");
++    return Val_long(claim_frame_chunk());
 +}
 +
 +value browser_frame_release(value address, value size)
@@ -147,7 +151,7 @@
      Uint63.t) * (hvm -> Uint63.t -> Uint63.t -> Uint63.t -> unit))) * ((proc
      -> hvm) * child_factory))) Soma_effect.entry **)
 +
-+external frame_alloc : int -> int -> int = "browser_frame_alloc"
++external frame_alloc : int -> int -> int = "browser_claim_chunk"
 +
 +let allocate_private_chunk alignment size =
 +  match frame_alloc alignment size with 0 -> None | address -> Some address

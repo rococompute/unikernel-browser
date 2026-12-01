@@ -225,8 +225,16 @@ static void check_frame_reuse(void) {
             void *address = (void *)(20UL << 30);
             volatile unsigned char *page = mmap(address, 4096, PROT_READ | PROT_WRITE,
                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
-            CHECK(page == address && page[0] == 0);
-            page[0] = 99;
+            static const unsigned char zeros[4096];
+            CHECK(page == address && memcmp((const void *)page, zeros, sizeof zeros) == 0);
+            memset((void *)page, 99, sizeof zeros);
+            if (n == 0) {
+                CHECK(munmap(address, sizeof zeros) == 0);
+                page = mmap(address, sizeof zeros, PROT_READ | PROT_WRITE,
+                    MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+                CHECK(page == address && memcmp((const void *)page, zeros, sizeof zeros) == 0);
+                memset((void *)page, 99, sizeof zeros);
+            }
             _exit(0);
         }
         int status;

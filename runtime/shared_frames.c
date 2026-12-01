@@ -149,7 +149,7 @@ static struct snap_page *snap_intern(const uint64_t *data, uint64_t sample)
         }
         s = calloc(1, sizeof(*s));
         if (!s) { free(p); return NULL; }
-        s->base = Long_val(browser_frame_alloc(Val_long(FRAME_CHUNK), Val_long(FRAME_CHUNK)));
+        s->base = claim_frame_chunk();
         if (!s->base) { free(s); free(p); return NULL; }
         snap_by_chunk[(s->base - frame_begin) / FRAME_CHUNK] = s;
         s->next = snap_slabs;
@@ -502,9 +502,12 @@ static value snapshot_page(value parent, value child, value address, value prior
     }
     uintptr_t frame;
     if (is_zero) {
-        if (!snap_zero)
-            snap_zero = Long_val(browser_frame_alloc(Val_long(FRAME_CHUNK), Val_long(FRAME_CHUNK)));
-        if (!snap_zero) return Val_long(-1);
+        if (!snap_zero) {
+            snap_zero = claim_frame_chunk();
+            if (!snap_zero) return Val_long(-1);
+            memset((void *)snap_zero, 0, 4096);
+            record_snapshot_code(snap_zero);
+        }
         frame = snap_zero;
     } else {
         struct snap_batch *batch = snap_hold_space(Long_val(child));

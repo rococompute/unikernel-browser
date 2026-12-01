@@ -27,8 +27,10 @@ static int browser_install_vdso(uint64_t *root)
     uint64_t *data = pgt_slot(root, BROWSER_VDSO_VA + 4096, 1);
     if (!code || !data) return 0;
     if (!vdso_frame) {
-        vdso_frame = Long_val(browser_frame_alloc(Val_long(FRAME_CHUNK), Val_long(FRAME_CHUNK)));
+        vdso_frame = claim_frame_chunk();
         if (!vdso_frame) return 0;
+        /* The code and scheduling pages are both readable from EL0. */
+        memset((void *)vdso_frame, 0, 8192);
         memcpy((void *)vdso_frame, browser_vdso_bytes, sizeof(browser_vdso_bytes));
         __builtin___clear_cache((char *)vdso_frame, (char *)vdso_frame + sizeof(browser_vdso_bytes));
     }

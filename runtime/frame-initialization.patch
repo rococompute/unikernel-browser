@@ -1,0 +1,54 @@
+--- a/lx/kernel_memory.ml
++++ b/lx/kernel_memory.ml
+@@ -1203,7 +1203,13 @@
+     'a1 -> high_state -> (Uint63.t -> ('a1, 'a2) memory_action) -> ('a1, 'a2)
+     memory_action **)
+ 
+-let frame high state continue =
++(* New chunks and spare frames may contain bytes from their previous use.
++   Initialize an anonymous frame before mapping it. A full-page copy
++   initializes the destination itself before the map action runs. *)
++let frame_for_page ~clear high state continue =
++  let publish value =
++    if clear then Memory_zero (value, memory_page, continue value)
++    else continue value in
+   match if Gradual_rt.is_exc_value state
+         then
+           Obj.magic Gradual_rt.propagate
+@@ -1254,7 +1260,7 @@
+                                  else state.high_chunks)),
+                (Memory_current (high, address, (Memory_end (high,
+                (add0 address memory_chunk), (Memory_current (high,
+-               (add0 address memory_page), (continue address))))))))
++               (add0 address memory_page), (publish address))))))))
+            | None -> Memory_fault))
+     else Memory_current (high,
+            (add0
+@@ -1263,14 +1269,15 @@
+                 Obj.magic Gradual_rt.propagate (Gradual_rt.prim "int") state
+               else state.high_current)
+              memory_page),
+-           (continue
++           (publish
+              (if Gradual_rt.is_exc_value state
+               then
+                 Obj.magic Gradual_rt.propagate (Gradual_rt.prim "int") state
+               else state.high_current)))
+   | value :: rest ->
+-    Memory_spare (high, rest, (Memory_zero (value, memory_page,
+-      (continue value))))
++    Memory_spare (high, rest, publish value)
++
++let frame high state continue = frame_for_page ~clear:true high state continue
+ 
+ (** val map_frame :
+     'a1 -> Uint63.t -> Uint63.t -> Uint63.t -> ('a1, Uint63.t) memory_action **)
+@@ -1323,7 +1330,7 @@
+                   Gradual_rt.anil))
+               state
+           else state.high_reservations))
+-  then frame high state (fun value ->
++  then frame_for_page ~clear:(not cow && Option.is_none inherited) high state (fun value ->
+          let finish = map_frame high space page0 value in
+          match inherited with
+          | Some source -> Memory_copy (value, source, memory_page, finish)
