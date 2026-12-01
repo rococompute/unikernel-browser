@@ -185,7 +185,7 @@ let browser_syscall th number =
   else if number = 279 && reg th 1 land (lnot 1) <> 0 then ret (-22)
   (* eventfd2 accepts EFD_SEMAPHORE, NONBLOCK, and CLOEXEC. *)
   else if number = 19 && reg th 1 land (lnot 0x80801) <> 0 then ret (-22)
-  else Browser_unix.handle kykeon_syscall th number
+  else Browser_packets.handle (Browser_unix.handle kykeon_syscall) th number
 
 let syscall th number =
   try

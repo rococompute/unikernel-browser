@@ -131,6 +131,41 @@ static void check_frame_reuse(void) {
     puts("Private frames reclaimed across 512 child exits");
 }
 
+static void check_packet_credentials(void) {
+    int sv[2], on = 1, status;
+    CHECK(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sv) == 0);
+    CHECK(setsockopt(sv[0], SOL_SOCKET, SO_PASSCRED, &on, sizeof(on)) == 0);
+    pid_t sender = fork();
+    CHECK(sender >= 0);
+    if (sender == 0) {
+        close(sv[0]);
+        CHECK(send(sv[1], "boot", 4, 0) == 4);
+        CHECK(write(sv[1], "hello", 5) == 5);
+        _exit(0);
+    }
+    close(sv[1]);
+    CHECK(waitpid(sender, &status, 0) == sender && status == 0);
+    char payload[4];
+    union { struct cmsghdr align; char bytes[CMSG_SPACE(sizeof(struct ucred))]; } ctrl;
+    struct iovec iov = {.iov_base = payload, .iov_len = sizeof(payload)};
+    struct msghdr msg = {.msg_iov = &iov, .msg_iovlen = 1, .msg_control = ctrl.bytes,
+                         .msg_controllen = sizeof(ctrl)};
+    CHECK(recvmsg(sv[0], &msg, MSG_PEEK) == 4 && !memcmp(payload, "boot", 4));
+    struct cmsghdr *h = CMSG_FIRSTHDR(&msg);
+    CHECK(h && h->cmsg_level == SOL_SOCKET && h->cmsg_type == SCM_CREDENTIALS);
+    CHECK(h->cmsg_len == CMSG_LEN(sizeof(struct ucred)));
+    struct ucred cred;
+    memcpy(&cred, CMSG_DATA(h), sizeof(cred));
+    CHECK(cred.pid == sender && cred.uid == getuid() && cred.gid == getgid());
+    msg.msg_controllen = 0;
+    CHECK(recvmsg(sv[0], &msg, 0) == 4 && (msg.msg_flags & MSG_CTRUNC));
+    CHECK(recvmsg(sv[0], &msg, MSG_TRUNC) == 5 && (msg.msg_flags & MSG_TRUNC));
+    msg.msg_controllen = sizeof(ctrl);
+    CHECK(recvmsg(sv[0], &msg, 0) == 0 && msg.msg_controllen == 0);
+    close(sv[0]);
+    puts("Sequenced packets retain sender credentials after fork and exit");
+}
+
 int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--check-namespace-exec") == 0) {
         struct __user_cap_header_struct hdr = {.version = _LINUX_CAPABILITY_VERSION_3};
@@ -147,6 +182,7 @@ int main(int argc, char **argv) {
     check_guest_mode();
     puts("Guest signal frame records AArch64 EL0");
     check_private_pages();
+    check_packet_credentials();
     check_frame_reuse();
     char stack[65536];
     int ns_status;
