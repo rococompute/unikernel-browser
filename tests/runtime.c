@@ -293,6 +293,28 @@ static int check_namespace_thread(void) {
     return 0;
 }
 
+/* The last byte of an unaligned length protects the whole final page. */
+static _Alignas(4096) volatile unsigned char protected_section[8192];
+
+static int check_fork_protection(void) {
+    protected_section[4096] = 7;
+    pid_t child = fork();
+    if (!child) {
+        if (mprotect((void *)protected_section, 4097, PROT_READ)) _exit(40);
+        if (protected_section[4096] != 7) _exit(41);
+        protected_section[8191] = 9;
+        _exit(42);
+    }
+    int status;
+    if (child < 0 || waitpid(child, &status, 0) != child) return 43;
+    if (!(WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV)) {
+        fprintf(stderr, "protected write wait status %#x\n", status);
+        return 44;
+    }
+    protected_section[8191] = 13;
+    return protected_section[4096] == 7 ? 0 : 45;
+}
+
 static int check_reaper(void) {
     int sync[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, sync)) return 11;
@@ -331,7 +353,8 @@ static int check_reaper(void) {
         info.si_code != CLD_EXITED || info.si_status != 37) return 14;
     if (private_page[1] != 0 || private_page[4096] != 19) return 17;
     munmap((void *)private_page, 8192);
-    int rc = check_data_limit();
+    int rc = check_fork_protection();
+    if (!rc) rc = check_data_limit();
     if (!rc) rc = check_namespace_thread();
     if (!rc) rc = check_namespace_events();
     return rc ? rc : check_snapshot_reclamation();

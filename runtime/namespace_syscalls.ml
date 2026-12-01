@@ -137,7 +137,13 @@ module Browser_credentials = struct
 
   external clone_page_attrs : int -> int -> int -> bool = "browser_clone_page_attrs"
 
-  external protect_private_page : int -> int -> int -> bool -> bool = "browser_protect_private_page"
+  external explicit_readonly : int -> int -> bool = "browser_explicit_readonly"
+
+  let demand_page proc addr =
+    if explicit_readonly proc.process_state.Process.proc_space addr then raise Guest.Fault;
+    hvm_page proc addr
+
+  external protect_private_pages : int -> int -> int array -> bool -> bool = "browser_protect_private_pages"
 
   external free_frame_chunks : unit -> int = "browser_free_frame_chunks"
 
@@ -418,14 +424,19 @@ module Browser_credentials = struct
         end else if flags land 3 <> 2 || (flags land 32 = 0 && not (readable_file th (a 4))) then ret (-13)
         else if flags land 0x100010 <> 0 && not (owns_mapping th addr size) then ret (-12)
         else fallback th nr
-      | 226 when a 1 = 4096 && a 0 land 4095 = 0 && List.mem (a 2) [1;3] &&
+      | 226 when a 0 land 4095 = 0 && a 1 > 0 && a 1 <= !Mem.hi - Mem.lo &&
+                 (a 2 = 1 || (a 2 = 3 && a 1 <= 4096)) &&
                  Members.mem snapshotted th.proc ->
-        let state = th.proc.process_state in
-        (match private_frame th.proc (a 0) with
-         | Some frame -> ret (if protect_private_page state.Process.proc_space (a 0) frame (a 2 = 3)
-                             then 0 else -13)
-         | None when owns_mapping th (a 0) (a 1) -> fallback th nr
-         | None -> ret (-12))
+        let addr, len = a 0, a 1 in
+        (match private_frame th.proc addr with
+         | None when owns_mapping th addr len -> fallback th nr
+         | None -> ret (-12)
+         | Some first ->
+           let frames = Array.init (Mem.round_up len / 4096) (fun i ->
+             if i = 0 then first else
+             Option.value ~default:0 (private_frame th.proc (addr + 4096*i))) in
+           ret (if protect_private_pages th.proc.process_state.Process.proc_space addr frames (a 2 = 3)
+                then 0 else -13))
       | 215 | 226 | 233 when owns_mapping th (a 0) (a 1) -> fallback th nr
       | 67 when readable_file th (a 0) -> fallback th nr
       | 66 when (match get_fd th.proc (a 0) with Some { obj = { k = Tty _ | PipeW _; _ }; _ } -> true | _ -> false) -> fallback th nr

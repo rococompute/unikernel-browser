@@ -40,6 +40,10 @@ with (build / "kykeon-build.lock").open("a") as lock:
     if text.count(provider) != 1:
         sys.exit("Kykeon ELF loader changed; check data-segment accounting")
     text = text.replace(provider, "fun a0 -> Browser_data.providers")
+    fault_page = "fun a0 -> hvm_page\n"
+    if text.count(fault_page) != 1:
+        sys.exit("Kykeon fault handler changed; check protected guest pages")
+    text = text.replace(fault_page, "fun a0 -> Browser_credentials.demand_page\n")
     data_limit = (project / "runtime/data_limit.ml").read_text()
     text = text.replace(creation, membership + "\n" + data_limit + "\n" + creation)
     kernel.write_text(text.replace(anchor, credentials + "\n" + packets + "\n" + extension + "\n" + anchor))

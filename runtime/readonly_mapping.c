@@ -34,15 +34,35 @@ value browser_clone_page_attrs(value parent, value child, value address)
     return Val_true;
 }
 
-value browser_protect_private_page(value root, value address, value frame, value writable)
+/* Software bit distinguishing an explicit protection from a CoW fault. */
+#define BROWSER_READONLY (UINT64_C(1) << 55)
+
+value browser_explicit_readonly(value root, value address)
 {
-    uint64_t *slot = pgt_slot((uint64_t *)Long_val(root), Long_val(address), 0);
-    if (!slot || (*slot & 3) != PG_PAGE || !(*slot & PG_EL0) ||
-        (*slot & PG_ADDR_MASK) != (uintptr_t)Long_val(frame))
-        return Val_false;
-    *slot |= PG_UXN;
-    if (Bool_val(writable)) *slot &= ~PG_RO;
-    else *slot |= PG_RO;
+    uintptr_t addr = Long_val(address);
+    if (!Long_val(root) || addr >= (UINT64_C(1) << 40)) return Val_false;
+    uint64_t *slot = pgt_slot((uint64_t *)Long_val(root), addr, 0);
+    return Val_bool(slot && (*slot & BROWSER_READONLY));
+}
+
+value browser_protect_private_pages(value root, value address, value frames, value writable)
+{
+    uint64_t *table = (uint64_t *)Long_val(root);
+    uintptr_t start = Long_val(address);
+    size_t count = Wosize_val(frames);
+    for (size_t i = 0; i < count; ++i) {
+        uintptr_t frame = Long_val(Field(frames, i));
+        uint64_t *slot = pgt_slot(table, start + i * 4096, 0);
+        if (!frame || !slot || (*slot & 3) != PG_PAGE || !(*slot & PG_EL0) ||
+            (*slot & PG_ADDR_MASK) != frame)
+            return Val_false;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        uint64_t *slot = pgt_slot(table, start + i * 4096, 0);
+        *slot |= PG_UXN;
+        if (Bool_val(writable)) *slot &= ~(PG_RO | BROWSER_READONLY);
+        else *slot |= PG_RO | BROWSER_READONLY;
+    }
     return Val_true;
 }
 
