@@ -131,6 +131,11 @@ static void check_frame_reuse(void) {
     puts("Private frames reclaimed across 512 child exits");
 }
 
+static int seal_filesystem(void *unused) {
+    (void)unused;
+    return chroot("/proc/self/fdinfo") || chdir("/");
+}
+
 static int pid_namespace_init(void *arg) {
     int sock = *(int *)arg;
     if (getpid() != 1 || getppid() != 0 || syscall(SYS_gettid) != 1) return 1;
@@ -138,6 +143,13 @@ static int pid_namespace_init(void *arg) {
     int fd = open("/proc/self/stat", O_RDONLY);
     if (fd < 0 || read(fd, data, sizeof(data)) < 3 || memcmp(data, "1 (", 3)) return 2;
     close(fd);
+    char stack[65536];
+    int flags = CLONE_FS | CLONE_VM | CLONE_VFORK | SIGCHLD;
+    int child = clone(seal_filesystem, stack + sizeof(stack), flags, NULL);
+    int status;
+    if (child <= 1 || waitpid(child, &status, 0) != child || status) return 4;
+    if (open("/usr/bin/probe", O_RDONLY) >= 0 || errno != ENOENT) return 5;
+    if (access("/proc", F_OK) == 0 || errno != ENOENT) return 6;
     struct iovec iov = {.iov_base = data, .iov_len = 1};
     struct msghdr msg = {.msg_iov = &iov, .msg_iovlen = 1};
     return sendmsg(sock, &msg, 0) == 1 ? 0 : 3;
@@ -152,7 +164,9 @@ static void check_pid_namespace(void) {
                         CLONE_NEWUSER | CLONE_NEWPID | SIGCHLD, &sv[1]);
     CHECK(outer > 1);
     close(sv[1]);
-    CHECK(waitpid(outer, &status, 0) == outer && status == 0);
+    CHECK(waitpid(outer, &status, 0) == outer);
+    if (status) fprintf(stderr, "PID namespace child status %#x\n", status);
+    CHECK(status == 0);
     union { struct cmsghdr align; char bytes[CMSG_SPACE(sizeof(struct ucred))]; } control;
     struct iovec iov = {.iov_base = &byte, .iov_len = 1};
     struct msghdr msg = {.msg_iov = &iov, .msg_iovlen = 1, .msg_control = control.bytes,

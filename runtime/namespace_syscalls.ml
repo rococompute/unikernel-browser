@@ -108,10 +108,39 @@ module Browser_credentials = struct
       if start <= cursor then max cursor (start + len) else cursor) address ranges in
     covered >= stop
 
+  (* A held proc directory is a capability. After chroot, allow only the
+     operations used to audit the caller's own descriptors through that fd.
+     Absolute paths and AT_FDCWD are always rooted in the new empty directory. *)
+  let proc_fd_path th =
+    let a = reg th in
+    let raw = Guest.cstring (a 1) in
+    if not (Filename.is_relative raw) || List.mem ".." (String.split_on_char '/' raw)
+    then None else match get_fd th.proc (s32 (a 0)) with
+    | Some {obj={k=Dirh _; opath=("/proc" | "/proc/self/fd" as cwd); _}; _} ->
+      Some (Vfs.normalize ~cwd raw)
+    | _ -> None
+
+  let sealed_path th nr =
+    match nr, proc_fd_path th with
+    | 56, Some "/proc/self/fd" | 79, Some "/proc/self/task" -> true
+    | 79, Some name when Filename.dirname name = "/proc/self/fd" -> true
+    | _ -> false
+
+  let with_reg th index value f =
+    let old = reg th index in
+    Fun.protect ~finally:(fun () -> set_reg th index old)
+      (fun () -> set_reg th index value; f ())
+
   let handle fallback th nr =
     let a = reg th in
     let member = lookup th.proc in
     match nr, member with
+    | (48 | 56 | 78 | 79), Some ns when ns.fs.root <> None && not (sealed_path th nr) ->
+      let raw = Guest.cstring (a 1) in
+      if raw = "/" && nr = 56 && a 2 land 3 = 0 then
+        ret (snd (fd_for th "/" (a 2) (Dirh (Option.get ns.fs.root, ref None))))
+      else ret (-2)
+    | 221, Some ns when ns.fs.root <> None -> ret (-13)
     | 220, None when allowed_clone (a 0) ->
       let ns = fresh 1 1000 1000 false in
       Lwt.with_value pending (Some (th.proc, ns, a 0 land pid_flag <> 0)) (fun () -> fallback th nr)
@@ -138,6 +167,24 @@ module Browser_credentials = struct
       (* Dispatch namespaced operations explicitly. The base kernel assumes
          a single UID and cannot enforce these credentials on its own. *)
       match nr with
+      | 220 when (a 0 land (lnot 0x80000)) = 0x4311 && (ids th.proc).space <> None &&
+                 a 1 <> 0 && (a 0 land 0x80000 = 0 || a 3 <> 0) ->
+        Lwt.with_value fs_child (Some th.proc) (fun () ->
+          Lwt.map (fun result -> if result <= 0 then result else
+            match Hashtbl.find_opt procs result with
+            | Some child -> pid_for th.proc (ids child) | None -> -10)
+            (do_clone th (a 0) (a 1) (a 2) (a 3) (a 4)))
+      | 260 when (ids th.proc).space <> None ->
+        (match local_child th.proc (s32 (a 0)) with
+         | None -> ret (-10)
+         | Some global ->
+           let local = a 0 in
+           Lwt.map (fun rc -> if rc > 0 then local else rc)
+             (with_reg th 0 global (fun () -> fallback th nr)))
+      | 51 when ns.effective land sys_chroot <> 0 && ns.fs.root = None &&
+                Vfs.normalize ~cwd:th.proc.process_state.Process.proc_cwd (Guest.cstring (a 0)) = "/proc/self/fdinfo" ->
+        ns.fs.root <- Some (Vfs.mk (Vfs.Dir (Hashtbl.create 0)) 0o40555); ret 0
+      | 49 when ns.fs.root <> None && Guest.cstring (a 0) = "/" -> ret 0
       | 221 ->
         (* Re-exec preserves the process object and its namespace restrictions.
            Use only ordinary ELF images; Kykeon shell builtins execute in EL1. *)
@@ -170,7 +217,10 @@ module Browser_credentials = struct
         Fun.protect ~finally:(fun () -> set_reg th 0 old0; set_reg th 1 old1)
           (fun () -> set_reg th 0 pid; set_reg th 1 th.tid; fallback th nr)
       | 172 | 178 -> ret (ids th.proc).local
-      | 173 -> ret (if (ids th.proc).space = None then th.proc.process_state.Process.proc_ppid else 0)
+      | 173 ->
+        let parent = th.proc.process_state.Process.proc_ppid in
+        ret (match Hashtbl.find_opt procs parent with
+          | Some p -> pid_for th.proc (ids p) | None -> if (ids th.proc).space = None then parent else 0)
       | 96 -> Lwt.map (fun rc -> if rc < 0 then rc else (ids th.proc).local) (fallback th nr)
       | 78 when path th = "/proc/self/exe" -> fallback th nr
       | 293 -> ret (-38)
@@ -204,7 +254,7 @@ module Browser_credentials = struct
       | 97 when a 0 = flag ->
         (match ns.uid, ns.gid with
          | Some u, Some g when ns.depth < 32 && threads th.proc = 1 ->
-           let nested = fresh (ns.depth + 1) u g ns.deny_groups in
+           let nested = fresh ~fs:ns.fs (ns.depth + 1) u g ns.deny_groups in
            nested.no_new_privs <- ns.no_new_privs;
            attach th.proc nested; ret 0
          | _ -> ret (-1))
@@ -245,6 +295,11 @@ module Browser_credentials = struct
         Guest.memset buf 0 128;
         Guest.set_u32 (buf + 16) 0o40555;
         Guest.set_u32 (buf + 20) (2 + threads th.proc); ret 0
+      | 79 when (match proc_fd_path th with Some p -> Filename.dirname p = "/proc/self/fd" | None -> false) ->
+        (match int_of_string_opt (Filename.basename (path th)) with
+         | Some fd when get_fd th.proc fd <> None ->
+           with_reg th 0 fd (fun () -> with_reg th 1 (a 2) (fun () -> fallback th 80))
+         | _ -> ret (-2))
       | 79 -> fallback th nr
       | 63 | 64 ->
         (match get_fd th.proc (a 0) with None -> ret (-9) | Some fd ->
