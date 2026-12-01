@@ -40,10 +40,67 @@ static void check_guest_mode(void) {
     CHECK(saved_mode == 0);
 }
 
+/* Both processes independently map the same high virtual page. The pipes
+ * order their writes and reads so scheduling cannot hide a shared frame. */
+static void check_private_pages(void) {
+    int ready[2], resume[2], status;
+    char byte = 'x';
+    CHECK(pipe(ready) == 0 && pipe(resume) == 0);
+    pid_t pid = fork();
+    CHECK(pid >= 0);
+    void *address = (void *)(16UL << 30);
+    volatile unsigned char *page = mmap(address, 4096, PROT_READ | PROT_WRITE,
+        MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    CHECK(page == address && page[0] == 0);
+    if (pid == 0) {
+        close(ready[0]);
+        close(resume[1]);
+        page[0] = 17;
+        CHECK(write(ready[1], &byte, 1) == 1);
+        CHECK(read(resume[0], &byte, 1) == 1);
+        CHECK(page[0] == 17);
+        _exit(0);
+    }
+    close(ready[1]);
+    close(resume[0]);
+    CHECK(read(ready[0], &byte, 1) == 1);
+    CHECK(page[0] == 0);
+    page[0] = 29;
+    CHECK(write(resume[1], &byte, 1) == 1);
+    CHECK(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    CHECK(page[0] == 29);
+    CHECK(munmap(address, 4096) == 0);
+    close(ready[0]);
+    close(resume[1]);
+    puts("Independent contents at the same private virtual address passed");
+}
+
+/* Each child needs a CoW chunk. Cumulative demand exceeds the frame
+ * pool on the standard guest, but at most one child is live at a time. */
+static void check_frame_reuse(void) {
+    for (int n = 0; n < 512; ++n) {
+        pid_t pid = fork();
+        CHECK(pid >= 0);
+        if (pid == 0) {
+            void *address = (void *)(20UL << 30);
+            volatile unsigned char *page = mmap(address, 4096, PROT_READ | PROT_WRITE,
+                MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+            CHECK(page == address && page[0] == 0);
+            page[0] = 99;
+            _exit(0);
+        }
+        int status;
+        CHECK(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    }
+    puts("Private frames reclaimed across 512 child exits");
+}
+
 int main(void) {
     CHECK((getauxval(AT_HWCAP) & HWCAP_CPUID) == 0);
     check_guest_mode();
     puts("Guest signal frame records AArch64 EL0");
+    check_private_pages();
+    check_frame_reuse();
     char stack[65536];
     errno = 0;
     CHECK(clone(child, stack + sizeof(stack), CLONE_NEWUSER | SIGCHLD, NULL) == -1 && errno == EINVAL);

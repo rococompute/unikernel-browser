@@ -44,10 +44,23 @@ unsupported namespace creation at `clone`.
 
 The [browser kernel patch](runtime/el0.patch) runs Linux programs at AArch64
 EL0 and the Kykeon kernel at EL1. Guest page tables grant EL0 access only
-to guest memory. Guest processes still share mappings of the low guest
-memory arena, so a renderer can see memory belonging to another guest
-process. Renderer isolation requires per-process memory mappings as well
-as the user, PID and network namespace semantics Chromium requests. The
+to guest memory. The [private frame allocator](runtime/private-frames.patch) reserves roughly
+one quarter of the Solo5 guest RAM for demand-paged memory and fork
+copy-on-write faults. On the standard guest, the low allocator has 2,302 MiB
+and the frame pool has 766 MiB. EL0 page tables give each process access to
+its mapped frames at their virtual addresses. The physical addresses of
+those frames have no EL0 identity mapping.
+
+The runtime probe maps the same high virtual page independently in a parent
+and child, synchronizes their writes through pipes, and checks both values.
+It also checks that 512 successive children can allocate a fresh zeroed page
+and exit without exhausting the pool.
+
+Ordinary low memory still has a shared identity mapping. Fork can also
+borrow a live parent page table for inherited demand-paged contents. Full
+renderer isolation requires ownership checks for low mappings, stable
+fork-time contents for inherited private pages, and the user, PID and
+network namespace semantics Chromium requests. The
 default DOM test stops before starting a renderer.
 
 In a separate offline diagnostic with sandboxing disabled, Chromium got past
