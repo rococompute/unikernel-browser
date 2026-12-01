@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/mman.h>
+#include <sys/eventfd.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -19,6 +21,18 @@ int main(void) {
     errno = 0;
     CHECK(clone(child, stack + sizeof(stack), CLONE_NEWUSER | SIGCHLD, NULL) == -1 && errno == EINVAL);
     puts("Unsupported CLONE_NEWUSER rejected");
+
+    errno = 0;
+    CHECK(memfd_create("", ~0U) == -1 && errno == EINVAL);
+    int memory = memfd_create("browser", MFD_CLOEXEC);
+    CHECK(memory >= 0);
+    close(memory);
+
+    errno = 0;
+    CHECK(eventfd(0, ~0U) == -1 && errno == EINVAL);
+    int event = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    CHECK(event >= 0);
+    close(event);
 
     struct sockaddr_un addr = {.sun_family = AF_UNIX, .sun_path = "/tmp/browser.sock"};
     int server = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);

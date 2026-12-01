@@ -147,4 +147,9 @@ let syscall th number =
   (* Reject namespace creation until the VM enforces namespace isolation.
      Linux clone(2) uses its low byte for the child termination signal. *)
   if number = 220 && reg th 0 land 0x7e020000 <> 0 then ret (-22)
+  (* Kykeon backs memfd with an ordinary VFS file. The supported flag is
+     MFD_CLOEXEC. Reject unknown bits before the base kernel allocates an fd. *)
+  else if number = 279 && reg th 1 land (lnot 1) <> 0 then ret (-22)
+  (* eventfd2 accepts EFD_SEMAPHORE, NONBLOCK, and CLOEXEC. *)
+  else if number = 19 && reg th 1 land (lnot 0x80801) <> 0 then ret (-22)
   else Browser_unix.handle kykeon_syscall th number
