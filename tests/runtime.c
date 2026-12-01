@@ -514,6 +514,11 @@ int main(int argc, char **argv) {
     CHECK(waitpid(self_child, &self_status, 0) == self_child &&
           WIFEXITED(self_status) && WEXITSTATUS(self_status) == 42);
     CHECK((getauxval(AT_HWCAP) & HWCAP_CPUID) == 0);
+    unsigned long before, after, frequency;
+    __asm__ volatile ("mrs %0, cntfrq_el0" : "=r"(frequency));
+    __asm__ volatile ("isb; mrs %0, cntvct_el0" : "=r"(before));
+    __asm__ volatile ("isb; mrs %0, cntvct_el0" : "=r"(after));
+    CHECK(frequency && after >= before);
     unsigned long cache_type;
     __asm__ volatile ("mrs %0, ctr_el0" : "=r"(cache_type));
     CHECK((4UL << (cache_type & 15)) >= 4);
@@ -578,7 +583,12 @@ int main(int argc, char **argv) {
     pid_t pid = fork();
     CHECK(pid >= 0);
     if (pid == 0) {
-        unsigned long cache_type;
+        unsigned long before, after, frequency;
+    __asm__ volatile ("mrs %0, cntfrq_el0" : "=r"(frequency));
+    __asm__ volatile ("isb; mrs %0, cntvct_el0" : "=r"(before));
+    __asm__ volatile ("isb; mrs %0, cntvct_el0" : "=r"(after));
+    CHECK(frequency && after >= before);
+    unsigned long cache_type;
     __asm__ volatile ("mrs %0, ctr_el0" : "=r"(cache_type));
     CHECK((4UL << (cache_type & 15)) >= 4);
     __builtin___clear_cache((char *)main, (char *)main + 64);
