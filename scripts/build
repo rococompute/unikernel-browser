@@ -7,5 +7,5 @@ test -r "$kykeon/unikernel/dist/agent.hvt" || { echo 'Build the Kykeon HVT first
 stage=$(mktemp -d "$PWD/_build/image.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 container run --rm --arch arm64 --memory 5G -v "$PWD:/project:ro" -v "$PWD/_build:/input:ro" -v "$stage:/out" debian:trixie-slim sh /project/scripts/stage-linux
-cp "$kykeon/unikernel/dist/agent.hvt" "$stage/browser.hvt"
+scripts/build-kernel "$stage/browser.hvt"
 mv "$stage/rootfs.tar" "$stage/browser.hvt" _build/

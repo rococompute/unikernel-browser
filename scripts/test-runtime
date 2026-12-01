@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+kykeon=${KYKEON:-../kykeon}
+stage=$(mktemp -d "$PWD/_build/probe.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+zig cc -target aarch64-linux-musl -static -O2 tests/runtime.c -o "$stage/probe"
+"$kykeon/scripts/mkrootfs.sh" "$stage/disk.tar" "$stage/probe=/usr/bin/probe"
+KYKEON_IMAGE="$PWD/_build/browser.hvt" "$kykeon/scripts/run.sh" "$stage/disk.tar" \
+  --cmd=/usr/bin/probe --console=raw --stdin-null --timeout=20

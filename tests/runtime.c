@@ -1,0 +1,55 @@
+// Exercise the browser kernel's pathname IPC and namespace capability result.
+#define _GNU_SOURCE
+#include <errno.h>
+#include <sched.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define CHECK(expr) do { if (!(expr)) { perror(#expr); exit(1); } } while (0)
+
+static int child(void *unused) { (void)unused; return 0; }
+
+int main(void) {
+    char stack[65536];
+    errno = 0;
+    CHECK(clone(child, stack + sizeof(stack), CLONE_NEWUSER | SIGCHLD, NULL) == -1 && errno == EINVAL);
+    puts("Unsupported CLONE_NEWUSER rejected");
+
+    struct sockaddr_un addr = {.sun_family = AF_UNIX, .sun_path = "/tmp/browser.sock"};
+    int server = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    CHECK(server >= 0);
+    CHECK(bind(server, (void *)&addr, sizeof(addr)) == 0);
+    CHECK(listen(server, 2) == 0);
+
+    pid_t pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        close(server);
+        int client = socket(AF_UNIX, SOCK_STREAM, 0);
+        CHECK(client >= 0);
+        CHECK(connect(client, (void *)&addr, sizeof(addr)) == 0);
+        CHECK(write(client, "Q", 1) == 1);
+        char reply;
+        CHECK(read(client, &reply, 1) == 1 && reply == 'A');
+        close(client);
+        _exit(0);
+    }
+
+    int peer = accept4(server, NULL, NULL, SOCK_CLOEXEC);
+    CHECK(peer >= 0);
+    char request;
+    CHECK(read(peer, &request, 1) == 1 && request == 'Q');
+    CHECK(write(peer, "A", 1) == 1);
+    int status;
+    CHECK(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    CHECK(read(peer, &request, 1) == 0);
+    close(peer);
+    close(server);
+    CHECK(unlink(addr.sun_path) == 0);
+    puts("Pathname socket bind, listen, accept, bidirectional I/O and EOF passed");
+}

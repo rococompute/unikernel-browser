@@ -1,0 +1,26 @@
+#!/bin/sh
+# Relink a private copy of the prepared Kykeon source with the browser syscall extension.
+set -eu
+cd "$(dirname "$0")/.."
+out=${1:-_build/browser.hvt}
+src=${KYKEON:-../kykeon}/unikernel
+tree="$PWD/_build/kykeon"
+mkdir -p "$tree"
+rsync -a --delete --exclude=/_build --exclude=/dist --exclude=/.extract --exclude=/.receipts \
+  "$src/" "$tree/"
+python3 - "$tree/lx/kernel.ml" <<'PY'
+from pathlib import Path
+import sys
+kernel = Path(sys.argv[1])
+text = kernel.read_text()
+anchor = "module Runtime = Kernel_runtime\n"
+if text.count(anchor) != 1:
+    raise SystemExit("Kykeon kernel layout changed; check the browser syscall integration")
+kernel.write_text(text.replace(anchor, Path("runtime/browser_syscalls.ml").read_text() + "\n" + anchor))
+PY
+(cd "$tree" && opam exec --switch="${KYKEON_SWITCH:-kykeon}" -- dune build --root . --profile release _build/solo5/agent.hvt)
+tmp=$(mktemp "$out.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+cp "$tree/_build/solo5/agent.hvt" "$tmp"
+chmod 755 "$tmp"
+mv "$tmp" "$out"
