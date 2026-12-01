@@ -282,6 +282,24 @@ static void *record_tid(void *arg) {
     return getpid() == 1 ? arg : NULL;
 }
 
+static int check_ppoll_mask(void) {
+    struct sigaction action = {.sa_sigaction = inspect_context, .sa_flags = SA_SIGINFO};
+    sigset_t blocked, original, during, restored;
+    sigemptyset(&blocked); sigaddset(&blocked, SIGUSR1);
+    if (sigaction(SIGUSR1, &action, NULL) || sigprocmask(SIG_BLOCK, &blocked, &original))
+        return 52;
+    during = original;
+    sigdelset(&during, SIGUSR1);
+    saved_mode = -1;
+    if (syscall(SYS_tgkill, getpid(), syscall(SYS_gettid), SIGUSR1)) return 53;
+    struct timespec now = {0};
+    if (syscall(SYS_ppoll, NULL, 0, &now, &during, 8) != -1 ||
+        errno != EINTR || saved_mode != 0) return 54;
+    if (sigprocmask(SIG_SETMASK, &original, &restored) || !sigismember(&restored, SIGUSR1))
+        return 55;
+    return 0;
+}
+
 static int check_namespace_events(void) {
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair) || fcntl(pair[0], F_SETFL, O_NONBLOCK))
@@ -392,6 +410,7 @@ static int check_reaper(void) {
     if (!rc) rc = check_data_limit();
     if (!rc) rc = check_namespace_thread();
     if (!rc) rc = check_namespace_events();
+    if (!rc) rc = check_ppoll_mask();
     return rc ? rc : check_snapshot_reclamation();
 }
 

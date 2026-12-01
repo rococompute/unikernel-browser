@@ -393,9 +393,25 @@ module Browser_credentials = struct
         if a 3 = 0 then fallback th nr else if a 4 <> 8 then ret (-22) else
         let mask = Guest.get_u64 (a 3) land (lnot ((1 lsl 8) lor (1 lsl 18))) in
         let previous = th.sigmask in
-        Lwt.finalize (fun () -> th.sigmask <- mask;
-          if List.exists (fun s -> mask land (1 lsl (s-1)) = 0) th.pending then ret (-4)
-          else fallback th nr) (fun () -> th.sigmask <- previous; Lwt.return_unit)
+        let restore = ref true in
+        Lwt.finalize (fun () ->
+          th.sigmask <- mask;
+          let eligible () = List.exists (fun s -> mask land (1 lsl (s-1)) = 0) th.pending in
+          let rec poll () =
+            Lwt.bind (if eligible () then ret (-4) else fallback th nr) (fun rc ->
+              if rc <> -4 || not (eligible ()) then ret rc else begin
+                (* Save EINTR as the interrupted syscall result before constructing
+                   the AArch64 signal frame. rt_sigreturn restores the pre-poll mask. *)
+                let pc = reg th Guest.r_pc and old_arg = reg th 0 in
+                set_reg th 0 (-4);
+                deliver_pending th;
+                if not th.alive then ret min_int
+                else if reg th Guest.r_pc <> pc then begin
+                  Guest.set_u64 (reg th Guest.r_sp + 168) previous;
+                  restore := false; ret min_int
+                end else begin set_reg th 0 old_arg; poll () end
+              end)
+          in poll ()) (fun () -> if !restore then th.sigmask <- previous; Lwt.return_unit)
       | 20 when a 0 land (lnot 0x80000) = 0 -> fallback th nr
       | 21 | 22 when (match get_fd th.proc (a 0) with
           | Some {obj={k=Epoll _; _}; _} -> true | _ -> false) -> fallback th nr
