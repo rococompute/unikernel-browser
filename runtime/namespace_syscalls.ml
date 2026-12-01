@@ -136,6 +136,10 @@ module Browser_credentials = struct
 
   external clone_page_attrs : int -> int -> int -> bool = "browser_clone_page_attrs"
 
+  external protect_private_page : int -> int -> int -> bool -> bool = "browser_protect_private_page"
+
+  let snapshotted = Members.create 16
+
   let snapshot_private_pages parent child =
     let source = parent.process_state and target = child.process_state in
     let high = Option.get target.Process.proc_hvm in
@@ -160,7 +164,12 @@ module Browser_credentials = struct
     (* Kykeon's fallback borrows the parent image until child exit or exec.
        A reaper and its child must be able to rendezvous immediately. *)
     ignore (ensure_hvm th.proc);
-    let view = clone_effects.Clone.cow_state th.proc in
+    let cow_state p =
+      let v = clone_effects.Clone.cow_state p in
+      if Members.mem snapshotted p then
+        {v with Clone.clone_cow_low=0; clone_cow_high=0; clone_borrowed_pages=false}
+      else v in
+    let view = cow_state th.proc in
     if not (Clone.cow_allowed view) then begin
       if !trace then Logs.info (fun m -> m
         "userns[%d] fork needs private memory: high=%b space=%d cow=%#x..%#x borrowed=%b"
@@ -168,13 +177,13 @@ module Browser_credentials = struct
         view.clone_borrowed_pages);
       ret (-12)
     end else
-      let ops = {clone_effects with
+      let ops = {clone_effects with Clone.cow_state;
         Clone.write_child32 = (fun child addr _ ->
           clone_effects.write_child32 child addr (ids child).local);
         make_cow = (fun parent child ->
           try
             if not (clone_effects.make_cow parent child) then raise Guest.Fault;
-            snapshot_private_pages parent child; true
+            snapshot_private_pages parent child; Members.replace snapshotted child (); true
           with Guest.Fault ->
             proc_exit child 9; Hashtbl.remove procs (ids child).global; raise (Vfs.Err 12))
       } in
@@ -212,6 +221,8 @@ module Browser_credentials = struct
         ret (snd (fd_for th "/" (a 2) (Dirh (Option.get ns.fs.root, ref None))))
       else ret (-2)
     | 221, Some ns when ns.fs.root <> None -> ret (-13)
+    | 220, None when a 0 = 0x1200011 && Clone.cow_allowed (clone_effects.Clone.cow_state th.proc) ->
+      fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4)
     | 220, None when allowed_clone (a 0) ->
       let ns = fresh ~pid_admin:(a 0 land pid_flag <> 0) 1 1000 1000 false in
       Lwt.with_value pending (Some (th.proc, ns, a 0 land pid_flag <> 0)) (fun () -> fallback th nr)
@@ -233,6 +244,11 @@ module Browser_credentials = struct
          Guest.set_u32 (buf + 16) node.mode;
          Guest.set_u32 (buf + 20) 1;
          Guest.set_u64 (buf + 48) (Vfs.size node); ret 0)
+    | 79, _ when path th = "/proc/self/task" ->
+        let buf = a 2 in
+        Guest.memset buf 0 128;
+        Guest.set_u32 (buf + 16) 0o40555;
+        Guest.set_u32 (buf + 20) (2 + threads th.proc); ret 0
     | _, None -> fallback th nr
     | _, Some ns ->
       (* Dispatch namespaced operations explicitly. The base kernel assumes
@@ -250,7 +266,7 @@ module Browser_credentials = struct
           Lwt.map (fun result -> if result <= 0 then result else
             match Hashtbl.find_opt procs result with
             | Some child -> pid_for th.proc (ids child) | None -> -10)
-            ((if shared_fs || new_pid then do_clone else fork_in_namespace) th (a 0) (a 1) (a 2) (a 3) (a 4)))
+            ((if shared_fs || (new_pid && not (Members.mem snapshotted th.proc)) then do_clone else fork_in_namespace) th (a 0) (a 1) (a 2) (a 3) (a 4)))
       | 95 when a 0 = 0 && a 1 = 0 && List.mem (a 3) [4;5] && a 4 = 0 ->
         waitid_all th (a 2) (a 3)
       | 260 when (ids th.proc).space <> None ->
@@ -294,6 +310,7 @@ module Browser_credentials = struct
         Lwt.finalize (fun () -> th.sigmask <- mask;
           if List.exists (fun s -> mask land (1 lsl (s-1)) = 0) th.pending then ret (-4)
           else fallback th nr) (fun () -> th.sigmask <- previous; Lwt.return_unit)
+      | 59 when a 1 land (lnot 0x80800) = 0 -> fallback th nr
       | 199 when a 0 = 1 && a 2 = 0 &&
                  List.mem (a 1 land (lnot 0x80800)) [1; 5] -> fallback th nr
       | (206 | 63 | 64) when (match get_fd th.proc (a 0) with
@@ -327,13 +344,24 @@ module Browser_credentials = struct
         end else if flags land 3 <> 2 || (flags land 32 = 0 && not (readable_file th (a 4))) then ret (-13)
         else if flags land 0x100010 <> 0 && not (owns_mapping th addr size) then ret (-12)
         else fallback th nr
+      | 226 when a 1 = 4096 && a 0 land 4095 = 0 && List.mem (a 2) [1;3] &&
+                 Members.mem snapshotted th.proc ->
+        let state = th.proc.process_state in
+        let g = Option.get state.Process.proc_gspace and high = Option.get state.Process.proc_hvm in
+        let owned = if a 0 >= g.Guest.lo && a 0 < g.Guest.hi then Some (a 0 + g.Guest.delta)
+          else Hashtbl.find_opt high.high_state.Memory.space_pages (a 0) in
+        (match owned with
+         | Some frame -> ret (if protect_private_page state.Process.proc_space (a 0) frame (a 2 = 3)
+                             then 0 else -13)
+         | None when owns_mapping th (a 0) (a 1) -> fallback th nr
+         | None -> ret (-12))
       | 215 | 226 | 233 when owns_mapping th (a 0) (a 1) -> fallback th nr
       | 67 when readable_file th (a 0) -> fallback th nr
       | 66 when (match get_fd th.proc (a 0) with Some { obj = { k = Tty _ | PipeW _; _ }; _ } -> true | _ -> false) -> fallback th nr
       | 261 when a 0 = 0 && a 2 = 0 -> fallback th nr
       | 25 when List.mem (a 1) [0; 1; 2; 3; 1030] -> fallback th nr
       | 61 when (match get_fd th.proc (a 0) with Some fd -> fd.obj.opath = "/proc/self/fd" | _ -> false) -> fallback th nr
-      | 23 | 24 | 57 | 80 | 93 | 94 | 113 | 134 | 135 | 139 | 169 | 436 ->
+      | 23 | 24 | 57 | 80 | 93 | 94 | 113 | 160 | 134 | 135 | 139 | 169 | 436 ->
         fallback th nr
       | 174 | 175 -> ret (visible ns.uid)
       | 176 | 177 -> ret (visible ns.gid)
@@ -380,11 +408,6 @@ module Browser_credentials = struct
           | None -> ret (-2) | Some key ->
           let f, fd = fd_for th name flags Null in
           Handles.replace controls f (ns, key); ret fd)
-      | 79 when path th = "/proc/self/task" ->
-        let buf = a 2 in
-        Guest.memset buf 0 128;
-        Guest.set_u32 (buf + 16) 0o40555;
-        Guest.set_u32 (buf + 20) (2 + threads th.proc); ret 0
       | 79 when (match proc_fd_path th with Some p -> Filename.dirname p = "/proc/self/fd" | None -> false) ->
         (match int_of_string_opt (Filename.basename (path th)) with
          | Some fd when get_fd th.proc fd <> None ->
@@ -396,7 +419,7 @@ module Browser_credentials = struct
           match Handles.find_opt controls fd.obj with
           | Some (owner, key) when ns == owner -> ret (control_io th ns nr fd.obj key)
           | None when nr = 63 && readable_file th (a 0) -> fallback th nr
-          | None when nr = 63 && fd.obj.k = Rand -> fallback th nr
+          | None when nr = 63 && (match fd.obj.k with Rand | PipeR _ -> true | _ -> false) -> fallback th nr
           | None when fd.obj.k = Null -> fallback th nr
           | _ when nr = 64 && (match fd.obj.k with Tty _ | PipeW _ -> true | _ -> false) ->
             fallback th nr

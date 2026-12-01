@@ -33,3 +33,15 @@ value browser_clone_page_attrs(value parent, value child, value address)
     *dst = (*dst & PG_ADDR_MASK) | (*src & ~PG_ADDR_MASK);
     return Val_true;
 }
+
+value browser_protect_private_page(value root, value address, value frame, value writable)
+{
+    uint64_t *slot = pgt_slot((uint64_t *)Long_val(root), Long_val(address), 0);
+    if (!slot || (*slot & 3) != PG_PAGE || !(*slot & PG_EL0) ||
+        (*slot & PG_ADDR_MASK) != (uintptr_t)Long_val(frame))
+        return Val_false;
+    *slot |= PG_UXN;
+    if (Bool_val(writable)) *slot &= ~PG_RO;
+    else *slot |= PG_RO;
+    return Val_true;
+}
