@@ -177,7 +177,10 @@ module Browser_credentials = struct
     let source = parent.process_state and target = child.process_state in
     let high = Option.get target.Process.proc_hvm in
     let window = Option.get target.Process.proc_gspace in
-    let shared = Hashtbl.create 64 in
+    (* Reserve buckets for the low mappings that the fork is about to visit. *)
+    let estimate = List.fold_left (fun count (_,len) ->
+      min 131072 (count + max 0 (len / 4096))) 64 source.Process.proc_maps in
+    let shared = Hashtbl.create estimate in
     let snapshot page =
       if (page < window.Guest.lo || page >= window.Guest.hi) &&
          not (Hashtbl.mem high.high_state.Memory.space_pages page || Hashtbl.mem shared page) then
