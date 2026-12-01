@@ -22,7 +22,14 @@ int main(void)
     if (child < 0) return 2;
     if (!child) {
         close(pipefd[0]);
-        _exit(cold_function() == 42 && write(pipefd[1], cold_message, 9) == 9 ? 0 : 3);
+        pid_t grandchild = fork();
+        if (grandchild < 0) _exit(3);
+        if (!grandchild)
+            _exit(cold_function() == 42 && write(pipefd[1], cold_message, 9) == 9 ? 0 : 4);
+        if (waitpid(grandchild, &status, 0) != grandchild || !WIFEXITED(status) ||
+            WEXITSTATUS(status) || cold_function() != 42)
+            _exit(5);
+        _exit(0);
     }
     close(pipefd[1]);
     if (read(pipefd[0], bytes, sizeof(bytes)) != sizeof(bytes) ||
