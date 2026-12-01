@@ -263,6 +263,12 @@ static void *record_tid(void *arg) {
 }
 
 static int check_namespace_events(void) {
+    int pair[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair) || fcntl(pair[0], F_SETFL, O_NONBLOCK))
+        return 38;
+    char byte;
+    if (read(pair[0], &byte, 1) != -1 || errno != EAGAIN) return 39;
+    close(pair[0]); close(pair[1]);
     int ep = epoll_create1(EPOLL_CLOEXEC);
     int event = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     struct epoll_event watch = {.events = EPOLLIN, .data.u64 = 42}, ready;

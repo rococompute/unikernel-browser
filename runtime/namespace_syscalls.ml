@@ -426,6 +426,9 @@ module Browser_credentials = struct
       | 67 when readable_file th (a 0) -> fallback th nr
       | 66 when (match get_fd th.proc (a 0) with Some { obj = { k = Tty _ | PipeW _; _ }; _ } -> true | _ -> false) -> fallback th nr
       | 261 when a 0 = 0 && a 2 = 0 -> fallback th nr
+      | 25 when a 1 = 4 && a 2 land (lnot 0x20803) = 0 &&
+                (match get_fd th.proc (a 0) with
+                 | Some {obj={k=Sockpair _; _}; _} -> true | _ -> false) -> fallback th nr
       | 25 when List.mem (a 1) [0; 1; 2; 3; 1030] -> fallback th nr
       | 61 when (match get_fd th.proc (a 0) with Some fd -> fd.obj.opath = "/proc/self/fd" | _ -> false) -> fallback th nr
       | 23 | 24 | 57 | 80 | 93 | 94 | 113 | 132 | 160 | 134 | 135 | 139 | 169 | 436 ->
