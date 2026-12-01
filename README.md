@@ -23,6 +23,7 @@ The [upstream arm64 portable release](https://ungoogled-software.github.io/ungoo
 |---|---|
 | Chromium version in the Solo5 guest | Prints `Chromium 156.0.8078.79` and exits successfully |
 | Headless DOM on Linux arm64 | Passes with the packaged payload and Chromium's default sandbox settings |
+| HTTPS on Linux arm64 | The packaged browser fetched `https://example.com/` and returned the Example Domain page with certificate verification enabled |
 | Headless DOM under Kykeon | Fails during Chromium sandbox initialization with `No usable sandbox!` |
 
 The DOM test opens [calc.html](fixtures/calc.html), where JavaScript computes a value and inserts it into an initially empty output element. Both runners require a successful exit and the serialized element `<output>42</output>`. The Linux control uses a non-root process in a fresh network namespace. The guest uses the offline HVT launcher.
