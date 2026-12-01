@@ -1,0 +1,18 @@
+--- a/lx/kernel_filesystem.ml
++++ b/lx/kernel_filesystem.ml
+@@ -941,7 +941,3 @@
+
+-let absolute text0 =
+-  match (fun n s -> if n < String.length s then Some (String.unsafe_get s n) else None)
+-          0 text0 with
+-  | Some c -> (=) (nat_of_ascii c) 47
+-  | None -> false
++let absolute text0 = String.starts_with ~prefix:"/" text0
+
+@@ -968,5 +964,3 @@
+
+-let path_parts text0 =
+-  split_bytes ((fun s -> List.init (String.length s) (fun i -> s.[i])) text0)
+-    [] []
++let path_parts text0 = String.split_on_char '/' text0
+
