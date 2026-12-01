@@ -6,9 +6,16 @@ module Browser_data = struct
   module Members = Browser_userns.Members
   type span = { lo:int; hi:int; charged:bool; readonly:bool; stack_guard:bool }
   type view = { start:int; stop:int; backing:int; writable:bool }
-  type vm = { mutable views:view list; mutable spans:span list; lock:Lwt_mutex.t }
+  type protections = { readonly_spans:span list; guards:span list }
+  (* Build the fault lookup lists only when a thread faults in this map. *)
+  let protections spans = lazy {
+    readonly_spans=List.filter (fun s -> s.readonly) spans;
+    guards=List.filter (fun s -> s.stack_guard) spans;
+  }
+  type vm = { mutable views:view list; mutable spans:span list;
+              mutable protected:protections Lazy.t; lock:Lwt_mutex.t }
   type limits = { mutable soft:int64; mutable hard:int64; mutable vm:vm }
-  let new_vm ?(views=[]) spans = {views; spans; lock=Lwt_mutex.create ()}
+  let new_vm ?(views=[]) spans = {views; spans; protected=protections spans; lock=Lwt_mutex.create ()}
   let table = Members.create 16
   let get p = match Members.find_opt table p with
     | Some state -> state
@@ -41,9 +48,9 @@ module Browser_data = struct
   let writable p addr =
     List.exists (fun s -> s.charged && s.lo <= addr && addr < s.hi) (get p).vm.spans
   let readonly p addr =
-    List.exists (fun s -> s.readonly && s.lo <= addr && addr < s.hi) (get p).vm.spans
+    List.exists (fun s -> s.lo <= addr && addr < s.hi) (Lazy.force (get p).vm.protected).readonly_spans
   let stack_guard p addr =
-    List.exists (fun s -> s.stack_guard && s.lo <= addr && addr < s.hi) (get p).vm.spans
+    List.exists (fun s -> s.lo <= addr && addr < s.hi) (Lazy.force (get p).vm.protected).guards
   let heap p = let s = p.process_state in max 0 (up s.Process.proc_brk - s.Process.proc_brk_lo)
   let fits state used delta =
     delta <= 0 || Int64.unsigned_compare (Int64.add (Int64.of_int used) (Int64.of_int delta)) state.soft <= 0
@@ -176,7 +183,14 @@ module Browser_data = struct
       let used = bytes old + heap th.proc in
       let commit delta update =
         if not (fits state used delta) then ret (-12)
-        else Lwt.map (fun rc -> if rc >= 0 then vm.spans <- update rc; rc) (fallback th nr) in
+        else Lwt.map (fun rc ->
+          if rc >= 0 then begin
+            let spans = update rc in
+            let protected = protections spans in
+            vm.spans <- spans;
+            vm.protected <- protected
+          end;
+          rc) (fallback th nr) in
       match nr with
       | 214 ->
         let current = th.proc.process_state.Process.proc_brk in
