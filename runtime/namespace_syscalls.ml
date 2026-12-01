@@ -155,6 +155,11 @@ module Browser_credentials = struct
 
   external matches_snapshot : int -> int -> int -> bool = "browser_matches_snapshot"
 
+  external snapshot_run : int -> int -> int -> int -> int = "browser_snapshot_run"
+  external low_snapshot : int -> int -> int = "browser_low_snapshot" [@@noalloc]
+  external low_count : int -> int = "browser_low_count" [@@noalloc]
+  external low_run : int -> int -> (int * int) option = "browser_low_run"
+
   let snapshotted = Members.create 16
 
   let private_frame p address =
@@ -166,7 +171,8 @@ module Browser_credentials = struct
       else (match Hashtbl.find_opt high.high_state.Memory.space_pages address with
         | Some _ as private_page -> private_page
         | None ->
-          match Option.bind high.high_state.Memory.space_parent_pages
+          let low = low_snapshot state.Process.proc_space address in
+          match if low <> 0 then Some low else Option.bind high.high_state.Memory.space_parent_pages
               (fun pages -> Hashtbl.find_opt pages address) with
           | Some frame when matches_snapshot state.Process.proc_space address frame ->
             Some (hvm_page p address)
@@ -177,20 +183,18 @@ module Browser_credentials = struct
     let source = parent.process_state and target = child.process_state in
     let high = Option.get target.Process.proc_hvm in
     let window = Option.get target.Process.proc_gspace in
-    (* Reserve buckets for the low mappings that the fork is about to visit. *)
-    let estimate = List.fold_left (fun count (_,len) ->
-      min 131072 (count + max 0 (len / 4096))) 64 source.Process.proc_maps in
-    let shared = Hashtbl.create estimate in
+    let shared = Hashtbl.create 64 in
     let snapshot page =
       if (page < window.Guest.lo || page >= window.Guest.hi) &&
          not (Hashtbl.mem high.high_state.Memory.space_pages page || Hashtbl.mem shared page) then
-        let prior = match source.Process.proc_hvm with
+        let prior = if page < !Mem.hi then None else match source.Process.proc_hvm with
           | Some h -> Option.bind h.high_state.Memory.space_parent_pages (fun t -> Hashtbl.find_opt t page)
           | None -> None in
         match snapshot_page source.Process.proc_space target.Process.proc_space page
                 (Option.value ~default:0 prior) with
         | -1 -> raise Guest.Fault
-        | frame when frame > 0 -> Hashtbl.add shared page frame
+        | frame when frame > 0 ->
+          if page >= !Mem.hi then Hashtbl.add shared page frame
         | _ ->
         ignore (hvm_page child page);
         if not (clone_page_attrs source.Process.proc_space target.Process.proc_space page)
@@ -202,16 +206,35 @@ module Browser_credentials = struct
       Option.iter (fun h -> Option.iter (fun inherited ->
         Hashtbl.iter (fun page _ -> snapshot page) inherited) h.high_state.Memory.space_parent_pages)
         source.Process.proc_hvm;
+    let rec run first stop =
+      if first < stop then
+        if Hashtbl.length high.high_state.Memory.space_pages > 0 then
+          for i = 0 to (stop-first)/4096-1 do snapshot (first+i*4096) done
+        else begin
+          let next = snapshot_run source.Process.proc_space target.Process.proc_space first stop in
+          if next < 0 then raise Guest.Fault;
+          if next < stop then begin snapshot next; run (next+4096) stop end
+        end in
     let range (start,size) =
       if start >= Mem.lo && start < !Mem.hi && size > 0 && size <= !Mem.hi-start then
-        for i = 0 to (Mem.round_up size / 4096)-1 do snapshot (start+i*4096) done in
+        let stop = start + Mem.round_up size in
+        if (start lor window.Guest.lo lor window.Guest.hi) land 4095 <> 0 then
+          for i = 0 to (stop-start)/4096-1 do snapshot (start+i*4096) done
+        else if window.Guest.lo >= stop || window.Guest.hi <= start then run start stop
+        else begin run start (max start window.Guest.lo); run (min stop window.Guest.hi) stop end in
+    let rec inherited cursor =
+      match low_run source.Process.proc_space cursor with
+      | None -> ()
+      | Some (start,size) -> range (start,size); inherited (start+size) in
+    inherited Mem.lo;
     List.iter range source.Process.proc_maps;
     range (source.Process.proc_brk_lo,source.Process.proc_brk-source.Process.proc_brk_lo);
+    let shared_count = low_count target.Process.proc_space + Hashtbl.length shared in
     high.high_state <- {high.high_state with Memory.space_parent_pages=
-      (if Hashtbl.length shared = 0 then None else Some shared)};
+      (if shared_count = 0 then None else Some shared)};
     if !trace then Logs.info (fun m -> m "fork snapshot pid=%d private=%d shared=%d free_chunks=%d"
       (ids child).global (Hashtbl.length high.high_state.Memory.space_pages)
-      (Hashtbl.length shared) (free_frame_chunks ()))
+      shared_count (free_frame_chunks ()))
 
   let fork_in_namespace th flags stack ptid tls ctid =
     (* Kykeon's fallback borrows the parent image until child exit or exec.

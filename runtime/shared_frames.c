@@ -26,6 +26,10 @@ struct snap_root {
     struct snap_root *next;
     uintptr_t root;
     struct snap_batch *holds;
+    /* Sparse bands of 512 pages preserve the initial backing on CoW faults.
+     * The holds above own the frames; the index has the same root lifetime. */
+    uintptr_t **low;
+    size_t low_count;
 };
 static struct snap_page *snap_table[SNAP_BUCKETS];
 /* Crowded sample buckets fall back to full-page hashes. */
@@ -33,7 +37,7 @@ static struct snap_page *snap_full_table[SNAP_BUCKETS];
 static unsigned char snap_full_bucket[SNAP_BUCKETS];
 static struct snap_slab *snap_slabs;
 static struct snap_slab **snap_by_chunk;
-static struct snap_root *snap_roots;
+static struct snap_root *snap_roots, *snap_cache, *snap_previous;
 static uintptr_t snap_zero;
 
 static uintptr_t snap_address(const struct snap_page *p)
@@ -123,17 +127,78 @@ static struct snap_page *snap_intern(const uint64_t *data, uint64_t sample)
     return p;
 }
 
-static struct snap_batch *snap_hold_space(uintptr_t root)
+static struct snap_root *snap_root_for(uintptr_t root, int create)
 {
+    if (snap_cache && snap_cache->root == root) return snap_cache;
+    if (snap_previous && snap_previous->root == root) return snap_previous;
     struct snap_root *r = snap_roots;
     while (r && r->root != root) r = r->next;
-    if (!r) {
+    if (!r && create) {
         r = calloc(1, sizeof(*r));
         if (!r) return NULL;
         r->root = root;
         r->next = snap_roots;
         snap_roots = r;
     }
+    if (r) { snap_previous = snap_cache; snap_cache = r; }
+    return r;
+}
+
+static size_t low_bands(void)
+{
+    return (lx_hi - lx_lo + FRAME_CHUNK - 1) / FRAME_CHUNK;
+}
+
+static uintptr_t *low_slot(uintptr_t root, uintptr_t page, int create)
+{
+    if (page < lx_lo || page >= lx_hi) return NULL;
+    struct snap_root *r = snap_root_for(root, create);
+    if (!r) return NULL;
+    if (!r->low && create) r->low = calloc(low_bands(), sizeof(*r->low));
+    if (!r->low) return NULL;
+    size_t n = (page - lx_lo) / 4096;
+    uintptr_t **band = &r->low[n / 512];
+    if (!*band && create) *band = calloc(512, sizeof(**band));
+    return *band ? &(*band)[n % 512] : NULL;
+}
+
+value browser_low_snapshot(value root, value address)
+{
+    uintptr_t *slot = low_slot(Long_val(root), Long_val(address), 0);
+    return Val_long(slot ? *slot : 0);
+}
+
+value browser_low_count(value root)
+{
+    struct snap_root *r = snap_root_for(Long_val(root), 0);
+    return Val_long(r ? r->low_count : 0);
+}
+
+/* Enumerate populated runs without constructing one managed object per page. */
+value browser_low_run(value root, value cursor)
+{
+    struct snap_root *r = snap_root_for(Long_val(root), 0);
+    uintptr_t start = Long_val(cursor);
+    if (!r || !r->low || start < lx_lo) return Val_int(0);
+    while (start < lx_hi) {
+        size_t n = (start - lx_lo) / 4096;
+        uintptr_t *band = r->low[n / 512];
+        if (!band) { start += (512 - n % 512) * 4096; continue; }
+        if (!band[n % 512]) { start += 4096; continue; }
+        size_t i = n % 512 + 1;
+        while (i < 512 && band[i]) ++i;
+        value pair = caml_alloc_tuple(2);
+        Store_field(pair, 0, Val_long(start));
+        Store_field(pair, 1, Val_long((i - n % 512) * 4096));
+        return caml_alloc_some(pair);
+    }
+    return Val_int(0);
+}
+
+static struct snap_batch *snap_hold_space(uintptr_t root)
+{
+    struct snap_root *r = snap_root_for(root, 1);
+    if (!r) return NULL;
     if (!r->holds || r->holds->count == SNAP_BATCH) {
         struct snap_batch *b = calloc(1, sizeof(*b));
         if (!b) return NULL;
@@ -167,6 +232,12 @@ static void browser_drop_snapshot(uintptr_t root)
         }
         free(b);
     }
+    if (r->low) {
+        for (size_t i = 0; i < low_bands(); ++i) free(r->low[i]);
+        free(r->low);
+    }
+    if (snap_cache == r) snap_cache = NULL;
+    if (snap_previous == r) snap_previous = NULL;
     free(r);
     struct snap_slab **link = &snap_slabs;
     while (*link) {
@@ -200,9 +271,16 @@ static uint64_t snap_hash(const uint64_t *data)
 value browser_snapshot_page(value parent, value child, value address, value prior)
 {
     uintptr_t page = Long_val(address);
+    uintptr_t *record = NULL;
+    if (page >= lx_lo && page < lx_hi) {
+        record = low_slot(Long_val(child), page, 1);
+        if (!record) return Val_long(-1);
+        if (*record) return Val_long(*record);
+    }
     uint64_t *src = pgt_slot((uint64_t *)Long_val(parent), page, 1);
     if (!src || (*src & 3) != PG_PAGE || !(*src & PG_EL0)) return Val_long(0);
     uintptr_t phys = *src & PG_ADDR_MASK;
+    if (record && (*src & PG_RO)) prior = browser_low_snapshot(parent, address);
     if ((*src & PG_UXN) || ((*src & PG_RO) && phys != (uintptr_t)Long_val(prior)))
         return Val_long(0);
     uint64_t *dst = pgt_slot((uint64_t *)Long_val(child), page, 1);
@@ -246,8 +324,25 @@ value browser_snapshot_page(value parent, value child, value address, value prio
         batch->pages[batch->count++] = p;
         frame = snap_address(p);
     }
+    if (record) {
+        *record = frame;
+        ++snap_root_for(Long_val(child), 0)->low_count;
+    }
     *dst = frame | (*src & ~PG_ADDR_MASK) | PG_RO;
     return Val_long(frame);
+}
+
+/* Stop at the first exceptional page so the ordinary private-copy path
+ * can handle it. A failed allocation aborts the entire fork. */
+value browser_snapshot_run(value parent, value child, value first, value end)
+{
+    uintptr_t page = Long_val(first), stop = Long_val(end);
+    for (; page < stop; page += 4096) {
+        long result = Long_val(browser_snapshot_page(parent, child, Val_long(page), Val_long(0)));
+        if (result < 0) return Val_long(-1);
+        if (!result) break;
+    }
+    return Val_long(page);
 }
 
 value browser_matches_snapshot(value root, value address, value frame)
