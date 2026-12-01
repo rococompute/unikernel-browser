@@ -78,3 +78,11 @@ value browser_disk_buffer(value addr, value length)
     return caml_ba_alloc_dims(CAML_BA_UINT8 | CAML_BA_C_LAYOUT | CAML_BA_EXTERNAL,
                               1, (void *)start, (intnat)size);
 }
+
+/* Keep the full AArch64 off_t operands, including their sign bits. */
+value browser_allocated_file_range(value context, value size)
+{
+    const struct lx_ctx *ctx = CTX(context);
+    uint64_t offset = ctx->x[2], length = ctx->x[3], end = Long_val(size);
+    return Val_bool(length > 0 && offset <= end && length <= end - offset);
+}

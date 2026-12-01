@@ -17,6 +17,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <stdio.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -38,6 +39,23 @@ static void *wake_clock_reader(void *state) {
     CHECK(nanosleep(&delay, NULL) == 0);
     atomic_store((atomic_int *)state, 1);
     return NULL;
+}
+
+static void check_allocated_file_range(void) {
+    const char *path = "/tmp/fallocate-probe";
+    int fd = open(path, O_CREAT | O_EXCL | O_RDWR, 0600);
+    CHECK(fd >= 0 && write(fd, "unchanged", 9) == 9);
+    CHECK(syscall(SYS_fallocate, fd, 0, 2LL, 7LL) == 0);
+    char data[9];
+    CHECK(lseek(fd, 0, SEEK_CUR) == 9 && pread(fd, data, 9, 0) == 9);
+    CHECK(memcmp(data, "unchanged", 9) == 0);
+    CHECK(syscall(SYS_fallocate, fd, 0, 0LL, 0LL) == -1);
+    CHECK(syscall(SYS_fallocate, fd, 0, 0LL, INT64_MIN + 1) == -1);
+    CHECK(syscall(SYS_fallocate, fd, 0, INT64_MIN, 1LL) == -1);
+    CHECK(close(fd) == 0);
+    fd = open(path, O_RDONLY);
+    CHECK(fd >= 0 && syscall(SYS_fallocate, fd, 0, 0LL, 1LL) == -1);
+    CHECK(close(fd) == 0 && unlink(path) == 0);
 }
 
 static void check_fd_directory(void) {
@@ -628,6 +646,7 @@ int main(int argc, char **argv) {
     CHECK(mmap(zero, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
                -1, 0) == zero);
     CHECK(zero[0] == 0 && zero[8191] == 0 && munmap(zero, 8192) == 0);
+    check_allocated_file_range();
     check_fd_directory();
     check_shared_file_views();
     check_private_pages();

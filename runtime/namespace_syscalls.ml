@@ -298,6 +298,8 @@ module Browser_credentials = struct
       th.proc.process_state.Process.proc_fds;
     ret fd
 
+  external allocated_file_range : Guest.ctx -> int -> bool = "browser_allocated_file_range" [@@noalloc]
+
   let handle fallback th nr =
     let a = reg th in
     let member = lookup th.proc in
@@ -364,6 +366,14 @@ module Browser_credentials = struct
       let exe = th.proc.process_state.Process.proc_exe in
       if exe = "" then ret (-2) else
         do_execve th exe (Guest.cstring_array (a 1)) (Guest.cstring_array (a 2))
+    | 47, None when a 1 = 0 ->
+      (* In-memory files have a dense byte buffer. An existing extent
+         already satisfies mode-zero fallocate without writing any bytes. *)
+      (match get_fd th.proc (a 0) with
+       | Some {obj={k=Reg {Vfs.kind=Vfs.File {data=Vfs.Mem file}; _}; fl; _}; _}
+         when (fl land 3 = 1 || fl land 3 = 2) && fl land 0x200000 = 0 &&
+              allocated_file_range th.ctx file.size -> ret 0
+       | _ -> fallback th nr)
     | _, None -> fallback th nr
     | _, Some ns ->
       (* Dispatch namespaced operations explicitly. The base kernel assumes
