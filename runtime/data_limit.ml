@@ -92,9 +92,14 @@ module Browser_data = struct
   let reserve_high p length =
     let high = ensure_hvm p in
     let ranges = high.high_state.Memory.space_resv in
-    let start = List.fold_left (fun pos (lo,size) ->
-      if lo < checked_end pos length && lo + size > pos then lo + size else pos)
-        (up high.high_state.Memory.space_next_va) (List.sort compare ranges) in
+    let next = up high.high_state.Memory.space_next_va in
+    let stop = checked_end next length in
+    let start =
+      if List.exists (fun (lo,size) -> lo < stop && next < lo+size) ranges then
+        List.fold_left (fun pos (lo,size) ->
+          if lo < checked_end pos length && pos < lo + size then lo + size else pos)
+          next (List.sort compare ranges)
+      else next in
     let stop = checked_end start length in
     if stop > Guest.high_top then raise (Vfs.Err 12);
     high.high_state <- Memory.space_with_resv high.high_state ((start,stop-start)::ranges);
