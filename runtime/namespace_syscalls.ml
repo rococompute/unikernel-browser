@@ -142,7 +142,7 @@ module Browser_credentials = struct
 
   let demand_page proc addr =
     let root = proc.process_state.Process.proc_space in
-    if explicit_readonly root addr then raise Guest.Fault;
+    if explicit_readonly root addr || (addr >= Guest.high_base && Browser_data.stack_guard proc addr) then raise Guest.Fault;
     let frame = hvm_page proc addr in
     if addr >= Guest.high_base && lookup proc <> None && Browser_data.readonly proc addr &&
        not (protect_private_pages root [|addr land (lnot 4095), frame|] false)
@@ -279,6 +279,10 @@ module Browser_credentials = struct
         ret (snd (fd_for th "/" (a 2) (Dirh (Option.get ns.fs.root, ref None))))
       else ret (-2)
     | 221, Some ns when ns.fs.root <> None -> ret (-13)
+    (* libc reserves private anonymous thread stacks with MAP_STACK, then
+       enables the usable part with mprotect. Allocate pages on first use. *)
+    | 222, None when a 0 = 0 && a 2 = 0 && a 3 = 0x20022 ->
+      ret (Browser_data.reserve_high th.proc (a 1))
     | 220, None when a 0 = 0x1200011 && Clone.cow_allowed (clone_effects.Clone.cow_state th.proc) ->
       fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4)
     | 220, None when allowed_clone (a 0) ->
@@ -308,6 +312,8 @@ module Browser_credentials = struct
         Guest.set_u32 (buf + 16) 0o40555;
         Guest.set_u32 (buf + 20) (2 + threads th.proc); ret 0
     | (90 | 91), _ -> ret (capability th member nr)
+    (* libc reserves private anonymous thread stacks with MAP_STACK, then
+       enables the usable part with mprotect. Allocate pages on first use. *)
     | 222, None when a 0 = 0 && a 3 = 1 && List.mem (a 2) [1;3] &&
                      a 1 > 0 && a 1 <= !Mem.hi - Mem.lo ->
       (match get_fd th.proc (a 4) with
