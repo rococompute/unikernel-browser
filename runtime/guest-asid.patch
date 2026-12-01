@@ -7,7 +7,7 @@
 +#define PG_LEAF_ATTRS (PG_AF | PG_SH | PG_NG)
  #define PG_RO (1UL << 7)
  #define PG_PXN (1UL << 53)
-@@ -336,8 +338,41 @@
+@@ -336,8 +338,55 @@
  }
 
 +#include "hvt_abi.h"
@@ -21,6 +21,16 @@
 +
  static uint64_t lx_default_ttbr;
 +static int use_user_asid;
++static uintptr_t cached_user_root;
++static int on_user_root;
++
++static void retire_user_asid(void)
++{
++    __asm__ volatile("dsb ishst\n tlbi aside1, %0\n dsb ish\n isb"
++                     :: "r"(BROWSER_USER_ASID) : "memory");
++    cached_user_root = 0;
++}
++
 +
 +static void read_kernel_ttbr(void)
 +{
@@ -35,13 +45,17 @@
 
  static void ttbr0_switch(uint64_t t)
  {
-+    /* Single vCPU. Every EL0 slice starts with an empty user ASID. Finish
-+     * invalidating it before the kernel can edit or recycle a process root. */
++    /* One vCPU and one user ASID. Reuse translations only for the same
++     * root, until its next kernel page-table walk or destruction. */
 +    if (use_user_asid) {
 +        if (t == lx_default_ttbr) {
-+            __asm__ volatile("dsb ish\n msr ttbr0_el1, %0\n isb\n tlbi aside1, %1\n dsb ish\n isb"
-+                             :: "r"(t), "r"(BROWSER_USER_ASID) : "memory");
++            __asm__ volatile("dsb ish\n msr ttbr0_el1, %0\n isb" :: "r"(t) : "memory");
++            on_user_root = 0;
 +        } else {
++            if (cached_user_root && cached_user_root != t)
++                retire_user_asid();
++            cached_user_root = t;
++            on_user_root = 1;
 +            __asm__ volatile("dsb ishst\n msr ttbr0_el1, %0\n isb"
 +                             :: "r"(t | BROWSER_USER_ASID) : "memory");
 +        }
@@ -49,7 +63,7 @@
 +    }
      __asm__ __volatile__("dsb ishst\n msr ttbr0_el1, %0\n isb\n tlbi vmalle1\n dsb ish\n isb"
                           ::"r"(t) : "memory");
-@@ -361,8 +396,8 @@
+@@ -361,8 +410,8 @@
      uint64_t lo = Long_val(vlo), hi = Long_val(vhi), priv = Long_val(vpriv);
      uint64_t rlo = Long_val(vrlo), rhi = Long_val(vrhi);
 -    const uint64_t page_exec = PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_UXN;
@@ -62,24 +76,48 @@
 +    const uint64_t block_exec = PG_BLOCK | PG_LEAF_ATTRS | PG_NORMAL | PG_UXN;
      uint64_t *pgd = pgt_page();
      if (!pgd)
-@@ -411,5 +446,5 @@
+@@ -411,5 +460,5 @@
      }
      if (!browser_install_vdso(pgd)) goto allocation_failed;
 -    pud[4] = 0x100000000UL | PG_BLOCK | PG_AF | PG_SH | PG_DEVICE | PG_PXN | PG_UXN;
 +    pud[4] = 0x100000000UL | PG_BLOCK | PG_LEAF_ATTRS | PG_DEVICE | PG_PXN | PG_UXN;
      __asm__ __volatile__("dsb ishst" ::: "memory");
      return Val_long((uint64_t)pgd);
-@@ -477,5 +512,5 @@
+@@ -432,4 +481,6 @@
+ {
+     uint64_t *pgd = (uint64_t *)(uintptr_t)Long_val(vpgd);
++    if (cached_user_root && cached_user_root == (uintptr_t)pgd)
++        retire_user_asid();
+     browser_drop_snapshot((uintptr_t)pgd);
+     if (pgd)
+@@ -441,4 +492,7 @@
+ static uint64_t *pgt_slot(uint64_t *pgd, uint64_t va, int alloc)
+ {
++    /* The in-slice disk pager only publishes previously invalid leaves. */
++    if (!on_user_root && cached_user_root && cached_user_root == (uintptr_t)pgd)
++        retire_user_asid();
+     uint64_t *t = pgd;
+     for (int level = 0; level < 3; level++) {
+@@ -477,5 +531,5 @@
      if (!slot)
          return Val_false;
 -    *slot = ((uint64_t)Long_val(pa) & PG_ADDR_MASK) | PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_EL0 | PG_PXN;
 +    *slot = ((uint64_t)Long_val(pa) & PG_ADDR_MASK) | PG_PAGE | PG_LEAF_ATTRS | PG_NORMAL | PG_EL0 | PG_PXN;
      __asm__ __volatile__("dsb ishst" ::: "memory");
      return Val_true;
-@@ -496,5 +531,5 @@
+@@ -496,5 +550,5 @@
      lx_install();
      if (!lx_default_ttbr)
 -        __asm__ __volatile__("mrs %0, ttbr0_el1" : "=r"(lx_default_ttbr));
 +        read_kernel_ttbr();
      /* Programs without a private CoW/high mapping also need an EL0 view.
       * The tender's identity map is exclusively for kernel execution. */
+@@ -525,6 +579,6 @@
+         if ((context->pstate & 0x1f) || !browser_disk_fault(t, context)) break;
+         sync_snapshot_code();
+-        /* Publish the newly valid leaf before retrying. Page-table switches
+-           already invalidated earlier translations before entering this loop. */
++        /* Publish the newly valid leaf before retrying. The leaf was invalid
++           when this address space was entered or last invalidated. */
+         __asm__ volatile("dsb ishst\n isb" ::: "memory");
+     }
