@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+version=156.0.8078.79-1
+digest=f759d37ae119dd984ecc9398c4445ef8766476602e78c95628fe5cdc91b5a26e
+name=ungoogled-chromium-$version-arm64_linux.tar.xz
+url=https://github.com/ungoogled-software/ungoogled-chromium-portablelinux/releases/download/$version/$name
+mkdir -p _build
+cd _build
+verify() { printf '%s  %s\n' "$digest" "$1" | shasum -a 256 -c -; }
+if [ -f chromium.tar.xz ] && verify chromium.tar.xz; then exit 0; fi
+tmp=$(mktemp chromium.XXXXXX)
+trap 'rm -f "$tmp"' EXIT
+curl -fL --retry 3 "$url" -o "$tmp"
+verify "$tmp"
+mv "$tmp" chromium.tar.xz
