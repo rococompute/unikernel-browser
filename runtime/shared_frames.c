@@ -15,7 +15,7 @@ struct snap_page {
     struct snap_page *next;
     struct snap_slab *slab;
     uint64_t hash;
-    unsigned index, refs;
+    unsigned index, refs, bucket;
 };
 struct snap_batch {
     struct snap_batch *next;
@@ -28,6 +28,9 @@ struct snap_root {
     struct snap_batch *holds;
 };
 static struct snap_page *snap_table[SNAP_BUCKETS];
+/* Crowded sample buckets fall back to full-page hashes. */
+static struct snap_page *snap_full_table[SNAP_BUCKETS];
+static unsigned char snap_full_bucket[SNAP_BUCKETS];
 static struct snap_slab *snap_slabs;
 static struct snap_slab **snap_by_chunk;
 static struct snap_root *snap_roots;
@@ -51,12 +54,45 @@ static int snap_equal(const uint64_t *a, const uint64_t *b)
     return 1;
 }
 
-static struct snap_page *snap_intern(const uint64_t *data, uint64_t hash)
+static uint64_t snap_hash(const uint64_t *data);
+
+static uint64_t snap_sample(const uint64_t *data)
 {
-    unsigned bucket = hash % SNAP_BUCKETS;
-    for (struct snap_page *p = snap_table[bucket]; p; p = p->next)
+    uint64_t hash = 0;
+    /* Eight words, evenly spaced from the first to the last. */
+    for (size_t i = 0; i < 512; i += 73)
+        hash = (hash ^ data[i]) * UINT64_C(1099511628211);
+    return hash ^ (hash >> 32);
+}
+
+static struct snap_page *snap_intern(const uint64_t *data, uint64_t sample)
+{
+    unsigned bucket = sample % SNAP_BUCKETS;
+    uint64_t hash = sample;
+    struct snap_page **head = &snap_table[bucket];
+    unsigned probes = 0;
+    if (snap_full_bucket[bucket]) {
+        hash = snap_hash(data);
+        head = &snap_full_table[hash % SNAP_BUCKETS];
+    }
+    for (struct snap_page *p = *head; p; p = p->next) {
         if (p->hash == hash && snap_equal((const uint64_t *)snap_address(p), data))
             return p;
+        ++probes;
+    }
+    if (!snap_full_bucket[bucket] && probes >= 6) {
+        snap_full_bucket[bucket] = 1;
+        while (*head) {
+            struct snap_page *p = *head;
+            *head = p->next;
+            p->hash = snap_hash((const uint64_t *)snap_address(p));
+            struct snap_page **dest = &snap_full_table[p->hash % SNAP_BUCKETS];
+            p->next = *dest;
+            *dest = p;
+        }
+        hash = snap_hash(data);
+        head = &snap_full_table[hash % SNAP_BUCKETS];
+    }
 
     struct snap_page *p = malloc(sizeof(*p));
     if (!p) return NULL;
@@ -80,10 +116,10 @@ static struct snap_page *snap_intern(const uint64_t *data, uint64_t hash)
     unsigned bit = __builtin_ctzll(~s->occupied[word]);
     s->occupied[word] |= UINT64_C(1) << bit;
     ++s->used;
-    *p = (struct snap_page){.slab=s, .index=64*word+bit, .hash=hash, .next=snap_table[bucket]};
+    *p = (struct snap_page){.slab=s, .index=64*word+bit, .hash=hash, .bucket=bucket, .next=*head};
     s->pages[p->index] = p;
     memcpy((void *)snap_address(p), data, 4096);
-    snap_table[bucket] = p;
+    *head = p;
     return p;
 }
 
@@ -120,7 +156,8 @@ static void browser_drop_snapshot(uintptr_t root)
         for (unsigned i = 0; i < b->count; ++i) {
             struct snap_page *p = b->pages[i];
             if (--p->refs) continue;
-            struct snap_page **link = &snap_table[p->hash % SNAP_BUCKETS];
+            struct snap_page **link = snap_full_bucket[p->bucket] ?
+                &snap_full_table[p->hash % SNAP_BUCKETS] : &snap_table[p->bucket];
             while (*link != p) link = &(*link)->next;
             *link = p->next;
             p->slab->occupied[p->index / 64] &= ~(UINT64_C(1) << (p->index % 64));
@@ -142,22 +179,19 @@ static void browser_drop_snapshot(uintptr_t root)
     }
 }
 
-static uint64_t snap_hash(const uint64_t *data, int *is_zero)
+static uint64_t snap_hash(const uint64_t *data)
 {
     /* Independent lanes let the CPU overlap the four multiply chains.
      * The hash selects candidates only; snap_equal verifies the contents. */
     uint64_t lanes[4] = {0};
-    uint64_t nonzero = 0;
     for (size_t i = 0; i < 512; i += 4) {
         for (size_t j = 0; j < 4; ++j) {
-            nonzero |= data[i + j];
             lanes[j] = (lanes[j] ^ data[i + j]) * UINT64_C(1099511628211);
         }
     }
     uint64_t hash = lanes[0];
     for (size_t j = 1; j < 4; ++j)
         hash = (hash ^ lanes[j]) * UINT64_C(1099511628211);
-    *is_zero = !nonzero;
     return hash ^ (hash >> 32);
 }
 
@@ -188,7 +222,14 @@ value browser_snapshot_page(value parent, value child, value address, value prio
             if (!p) return Val_long(-1);
         }
     } else {
-        hash = snap_hash((const uint64_t *)phys, &is_zero);
+        const uint64_t *data = (const uint64_t *)phys;
+        hash = snap_sample(data);
+        is_zero = 0;
+        if (!hash) {
+            uint64_t bits = 0;
+            for (size_t i = 0; i < 512; ++i) bits |= data[i];
+            is_zero = bits == 0;
+        }
     }
     uintptr_t frame;
     if (is_zero) {

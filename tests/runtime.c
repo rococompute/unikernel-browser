@@ -277,11 +277,17 @@ static int check_snapshot_reclamation(void) {
                                     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (words == MAP_FAILED) return 20;
     for (unsigned round = 1; round <= 196; ++round) {
+        /* Start with distinct pages whose sampled words are all zero. */
+        size_t offset = round == 1 ? 9 : 0;
         for (size_t i = 0; i < pages; ++i)
-            words[i * stride] = round * pages + i;
+            words[i * stride + offset] = round * pages + i;
         pid_t child = fork();
         if (child < 0) return 21;
-        if (!child) _exit(words[(pages-1)*stride] == (round+1)*pages-1 ? 0 : 1);
+        if (!child) {
+            for (size_t i = 0; i < pages; ++i)
+                if (words[i * stride + offset] != round * pages + i) _exit(1);
+            _exit(0);
+        }
         int status;
         if (waitpid(child, &status, 0) != child || status != 0) return 22;
     }
