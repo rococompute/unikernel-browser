@@ -134,6 +134,48 @@ module Browser_credentials = struct
     Fun.protect ~finally:(fun () -> set_reg th index old)
       (fun () -> set_reg th index value; f ())
 
+  let fork_in_namespace th flags stack ptid tls ctid =
+    (* Kykeon's fallback borrows the parent image until child exit or exec.
+       A reaper and its child must be able to rendezvous immediately. *)
+    let view = clone_effects.Clone.cow_state th.proc in
+    if not (Clone.cow_allowed view) then begin
+      if !trace then Logs.info (fun m -> m
+        "userns[%d] fork needs private memory: high=%b space=%d cow=%#x..%#x borrowed=%b"
+        th.tid view.clone_has_high view.clone_space view.clone_cow_low view.clone_cow_high
+        view.clone_borrowed_pages);
+      ret (-12)
+    end else
+      let ops = {clone_effects with
+        Clone.write_child32 = (fun child addr _ ->
+          clone_effects.write_child32 child addr (ids child).local);
+        make_cow = (fun parent child ->
+          if clone_effects.make_cow parent child then true
+          else (proc_exit child 9; Hashtbl.remove procs (ids child).global; raise (Vfs.Err 12)))
+      } in
+      Clone.launch ops Guest.r_sp Guest.r_tpidr th flags stack ptid tls ctid
+
+  let waitid_all th buf options =
+    let attempt () =
+      let children = Hashtbl.fold (fun _ child cs ->
+        if child.process_state.Process.proc_ppid = (ids th.proc).global &&
+           not child.process_state.Process.proc_reaped then child :: cs else cs) procs [] in
+      match List.find_opt (fun c -> c.process_state.Process.proc_status <> None) children with
+      | Some child ->
+        let status = Option.get child.process_state.Process.proc_status in
+        let signal = status land 127 in
+        Guest.memset buf 0 128;
+        Guest.set_u32 buf 17;
+        Guest.set_u32 (buf+8) (if signal = 0 then 1 else 2);
+        Guest.set_u32 (buf+16) (pid_for th.proc (ids child));
+        Guest.set_u32 (buf+20) (visible (Option.get (lookup th.proc)).uid);
+        Guest.set_u32 (buf+24) (if signal = 0 then status lsr 8 else signal);
+        child.process_state <- Process.with_reaped child.process_state true;
+        Some 0
+      | None when children = [] -> Some (-10)
+      | None when options land 1 <> 0 -> Guest.memset buf 0 128; Some 0
+      | None -> None in
+    Lwt.map (function `Ok n -> n | _ -> -4) (wait_until th attempt)
+
   let handle fallback th nr =
     let a = reg th in
     let member = lookup th.proc in
@@ -171,17 +213,20 @@ module Browser_credentials = struct
          a single UID and cannot enforce these credentials on its own. *)
       match nr with
       | 220 when (ids th.proc).space <> None &&
-                 ((a 0 land (lnot 0x80000) = 0x4311 && a 1 <> 0 &&
+                 (List.mem (a 0) [17; 0x1200011] || (a 0 land (lnot 0x80000) = 0x4311 && a 1 <> 0 &&
                    (a 0 land 0x80000 = 0 || a 3 <> 0)) ||
                   (a 0 = pid_flag lor 17 && ns.effective land sys_admin <> 0 &&
                    List.length (ids th.proc).ancestors < 31)) ->
         let new_pid = a 0 land pid_flag <> 0 in
-        let fs = if new_pid then {root=ns.fs.root} else ns.fs in
+        let shared_fs = a 0 land 0x200 <> 0 in
+        let fs = if shared_fs then ns.fs else {root=ns.fs.root} in
         Lwt.with_value pending (Some (th.proc, {ns with fs}, new_pid)) (fun () ->
           Lwt.map (fun result -> if result <= 0 then result else
             match Hashtbl.find_opt procs result with
             | Some child -> pid_for th.proc (ids child) | None -> -10)
-            (do_clone th (a 0) (a 1) (a 2) (a 3) (a 4)))
+            ((if shared_fs || new_pid then do_clone else fork_in_namespace) th (a 0) (a 1) (a 2) (a 3) (a 4)))
+      | 95 when a 0 = 0 && a 1 = 0 && List.mem (a 3) [4;5] && a 4 = 0 ->
+        waitid_all th (a 2) (a 3)
       | 260 when (ids th.proc).space <> None ->
         (match local_child th.proc (s32 (a 0)) with
          | None -> ret (-10)
@@ -216,6 +261,11 @@ module Browser_credentials = struct
         else ret (-22)
       | 98 when a 1 land 128 <> 0 && owns_mapping th (a 0 land (lnot 4095)) 4096 &&
                 List.mem (a 1 land 0x7f) [0; 1; 9; 10] -> fallback th nr
+      | 73 when a 1 >= 0 && a 1 <= 1024 && a 3 = 0 -> fallback th nr
+      | 199 when a 0 = 1 && a 2 = 0 &&
+                 List.mem (a 1 land (lnot 0x80800)) [1; 5] -> fallback th nr
+      | (206 | 63 | 64) when (match get_fd th.proc (a 0) with
+          | Some {obj={k=Sockpair _; _}; _} -> true | _ -> false) -> fallback th nr
       | 212 when (match get_fd th.proc (a 0) with Some { obj = { k = Sockpair _; _ }; _ } -> true | _ -> false) -> fallback th nr
       | 211 when (match get_fd th.proc (a 0) with Some { obj = { k = Sockpair _; _ }; _ } -> true | _ -> false) ->
         if Guest.get_u64 (a 1 + 40) = 0 then fallback th nr else ret (-95)

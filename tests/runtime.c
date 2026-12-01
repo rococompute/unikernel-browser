@@ -170,6 +170,33 @@ static int pid_namespace_init(void *arg) {
     return sendmsg(sock, &msg, 0) == 1 ? 0 : 3;
 }
 
+static int check_reaper(void) {
+    int sync[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sync)) return 11;
+    pid_t worker = fork();
+    if (worker < 0) return 12;
+    if (!worker) {
+        char byte;
+        close(sync[1]);
+        _exit(read(sync[0], &byte, 1) == 1 && byte == 'C' && getppid() == 1 ? 37 : 1);
+    }
+    close(sync[0]);
+    if (send(sync[1], "C", 1, MSG_NOSIGNAL) != 1) return 13;
+    close(sync[1]);
+    siginfo_t info = {0};
+    if (waitid(P_ALL, 0, &info, WEXITED) || info.si_pid != worker ||
+        info.si_code != CLD_EXITED || info.si_status != 37) return 14;
+    return 0;
+}
+
+static int exec_reaper(void *unused) {
+    (void)unused;
+    char *args[] = {"/usr/bin/probe", "--check-reaper", NULL};
+    char *env[] = {NULL};
+    execve(args[0], args, env);
+    return 15;
+}
+
 static void check_pid_namespace(void) {
     char stack[65536], byte;
     int sv[2], on = 1, status;
@@ -193,6 +220,8 @@ static void check_pid_namespace(void) {
     memcpy(&cred, CMSG_DATA(h), sizeof(cred));
     CHECK(cred.pid == outer);
     close(sv[0]);
+    outer = clone(exec_reaper, stack + sizeof(stack), CLONE_NEWUSER | CLONE_NEWPID | SIGCHLD, NULL);
+    CHECK(outer > 1 && waitpid(outer, &status, 0) == outer && status == 0);
     puts("Namespace init sees PID 1 and its parent receives the outer sender PID");
 }
 
@@ -232,6 +261,7 @@ static void check_packet_credentials(void) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--check-reaper") == 0) return check_reaper();
     if (argc == 2 && strcmp(argv[1], "--check-namespace-exec") == 0) {
         struct __user_cap_header_struct hdr = {.version = _LINUX_CAPABILITY_VERSION_3};
         struct __user_cap_data_struct caps[2] = {0};
