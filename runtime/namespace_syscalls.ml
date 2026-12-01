@@ -428,6 +428,10 @@ module Browser_credentials = struct
             then address else -12) (fallback th nr)
         end else if flags land 3 <> 2 || (flags land 32 = 0 && not (readable_file th (a 4))) then ret (-13)
         else if flags land 0x100010 <> 0 && not (owns_mapping th addr size) then ret (-12)
+        else if flags land 0x100010 = 0 && flags land 32 <> 0 && a 2 = 0 && size >= 64 lsl 20 then
+          (* PROT_NONE reserves address space. Kykeon selects its lazy high
+             allocator for large anonymous mappings carrying MAP_NORESERVE. *)
+          with_reg th 3 (flags lor 0x4000) (fun () -> fallback th nr)
         else fallback th nr
       | 226 when a 0 >= Guest.high_base && List.mem (a 2) [1;3] &&
                  owns_mapping th (a 0) (a 1) && Members.mem snapshotted th.proc ->

@@ -301,7 +301,7 @@ static int check_fork_protection(void) {
     pid_t child = fork();
     if (!child) {
         volatile char *sparse = mmap(NULL, 64UL << 20, PROT_NONE,
-            MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+            MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (sparse == MAP_FAILED || (unsigned long)sparse < (8UL << 30) ||
             mprotect((void *)sparse, 65536, PROT_READ | PROT_WRITE)) _exit(49);
         sparse[0] = 5;
