@@ -106,10 +106,16 @@ module Browser_credentials = struct
     if address < Mem.lo || address land 4095 <> 0 || size <= 0 ||
        address > limit || size > limit - address then false else
     let stop = address + Mem.round_up size in
-    let ranges = List.sort compare mappings in
-    let covered = List.fold_left (fun cursor (start, len) ->
-      if start <= cursor then max cursor (start + len) else cursor) address ranges in
-    covered >= stop
+    let rec advance cursor = function
+      | [] -> cursor
+      | (base,len)::rest ->
+        let next = if base <= cursor then max cursor (base + len) else cursor in
+        if next >= stop then stop else advance next rest in
+    (* A stalled first pass means no range covers the first page. Only a
+       partially covered request can need an ordered pass over adjacent ranges. *)
+    let cursor = advance address mappings in
+    cursor >= stop || (cursor > address &&
+      advance cursor (List.sort (fun (a,_) (b,_) -> Int.compare a b) mappings) >= stop)
 
   (* A held proc directory is a capability. After chroot, allow only the
      operations used to audit the caller's own descriptors through that fd.
