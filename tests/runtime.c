@@ -2,6 +2,8 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <sched.h>
+#include <linux/capability.h>
+#include <sys/syscall.h>
 #include <signal.h>
 #include <sys/auxv.h>
 #include <asm/hwcap.h>
@@ -20,7 +22,36 @@
 
 #define CHECK(expr) do { if (!(expr)) { perror(#expr); exit(1); } } while (0)
 
-static int child(void *unused) { (void)unused; return 0; }
+static int write_control(const char *path, const char *value) {
+    int fd = open(path, O_WRONLY);
+    if (fd < 0) return -1;
+    int rc = write(fd, value, strlen(value));
+    int saved = errno;
+    close(fd);
+    errno = saved;
+    return rc;
+}
+
+static int namespace_child(void *unused) {
+    (void)unused;
+    if (getuid() != 65534 || getgid() != 65534) return 1;
+    if (write_control("/proc/self/uid_map", "42 0 1") >= 0 || errno != EPERM) return 2;
+    if (write_control("/proc/self/gid_map", "43 1000 1") >= 0 || errno != EPERM) return 3;
+    if (write_control("/proc/self/setgroups", "deny") != 4) return 4;
+    if (write_control("/proc/self/gid_map", "43 1000 1") != 9) return 5;
+    if (write_control("/proc/self/uid_map", "42 1000 1") != 9) return 6;
+    if (write_control("/proc/self/uid_map", "0 1000 1") >= 0 || errno != EPERM) return 7;
+    if (getuid() != 42 || getgid() != 43) return 8;
+    struct __user_cap_header_struct hdr = {.version = _LINUX_CAPABILITY_VERSION_3};
+    struct __user_cap_data_struct caps[2] = {0};
+    if (syscall(SYS_capset, &hdr, caps) || syscall(SYS_capget, &hdr, caps)) return 9;
+    if (caps[0].effective || caps[0].permitted) return 10;
+    caps[0].permitted = 1 << CAP_SETUID;
+    if (syscall(SYS_capset, &hdr, caps) >= 0 || errno != EPERM) return 11;
+    if (unshare(CLONE_NEWUSER) || getuid() != 65534) return 12;
+    if (write_control("/proc/self/uid_map", "7 42 1") != 6 || getuid() != 7) return 13;
+    return 0;
+}
 
 static volatile sig_atomic_t saved_mode = -1;
 
@@ -102,9 +133,16 @@ int main(void) {
     check_private_pages();
     check_frame_reuse();
     char stack[65536];
-    errno = 0;
-    CHECK(clone(child, stack + sizeof(stack), CLONE_NEWUSER | SIGCHLD, NULL) == -1 && errno == EINVAL);
-    puts("Unsupported CLONE_NEWUSER rejected");
+    int ns_status;
+    pid_t ns_child = clone(namespace_child, stack + sizeof(stack), CLONE_NEWUSER | SIGCHLD, NULL);
+    CHECK(ns_child > 0 && waitpid(ns_child, &ns_status, 0) == ns_child);
+    if (!WIFEXITED(ns_status) || WEXITSTATUS(ns_status)) {
+        fprintf(stderr, "namespace child wait status %#x\n", ns_status);
+        return 1;
+    }
+    CHECK(getuid() == 1000 && getgid() == 1000);
+    CHECK(clone(namespace_child, stack + sizeof(stack), CLONE_NEWPID | SIGCHLD, NULL) == -1 && errno == EINVAL);
+    puts("User namespace mappings, cap drop and nested unshare passed");
 
     errno = 0;
     CHECK(memfd_create("", ~0U) == -1 && errno == EINVAL);

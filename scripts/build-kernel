@@ -27,7 +27,13 @@ with (build / "kykeon-build.lock").open("a") as lock:
     if text.count(anchor) != 1:
         sys.exit("Kykeon kernel layout changed; check the browser syscall integration")
     extension = (project / "runtime/browser_syscalls.ml").read_text()
-    kernel.write_text(text.replace(anchor, extension + "\n" + anchor))
+    creation = "module Exec = Kernel_exec\n"
+    if text.count(creation) != 1:
+        sys.exit("Kykeon process factory changed; check namespace inheritance")
+    membership = (project / "runtime/user_namespace.ml").read_text()
+    credentials = (project / "runtime/namespace_syscalls.ml").read_text()
+    text = text.replace(creation, membership + "\n" + creation)
+    kernel.write_text(text.replace(anchor, credentials + "\n" + extension + "\n" + anchor))
     subprocess.run(["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--",
                     "dune", "build", "--root", ".", "--profile", "release", "_build/solo5/agent.hvt"],
                    cwd=tree, check=True)
