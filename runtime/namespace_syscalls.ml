@@ -425,7 +425,8 @@ module Browser_credentials = struct
         else if flags land 0x100010 <> 0 && not (owns_mapping th addr size) then ret (-12)
         else fallback th nr
       | 226 when a 0 land 4095 = 0 && a 1 > 0 && a 1 <= !Mem.hi - Mem.lo &&
-                 (a 2 = 1 || (a 2 = 3 && a 1 <= 4096)) &&
+                 (a 2 = 1 || (a 2 = 3 && (a 1 <= 4096 ||
+                   explicit_readonly th.proc.process_state.Process.proc_space (a 0)))) &&
                  Members.mem snapshotted th.proc ->
         let addr, len = a 0, a 1 in
         (match private_frame th.proc addr with
