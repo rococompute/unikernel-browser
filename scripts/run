@@ -4,7 +4,13 @@ set -eu
 cd "$(dirname "$0")/.."
 kykeon=${KYKEON:-../kykeon}
 export KYKEON_IMAGE="$PWD/_build/browser.hvt"
+case "${1:-}" in
+  version) shift; command='/opt/chromium/chrome --version' ;;
+  *) command='/opt/chromium/chrome --headless --user-data-dir=/tmp/browser-profile --dump-dom file:///fixtures/calc.html' ;;
+esac
+# The tender splits its command line before Kykeon parses the guest command.
+escaped=$(printf '%s' "$command" | sed 's/ /\\ /g')
 exec "$kykeon/scripts/run.sh" "$PWD/_build/rootfs.tar" \
   --cwd=/home/browser --env=HOME=/home/browser --env=LANG=C \
   --console=raw --stdin-null --timeout=60 "$@" \
-  '--cmd=/opt/chromium/chrome\ --headless\ --user-data-dir=/tmp/browser-profile\ --dump-dom\ file:///fixtures/calc.html'
+  "--cmd=$escaped"

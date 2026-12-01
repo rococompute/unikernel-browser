@@ -3,10 +3,10 @@ set -eu
 cd "$(dirname "$0")/.."
 case "${1:-guest}" in
   guest) set -- scripts/run ;;
-  linux) set -- container run --rm --arch arm64 --memory 4G --network none -v "$PWD/_build:/input:ro" debian:trixie-slim sh -ec '
+  linux) set -- container run --rm --arch arm64 --memory 4G -v "$PWD/_build:/input:ro" debian:trixie-slim sh -ec '
     tar --no-overwrite-dir -xf /input/rootfs.tar -C /
     cd /home/browser
-    exec setpriv --reuid=1000 --regid=1000 --clear-groups env HOME=/home/browser LANG=C \
+    exec unshare --net setpriv --reuid=1000 --regid=1000 --clear-groups env HOME=/home/browser LANG=C \
       timeout -k 2 60 /opt/chromium/chrome --headless --user-data-dir=/tmp/browser-profile --dump-dom file:///fixtures/calc.html' ;;
   *) echo 'usage: scripts/test [linux|guest]' >&2; exit 2 ;;
 esac
