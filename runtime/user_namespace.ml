@@ -10,7 +10,7 @@ module Browser_userns = struct
     parent_uid : int; parent_gid : int; depth : int;
     mutable uid : int option; mutable gid : int option;
     mutable deny_groups : bool; mutable permitted : int; mutable effective : int;
-    identity : Vfs.node;
+    mutable no_new_privs : bool; identity : Vfs.node;
   }
   module Members = Ephemeron.K1.Make(struct
     type t = proc
@@ -22,7 +22,7 @@ module Browser_userns = struct
   let fresh depth uid gid deny_groups = {
     parent_uid = uid; parent_gid = gid; depth; uid = None; gid = None;
     deny_groups; permitted = setuid lor setgid; effective = setuid lor setgid;
-    identity = Vfs.new_file ~mode:0o100444 "";
+    no_new_privs = false; identity = Vfs.new_file ~mode:0o100444 "";
   }
   let initial = lazy (Vfs.new_file ~mode:0o100444 "")
   let lookup = Members.find_opt members

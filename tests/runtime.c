@@ -4,6 +4,7 @@
 #include <sched.h>
 #include <linux/capability.h>
 #include <sys/syscall.h>
+#include <sys/prctl.h>
 #include <signal.h>
 #include <sys/auxv.h>
 #include <asm/hwcap.h>
@@ -48,9 +49,13 @@ static int namespace_child(void *unused) {
     if (caps[0].effective || caps[0].permitted) return 10;
     caps[0].permitted = 1 << CAP_SETUID;
     if (syscall(SYS_capset, &hdr, caps) >= 0 || errno != EPERM) return 11;
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1L, 0L, 0L, 0L)) return 14;
     if (unshare(CLONE_NEWUSER) || getuid() != 65534) return 12;
     if (write_control("/proc/self/uid_map", "7 42 1") != 6 || getuid() != 7) return 13;
-    return 0;
+    char *args[] = {"/usr/bin/probe", "--check-namespace-exec", NULL};
+    char *env[] = {NULL};
+    execve(args[0], args, env);
+    return 15;
 }
 
 static volatile sig_atomic_t saved_mode = -1;
@@ -126,7 +131,13 @@ static void check_frame_reuse(void) {
     puts("Private frames reclaimed across 512 child exits");
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--check-namespace-exec") == 0) {
+        struct __user_cap_header_struct hdr = {.version = _LINUX_CAPABILITY_VERSION_3};
+        struct __user_cap_data_struct caps[2] = {0};
+        return (getuid() == 7 && prctl(PR_GET_NO_NEW_PRIVS, 0L, 0L, 0L, 0L) == 1 &&
+                syscall(SYS_capget, &hdr, caps) == 0 && !caps[0].effective && !caps[0].permitted) ? 0 : 16;
+    }
     CHECK((getauxval(AT_HWCAP) & HWCAP_CPUID) == 0);
     check_guest_mode();
     puts("Guest signal frame records AArch64 EL0");

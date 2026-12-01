@@ -1,5 +1,6 @@
 module Browser_credentials = struct
   open Browser_userns
+  external readonly_pages : int -> int -> int -> bool = "browser_readonly_pages"
   type control = Uid | Gid | Groups
   module Handles = Ephemeron.K1.Make(struct
     type t = obj
@@ -8,6 +9,7 @@ module Browser_credentials = struct
   end)
   let controls = Handles.create 8
   let proc_dir = lazy (Vfs.mk (Vfs.Dir (Hashtbl.create 0)) 0o40555)
+  let root_groups = lazy (Vfs.new_file ~mode:0o100444 "allow\n")
   let path th =
     let a = reg th in
     let path = Guest.cstring (a 1) in
@@ -85,6 +87,27 @@ module Browser_credentials = struct
     f.opath <- path;
     f, install_fd ~cloexec:(flags land 0x80000 <> 0) th.proc f
 
+  let readable_file th fd =
+    match get_fd th.proc fd with
+    | Some { obj = { k = Reg node; fl; _ }; _ } ->
+      fl land 3 = 0 && (match node.kind with Vfs.File _ -> true | _ -> false)
+    | _ -> false
+
+  let owns_mapping th address size =
+    let state = th.proc.process_state in
+    let limit, mappings =
+      if address >= Guest.high_base then Guest.high_top,
+        (match state.Process.proc_hvm with
+         | None -> [] | Some h -> Kernel_memory.reservations h.high_state)
+      else !Mem.hi, state.Process.proc_maps in
+    if address < Mem.lo || address land 4095 <> 0 || size <= 0 ||
+       address > limit || size > limit - address then false else
+    let stop = address + Mem.round_up size in
+    let ranges = List.sort compare mappings in
+    let covered = List.fold_left (fun cursor (start, len) ->
+      if start <= cursor then max cursor (start + len) else cursor) address ranges in
+    covered >= stop
+
   let handle fallback th nr =
     let a = reg th in
     let member = lookup th.proc in
@@ -92,19 +115,76 @@ module Browser_credentials = struct
     | 220, None when a 0 = flag lor 17 ->
       let ns = fresh 1 1000 1000 false in
       Lwt.with_value pending (Some (th.proc, ns)) (fun () -> fallback th nr)
-    | (48 | 56 | 79), _ when path th = "/proc/self/ns/user" ->
-      let node = match member with Some ns -> ns.identity | None -> Lazy.force initial in
+    | (48 | 56 | 79), _ when path th = "/proc/self/ns/user" ||
+        (member = None && path th = "/proc/self/setgroups") ->
+      let name = path th in
+      let node = if name = "/proc/self/setgroups" then Lazy.force root_groups
+        else match member with Some ns -> ns.identity | None -> Lazy.force initial in
       (match nr with
-       | 48 -> ret (if a 2 land 2 = 0 then 0 else -13)
-       | 56 when a 2 land 3 = 0 -> ret (snd (fd_for th "/proc/self/ns/user" (a 2) (Reg node)))
+       | 48 -> ret (if a 2 land 3 = 0 then 0 else -13)
+       | 56 when a 2 land 3 = 0 -> ret (snd (fd_for th name (a 2) (Reg node)))
        | 56 -> ret (-13)
-       | _ -> ret (-95))
+       | _ ->
+         let buf = a 2 in
+         Guest.memset buf 0 128;
+         Guest.set_u64 (buf + 8) node.ino;
+         Guest.set_u32 (buf + 16) node.mode;
+         Guest.set_u32 (buf + 20) 1;
+         Guest.set_u64 (buf + 48) (Vfs.size node); ret 0)
     | _, None -> fallback th nr
     | _, Some ns ->
       (* Until PID/network namespaces, exec isolation and seccomp exist, a
          user namespace is limited to credential operations and process exit. *)
       match nr with
-      | 93 | 94 | 57 | 172 | 178 | 113 | 169 | 135 | 139 -> fallback th nr
+      | 221 ->
+        (* Re-exec preserves the process object and its namespace restrictions.
+           Use only ordinary ELF images; Kykeon shell builtins execute in EL1. *)
+        let argv = Guest.cstring_array (a 1) and env = Guest.cstring_array (a 2) in
+        let node, full = Vfs.resolve ~cwd:th.proc.process_state.Process.proc_cwd
+            (Guest.cstring (a 0)) in
+        (match node.kind with
+         | Vfs.File _ when node.mode land 0o6000 = 0 &&
+                            node.mode land 0o111 <> 0 ->
+           Lwt.bind (Elf.head node 4) (fun header ->
+             if header <> "\127ELF" then ret (-8) else
+             Lwt.map (fun result ->
+               if result = 0 then (ns.permitted <- 0; ns.effective <- 0);
+               result) (do_execve th full argv env))
+         | _ -> ret (-13))
+      | 167 when a 0 = 0x53564d41 -> fallback th nr
+      | 167 when a 0 = 38 || a 0 = 39 ->
+        if a 2 <> 0 || a 3 <> 0 || a 4 <> 0 then ret (-22)
+        else if a 0 = 38 && a 1 = 1 then (ns.no_new_privs <- true; ret 0)
+        else if a 0 = 39 && a 1 = 0 then ret (Bool.to_int ns.no_new_privs)
+        else ret (-22)
+      | 98 when a 1 land 128 <> 0 && owns_mapping th (a 0 land (lnot 4095)) 4096 &&
+                List.mem (a 1 land 0x7f) [0; 1; 9; 10] -> fallback th nr
+      | 211 when (match get_fd th.proc (a 0) with Some { obj = { k = Sockpair _; _ }; _ } -> true | _ -> false) ->
+        if Guest.get_u64 (a 1 + 40) = 0 then fallback th nr else ret (-95)
+      | 131 when a 0 = th.proc.process_state.Process.proc_pid && a 1 = th.tid -> fallback th nr
+      | 78 when path th = "/proc/self/exe" -> fallback th nr
+      | 293 -> ret (-38)
+      | 278 | 96 | 99 | 214 -> fallback th nr
+      | 222 ->
+        let addr, size, flags = a 0, a 1, a 3 in
+        if flags = 1 && a 2 = 1 && size > 0 && size <= !Mem.hi - Mem.lo &&
+           readable_file th (a 4) then begin
+          ignore (ensure_hvm th.proc);
+          Lwt.map (fun address ->
+            if address < 0 then address
+            else if readonly_pages th.proc.process_state.Process.proc_space address (Mem.round_up size)
+            then address else -12) (fallback th nr)
+        end else if flags land 3 <> 2 || (flags land 32 = 0 && not (readable_file th (a 4))) then ret (-13)
+        else if flags land 0x100010 <> 0 && not (owns_mapping th addr size) then ret (-12)
+        else fallback th nr
+      | 215 | 226 | 233 when owns_mapping th (a 0) (a 1) -> fallback th nr
+      | 67 when readable_file th (a 0) -> fallback th nr
+      | 66 when (match get_fd th.proc (a 0) with Some { obj = { k = Tty _ | PipeW _; _ }; _ } -> true | _ -> false) -> fallback th nr
+      | 261 when a 0 = 0 && a 2 = 0 -> fallback th nr
+      | 25 when List.mem (a 1) [0; 1; 2; 3; 1030] -> fallback th nr
+      | 61 when (match get_fd th.proc (a 0) with Some fd -> fd.obj.opath = "/proc/self/fd" | _ -> false) -> fallback th nr
+      | 23 | 24 | 57 | 80 | 93 | 94 | 113 | 134 | 135 | 139 | 169 | 172 | 178 | 436 ->
+        fallback th nr
       | 174 | 175 -> ret (visible ns.uid)
       | 176 | 177 -> ret (visible ns.gid)
       | 148 | 150 ->
@@ -114,14 +194,36 @@ module Browser_credentials = struct
       | 97 when a 0 = flag ->
         (match ns.uid, ns.gid with
          | Some u, Some g when ns.depth < 32 && threads th.proc = 1 ->
-           attach th.proc (fresh (ns.depth + 1) u g ns.deny_groups); ret 0
+           let nested = fresh (ns.depth + 1) u g ns.deny_groups in
+           nested.no_new_privs <- ns.no_new_privs;
+           attach th.proc nested; ret 0
          | _ -> ret (-1))
-      | 48 -> ret (if field (path th) <> None then 0 else -2)
+      | 48 when field (path th) <> None -> ret 0
+      | 48 when a 2 land 2 = 0 -> fallback th nr
       | 56 ->
         let name = path th and flags = a 2 in
-        if name = "/proc" && flags land 3 = 0 then
+        if !trace then Logs.info (fun m -> m "userns[%d] open %S" th.tid name);
+        if List.mem name ["/proc/self/stat"; "/proc/self/maps"; "/proc/self/cmdline"] &&
+            flags land (3 lor 0x40 lor 0x200) = 0 then fallback th nr
+        else if name = "/dev/null" then ret (snd (fd_for th name flags Null))
+        else if List.mem name ["/dev/urandom"; "/dev/random"] && flags land 3 = 0 then
+          ret (snd (fd_for th name flags Rand))
+        else if name = "/proc/self/fd" && flags land 3 = 0 then begin
+          let node = Vfs.mk (Vfs.Dir (Hashtbl.create 16)) 0o40555 in
+          let _, fd = fd_for th name flags (Dirh (node, ref None)) in
+          Hashtbl.iter (fun n entry ->
+            Vfs.add node (string_of_int n) (Vfs.mk (Vfs.Symlink entry.obj.opath) 0o120777))
+            th.proc.process_state.Process.proc_fds;
+          ret fd
+        end else if name = "/proc" && flags land 3 = 0 then
           ret (snd (fd_for th name flags (Dirh (Lazy.force proc_dir, ref None))))
-        else (match field name with None -> ret (-2) | Some key ->
+        else (match field name with
+          | None when flags land (3 lor 0x40 lor 0x200 lor 0x410000) = 0 ->
+            (match Vfs.lookup ~cwd:"/" name with
+             | Some ({ kind = Vfs.File _; mode; _ } as node) when mode land 4 <> 0 ->
+               ret (snd (fd_for th name flags (Reg node)))
+             | _ -> ret (-2))
+          | None -> ret (-2) | Some key ->
           let f, fd = fd_for th name flags Null in
           Handles.replace controls f (ns, key); ret fd)
       | 79 when path th = "/proc/self/task" ->
@@ -129,10 +231,16 @@ module Browser_credentials = struct
         Guest.memset buf 0 128;
         Guest.set_u32 (buf + 16) 0o40555;
         Guest.set_u32 (buf + 20) (2 + threads th.proc); ret 0
+      | 79 -> fallback th nr
       | 63 | 64 ->
         (match get_fd th.proc (a 0) with None -> ret (-9) | Some fd ->
           match Handles.find_opt controls fd.obj with
           | Some (owner, key) when ns == owner -> ret (control_io th ns nr fd.obj key)
+          | None when nr = 63 && readable_file th (a 0) -> fallback th nr
+          | None when nr = 63 && fd.obj.k = Rand -> fallback th nr
+          | None when fd.obj.k = Null -> fallback th nr
+          | _ when nr = 64 && (match fd.obj.k with Tty _ | PipeW _ -> true | _ -> false) ->
+            fallback th nr
           | _ -> ret (-1))
       | _ -> ret (-1)
 end
