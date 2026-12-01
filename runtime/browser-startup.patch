@@ -5,7 +5,7 @@
  let start config thread =
 -  Runtime_loop (config, thread, (Uint63.of_int (256)))
 +  (* Give runnable browser processes a longer burst between forced handoffs. *)
-+  Runtime_loop (config, thread, (Uint63.of_int (1024)))
++  Runtime_loop (config, thread, (Uint63.of_int (640)))
  
  (** val spawn :
 --- a/boot_outer_logging.ml

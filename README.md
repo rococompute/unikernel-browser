@@ -42,7 +42,7 @@ On an Apple M4 Pro at commit `fade8d3`, median launch-to-exit times for the offl
 | 11 | 515 ms | 348 ms | 789 ms |
 | 9 (repeat) | 514 ms | 350 ms | 802 ms |
 
-Across the 20 trials per case, Kykeon took 47.6% longer than resident-cache Linux. The browser guest uses a 1,024-step scheduler quantum and a 16 MiB OCaml nursery. The longer quantum improved startup throughput. In a separate pipe test where the parent kept issuing syscalls after writing, median time from the write to the child running increased from 0.30 ms to 1.35 ms (seven trials per build).
+Across the 20 trials per case, Kykeon took 47.6% longer than resident-cache Linux. That build used a 1,024-step scheduler quantum and a 16 MiB OCaml nursery. The longer quantum improved startup throughput. In a separate pipe test where the parent kept issuing syscalls after writing, median time from the write to the child running increased from 0.30 ms to 1.35 ms (seven trials per build).
 
 At commit `737e7c1`, the browser reads directly from the immutable root archive, batches unchanged file-backed page mappings at fork, and checks mapping coverage before sorting reservations. Two further runs on the M4 Pro gave these median launch-to-exit times:
 
@@ -52,6 +52,13 @@ At commit `737e7c1`, the browser reads directly from the immutable root archive,
 | 9 (repeat) | 521 ms | 380 ms | 836 ms |
 
 Across these 18 trials per case, Kykeon took 515 ms versus 379 ms for resident-cache Linux, a 35.9% gap. The Linux baseline varied between benchmark sessions. In a same-session comparison rotating the old and new Solo5 builds, the archive and fork changes together saved a median of 31 ms across 11 paired launches.
+
+Shortening the browser guest's scheduling quantum from 1,024 to 640 steps saved a median 26 ms across nine paired launches on the M4 Pro. In a separate seven-trial pipe test, median time from a busy parent's write to its child running fell from 1.49 ms to 0.89 ms. The 640-step build produced these startup medians with the same sandbox and JavaScript fixture.
+
+| Trials per case | Kykeon / Solo5 | Apple Container, resident | Apple Container, evicted |
+|---|---:|---:|---:|
+| 9 | 519 ms | 438 ms | 892 ms |
+| 9 (repeat) | 550 ms | 445 ms | 899 ms |
 
 ## Bring-up status
 
