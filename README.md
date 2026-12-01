@@ -88,7 +88,7 @@ and exit without exhausting the pool.
 
 Chromium runs as the upstream C++ binary. The guest's [OCaml syscall layer](runtime/namespace_syscalls.ml)
 walks the parent mappings at fork. The [C frame allocator and page-table code](runtime/shared_frames.c)
-keeps one immutable copy of identical eligible 4 KiB pages across live snapshots. For large executable ELF segments, a snapshot can refer to a full page in the mounted root archive by its byte offset. The first access loads that page into a reference-counted frame. Keep the mounted archive immutable for the lifetime of the guest.
+keeps one immutable copy of identical eligible 4 KiB pages across live snapshots. For large executable ELF segments, a snapshot can refer to a full page in the mounted root archive by its byte offset. For a fresh position-independent executable, the loader reads the partial pages at the segment boundaries and fetches full code pages on first access. Forks inherit pending file offsets and read-only frames, and take snapshots of pages whose contents have changed. Keep the mounted archive immutable for the lifetime of the guest.
 It compares all bytes before sharing a frame. Children map these frames read-only and
 take private copies on write. Destroying an address space releases its snapshot references.
 

@@ -31,6 +31,7 @@ struct snap_root {
      * The holds above own the frames; the index has the same root lifetime. */
     uintptr_t **low;
     size_t low_count;
+    uintptr_t deferred_start, deferred_stop;
 };
 static struct snap_page *snap_table[SNAP_BUCKETS];
 /* Crowded sample buckets fall back to full-page hashes. */
@@ -387,7 +388,7 @@ static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page, uintptr_t
 }
 
 /* Register the full pages of an executable's disk-backed PT_LOAD. */
-value browser_exec_disk(value vroot, value vstart, value vstop, value voffset)
+value browser_exec_disk(value vroot, value vstart, value vstop, value voffset, value deferred)
 {
     uintptr_t root = Long_val(vroot), first = Long_val(vstart), stop = Long_val(vstop);
     uintptr_t offset = Long_val(voffset);
@@ -398,7 +399,7 @@ value browser_exec_disk(value vroot, value vstart, value vstop, value voffset)
         return Val_false;
 
     /* Reserve everything before changing any leaf. A failed registration
-     * leaves the eagerly loaded executable available for ordinary forks. */
+     * lets the loader use the ordinary eager read. */
     uint64_t mask = PG_ADDR_MASK | PG_EL0 | PG_RO | PG_UXN | BROWSER_READONLY | 3;
     for (uintptr_t page = first; page < stop; page += 4096) {
         uintptr_t *record = low_slot(root, page, 1);
@@ -411,7 +412,12 @@ value browser_exec_disk(value vroot, value vstart, value vstop, value voffset)
         *low_slot(root, page, 0) = (offset << 1) | 1;
         *slot = (*slot & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
     }
-    snap_root_for(root, 0)->low_count += (stop - first) / 4096;
+    struct snap_root *r = snap_root_for(root, 0);
+    r->low_count += (stop - first) / 4096;
+    if (Bool_val(deferred)) {
+        r->deferred_start = first;
+        r->deferred_stop = stop;
+    }
     return Val_true;
 }
 
@@ -430,7 +436,7 @@ static int browser_disk_fault(uintptr_t root, struct lx_ctx *ctx)
 
 /* prior is the immutable backing recorded by the parent. A read-only PTE
  * qualifies for copy-on-write only if that backing still matches it. */
-value browser_snapshot_page(value parent, value child, value address, value prior)
+static value snapshot_page(value parent, value child, value address, value prior, int deferred)
 {
     uintptr_t page = Long_val(address);
     uintptr_t *record = NULL;
@@ -449,10 +455,24 @@ value browser_snapshot_page(value parent, value child, value address, value prio
         ++snap_root_for(Long_val(child), 0)->low_count;
         return Val_long(1);
     }
-    if (!src || (*src & 3) != PG_PAGE || !(*src & PG_EL0)) return Val_long(0);
+    if (!src) return Val_long(deferred ? -1 : 0);
+    if ((*src & 3) != PG_PAGE || !(*src & PG_EL0)) {
+        if (!deferred) return Val_long(0);
+        /* Preserve an unmapped or inaccessible leaf after a mapping change. */
+        uint64_t *dst = pgt_slot((uint64_t *)Long_val(child), page, 1);
+        if (!dst) return Val_long(-1);
+        *dst = *src;
+        return Val_long(1);
+    }
     uintptr_t phys = *src & PG_ADDR_MASK;
-    if (record && (*src & PG_RO)) prior = browser_low_snapshot(parent, address);
-    if ((*src & PG_UXN) || ((*src & PG_RO) && phys != (uintptr_t)Long_val(prior)))
+    if (!deferred && record && (*src & PG_RO)) prior = browser_low_snapshot(parent, address);
+    else if (record && (*src & PG_RO)) {
+        uintptr_t *old = low_slot(Long_val(parent), page, 0);
+        prior = Val_long(old && !(*old & 1) ? *old : 0);
+    }
+    if (deferred && (phys < lx_lo || phys >= frame_end || (*src & (7UL << 2)) != PG_NORMAL))
+        return Val_long(-1);
+    if (!deferred && ((*src & PG_UXN) || ((*src & PG_RO) && phys != (uintptr_t)Long_val(prior))))
         return Val_long(0);
     uint64_t *dst = pgt_slot((uint64_t *)Long_val(child), page, 1);
     if (!dst) return Val_long(-1);
@@ -501,6 +521,28 @@ value browser_snapshot_page(value parent, value child, value address, value prio
     }
     *dst = frame | (*src & ~PG_ADDR_MASK) | PG_RO;
     return Val_long(frame);
+}
+
+value browser_snapshot_page(value parent, value child, value address, value prior)
+{
+    return snapshot_page(parent, child, address, prior, 0);
+}
+
+/* Ordinary forks construct a new identity map. Deferred text has no eager
+ * identity copy, so transfer the parent's current leaves before scheduling
+ * the child. A changed private page gets its current bytes and permissions. */
+value browser_inherit_text(value parent, value child)
+{
+    struct snap_root *source = snap_root_for(Long_val(parent), 0);
+    if (!source || !source->deferred_start) return Val_true;
+    for (uintptr_t page = source->deferred_start; page < source->deferred_stop; page += 4096) {
+        if (Long_val(snapshot_page(parent, child, Val_long(page), Val_long(0), 1)) <= 0)
+            return Val_false;
+    }
+    struct snap_root *dest = snap_root_for(Long_val(child), 0);
+    dest->deferred_start = source->deferred_start;
+    dest->deferred_stop = source->deferred_stop;
+    return Val_true;
 }
 
 /* Stop at the first exceptional page so the ordinary private-copy path

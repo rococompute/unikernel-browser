@@ -2,13 +2,16 @@
 // separates the child's first instruction fetch from pages used by startup.
 #include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 extern int cold_function(void);
 extern const char cold_message[];
+extern unsigned char replaced_page[];
 __asm__(".pushsection .text.cold_probe,\"ax\",%progbits\n"
         ".balign 4096\n.space 33554432\n"
+        "replaced_page: .space 4096\n"
         "cold_function: mov w0, #42\nret\n"
         ".balign 4096\ncold_message: .ascii \"disk text\"\n"
         ".space 4096\n.popsection");
@@ -17,6 +20,12 @@ int main(void)
 {
     int pipefd[2], status;
     char bytes[9];
+#ifdef CHECK_REPLACED_TEXT
+    if (mmap(replaced_page, 4096, PROT_READ | PROT_WRITE,
+             MAP_FIXED | MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) != replaced_page)
+        return 6;
+    replaced_page[0] = 91;
+#endif
     if (pipe(pipefd)) return 1;
     pid_t child = fork();
     if (child < 0) return 2;
@@ -24,8 +33,13 @@ int main(void)
         close(pipefd[0]);
         pid_t grandchild = fork();
         if (grandchild < 0) _exit(3);
-        if (!grandchild)
+        if (!grandchild) {
+#ifdef CHECK_REPLACED_TEXT
+            if (replaced_page[0] != 91) _exit(7);
+            replaced_page[0] = 17;
+#endif
             _exit(cold_function() == 42 && write(pipefd[1], cold_message, 9) == 9 ? 0 : 4);
+        }
         if (waitpid(grandchild, &status, 0) != grandchild || !WIFEXITED(status) ||
             WEXITSTATUS(status) || cold_function() != 42)
             _exit(5);
@@ -37,6 +51,9 @@ int main(void)
         waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
         WEXITSTATUS(status) || cold_function() != 42)
         return 4;
+#ifdef CHECK_REPLACED_TEXT
+    if (replaced_page[0] != 91) return 8;
+#endif
     puts("Disk-backed ELF text survived fork");
     return 0;
 }

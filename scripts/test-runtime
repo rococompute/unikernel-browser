@@ -26,4 +26,4 @@ test_exec_text() {
 
 # Cover both fixed-address binaries and relocatable images like Chromium.
 test_exec_text -static
-test_exec_text -fPIE -pie
+test_exec_text -fPIE -pie -DCHECK_REPLACED_TEXT
