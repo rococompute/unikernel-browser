@@ -14,6 +14,7 @@ struct snap_slab {
 struct snap_page {
     struct snap_page *next;
     struct snap_slab *slab;
+    uintptr_t disk_key;
     uint64_t hash;
     unsigned index, refs, bucket;
 };
@@ -39,6 +40,24 @@ static struct snap_slab *snap_slabs;
 static struct snap_slab **snap_by_chunk;
 static struct snap_root *snap_roots, *snap_cache, *snap_previous;
 static uintptr_t snap_zero;
+
+/* Weak entries only. Releasing the last root hold also removes the entry. */
+#define DISK_CACHE_SIZE (1u << 15)
+static struct snap_page *disk_cache[DISK_CACHE_SIZE];
+
+static size_t disk_bucket(uintptr_t key)
+{
+    return (key >> 12) % DISK_CACHE_SIZE;
+}
+
+static void forget_disk_page(struct snap_page *p)
+{
+    if (p->disk_key) {
+        struct snap_page **slot = &disk_cache[disk_bucket(p->disk_key)];
+        if (*slot == p) *slot = NULL;
+        p->disk_key = 0;
+    }
+}
 
 static uintptr_t snap_address(const struct snap_page *p)
 {
@@ -236,6 +255,7 @@ static void browser_drop_snapshot(uintptr_t root)
             p->slab->occupied[p->index / 64] &= ~(UINT64_C(1) << (p->index % 64));
             p->slab->pages[p->index] = NULL;
             --p->slab->used;
+            forget_disk_page(p);
             free(p);
         }
         free(b);
@@ -321,12 +341,20 @@ static const uint64_t *disk_page_bytes(uintptr_t offset)
 static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page, uintptr_t *record)
 {
     uintptr_t offset = *record >> 1;
-    const uint64_t *bytes = disk_page_bytes(offset);
-    if (!bytes) return 0;
+    uintptr_t key = offset | 1;
     struct snap_batch *holds = snap_hold_space(root);
     if (!holds) return 0;
-    struct snap_page *p = snap_intern(bytes, snap_sample(bytes));
-    if (!p) return 0;
+    struct snap_page **cached = &disk_cache[disk_bucket(key)];
+    struct snap_page *p = *cached;
+    if (!p || p->disk_key != key) {
+        const uint64_t *bytes = disk_page_bytes(offset);
+        if (!bytes) return 0;
+        p = snap_intern(bytes, snap_sample(bytes));
+        if (!p) return 0;
+        forget_disk_page(p);
+        *cached = p;
+        p->disk_key = key;
+    }
     ++p->refs;
     holds->pages[holds->count++] = p;
     uintptr_t frame = snap_address(p);
