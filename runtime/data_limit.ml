@@ -5,9 +5,10 @@ module Browser_data = struct
   let ret = Lwt.return
   module Members = Browser_userns.Members
   type span = { lo:int; hi:int; charged:bool; readonly:bool }
-  type vm = { mutable spans:span list; lock:Lwt_mutex.t }
+  type view = { start:int; stop:int; backing:int; writable:bool }
+  type vm = { mutable views:view list; mutable spans:span list; lock:Lwt_mutex.t }
   type limits = { mutable soft:int64; mutable hard:int64; mutable vm:vm }
-  let new_vm spans = {spans; lock=Lwt_mutex.create ()}
+  let new_vm ?(views=[]) spans = {views; spans; lock=Lwt_mutex.create ()}
   let table = Members.create 16
   let get p = match Members.find_opt table p with
     | Some state -> state
@@ -20,7 +21,7 @@ module Browser_data = struct
     Option.iter (fun owner ->
       let state = get owner in
       let shared = match Lwt.get sharing with Some creator -> creator == owner | None -> false in
-      Members.replace table p {state with vm=(if shared then state.vm else new_vm state.vm.spans)}) parent;
+      Members.replace table p {state with vm=(if shared then state.vm else new_vm ~views:state.vm.views state.vm.spans)}) parent;
     p
 
   let down n = n land (lnot 4095)
@@ -44,6 +45,46 @@ module Browser_data = struct
   let heap p = let s = p.process_state in max 0 (up s.Process.proc_brk - s.Process.proc_brk_lo)
   let fits state used delta =
     delta <= 0 || Int64.unsigned_compare (Int64.add (Int64.of_int used) (Int64.of_int delta)) state.soft <= 0
+
+  external map_shared_page : int -> int -> int -> bool -> bool = "browser_map_shared_page"
+
+  let view_page p addr =
+    if addr < Guest.high_base then None else
+    match Members.find_opt table p with None -> None | Some state ->
+    match List.find_opt (fun v -> addr >= v.start && addr < v.stop) state.vm.views with
+    | None -> None
+    | Some v ->
+      let page = down addr in
+      let frame = v.backing + page-v.start in
+      if not (map_shared_page p.process_state.Process.proc_space page frame v.writable)
+      then raise Guest.Fault;
+      Some frame
+
+  let () = Kernel_shared_maps.file_page := view_page
+
+  let file_view p backing length writable =
+    let high = ensure_hvm p in
+    let start = up high.high_state.Memory.space_next_va in
+    let stop = checked_end start length in
+    if stop > Guest.high_top then raise (Vfs.Err 12);
+    let vm = (get p).vm in
+    high.high_state <- Memory.space_with_resv high.high_state
+        ((start, stop-start)::high.high_state.Memory.space_resv);
+    high.high_state <- Memory.space_with_next_va high.high_state stop;
+    vm.views <- {start;stop;backing;writable}::vm.views;
+    start
+
+  let remove_views p lo hi =
+    let vm = (get p).vm in
+    vm.views <- List.concat_map (fun v ->
+      if v.stop <= lo || v.start >= hi then [v] else begin
+        let first = max lo v.start and last = min hi v.stop in
+        for n = 0 to (last-first)/4096-1 do
+          Guest.space_unmap p.process_state.Process.proc_space (first+4096*n)
+        done;
+        (if first > v.start then [{v with stop=first}] else []) @
+        (if last < v.stop then [{v with start=last; backing=v.backing+last-v.start}] else [])
+      end) vm.views
 
   let read_limits ptr =
     let raw = Bytes.of_string (Guest.peek ptr 16) in
@@ -112,12 +153,13 @@ module Browser_data = struct
         let rest = if fixed then remove old addr (checked_end addr len) else old in
         commit ((if data then len else 0) + bytes rest - bytes old) (fun result ->
           let hi = result+len in
+          if fixed then remove_views th.proc addr (addr+len);
           let rest = remove old result hi in
           if eligible then {lo=result; hi; charged=data; readonly=false} :: rest else rest)
       | 215 ->
         let lo = down (a 0) in
         let rest = remove old lo (checked_end lo (a 1)) in
-        commit 0 (fun _ -> rest)
+        commit 0 (fun _ -> remove_views th.proc lo (checked_end lo (a 1)); rest)
       | 226 ->
         if a 1 = 0 then fallback th nr else
         let updated = cut old (a 0) (checked_end (a 0) (a 1))

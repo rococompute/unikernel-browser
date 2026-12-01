@@ -309,6 +309,15 @@ module Browser_credentials = struct
         Guest.set_u32 (buf + 16) 0o40555;
         Guest.set_u32 (buf + 20) (2 + threads th.proc); ret 0
     | (90 | 91), _ -> ret (capability th member nr)
+    | 222, None when a 0 = 0 && a 3 = 1 && List.mem (a 2) [1;3] &&
+                     a 1 > 0 && a 1 <= !Mem.hi - Mem.lo ->
+      (match get_fd th.proc (a 4) with
+       | Some {obj={k=Reg n;fl;_};_} when fl land 3 <> 1 ->
+         if a 2 = 3 && fl land 3 <> 2 then ret (-13) else
+         (match shared_lookup n.Vfs.ino (a 5) (Mem.round_up (a 1)) with
+          | Some backing -> ret (Browser_data.file_view th.proc backing (a 1) (a 2 = 3))
+          | None -> fallback th nr)
+       | _ -> fallback th nr)
     | 221, None when Guest.cstring (a 0) = "/proc/self/exe" ->
       let exe = th.proc.process_state.Process.proc_exe in
       if exe = "" then ret (-2) else

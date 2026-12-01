@@ -74,3 +74,17 @@ value browser_free_frame_chunks(value unit)
         if (!frame_used[i]) ++free_chunks;
     return Val_long(free_chunks);
 }
+
+/* The base VFS keeps shared file bytes in its low guest-memory allocator.
+ * Map the same backing into a second VA without giving it to the CoW pool. */
+value browser_map_shared_page(value root, value address, value backing, value writable)
+{
+    uintptr_t va = Long_val(address), pa = Long_val(backing);
+    if (!Long_val(root) || va < (1ULL << 33) || va >= (1ULL << 40) ||
+        pa < lx_lo || pa >= lx_hi || ((pa | va) & 4095)) return Val_false;
+    uint64_t *slot = pgt_slot((uint64_t *)Long_val(root), va, 1);
+    if (!slot) return Val_false;
+    *slot = pa | PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_EL0 | PG_PXN | PG_UXN |
+        (Bool_val(writable) ? 0 : (PG_RO | BROWSER_READONLY));
+    return Val_true;
+}

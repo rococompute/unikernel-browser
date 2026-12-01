@@ -79,8 +79,28 @@ static void check_guest_mode(void) {
     CHECK(saved_mode == 0);
 }
 
-/* Both processes independently map the same high virtual page. The pipes
- * order their writes and reads so scheduling cannot hide a shared frame. */
+static void check_shared_file_views(void) {
+    int fd = memfd_create("views", 0);
+    CHECK(fd >= 0 && ftruncate(fd, 8192) == 0);
+    volatile char *first = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    volatile char *second = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    CHECK(first != MAP_FAILED && second != MAP_FAILED && first != second);
+    first[4096] = 40;
+    CHECK(second[4096] == 40);
+    second[4097] = 2;
+    CHECK(first[4096] + first[4097] == 42);
+    int pair[2];
+    char byte = 0;
+    CHECK(pipe(pair) == 0 && write(pair[1], (const void *)(second+4097), 1) == 1 &&
+          read(pair[0], &byte, 1) == 1 && byte == 2);
+    close(pair[0]); close(pair[1]);
+    CHECK(munmap((void *)second, 4096) == 0);
+    CHECK(second[4097] == 2 && munmap((void *)(second+4096), 4096) == 0);
+    CHECK(first[4097] == 2 && munmap((void *)first, 8192) == 0);
+    close(fd);
+}
+
+/* Pipes order the writes so scheduling cannot hide a shared frame. */
 static void check_private_pages(void) {
     int ready[2], resume[2], status;
     char byte = 'x';
@@ -472,6 +492,7 @@ int main(int argc, char **argv) {
     CHECK((getauxval(AT_HWCAP) & HWCAP_CPUID) == 0);
     check_guest_mode();
     puts("Guest signal frame records AArch64 EL0");
+    check_shared_file_views();
     check_private_pages();
     check_packet_credentials();
     check_pid_namespace();
