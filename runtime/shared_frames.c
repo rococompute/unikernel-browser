@@ -1,0 +1,164 @@
+/* Immutable fork images live in the existing guest frame pool. A table root
+ * pins its image until exec/exit destroys that root, including failed forks.
+ * Never lend a parent's writable physical frame directly to a child. */
+#define SNAP_BUCKETS (1u << 17)
+#define SNAP_BATCH 256
+
+struct snap_slab {
+    struct snap_slab *next;
+    uintptr_t base;
+    unsigned used;
+    uint64_t occupied[8];
+};
+struct snap_page {
+    struct snap_page *next;
+    struct snap_slab *slab;
+    uint64_t hash;
+    unsigned index, refs;
+};
+struct snap_batch {
+    struct snap_batch *next;
+    unsigned count;
+    struct snap_page *pages[SNAP_BATCH];
+};
+struct snap_root {
+    struct snap_root *next;
+    uintptr_t root;
+    struct snap_batch *holds;
+};
+static struct snap_page *snap_table[SNAP_BUCKETS];
+static struct snap_slab *snap_slabs;
+static struct snap_root *snap_roots;
+static uintptr_t snap_zero;
+
+static uintptr_t snap_address(const struct snap_page *p)
+{
+    return p->slab->base + 4096UL * p->index;
+}
+
+static struct snap_page *snap_intern(const uint64_t *data, uint64_t hash)
+{
+    unsigned bucket = hash % SNAP_BUCKETS;
+    for (struct snap_page *p = snap_table[bucket]; p; p = p->next)
+        if (p->hash == hash && !memcmp((void *)snap_address(p), data, 4096))
+            return p;
+
+    struct snap_page *p = malloc(sizeof(*p));
+    if (!p) return NULL;
+    struct snap_slab *s = snap_slabs;
+    while (s && s->used == 512) s = s->next;
+    if (!s) {
+        s = calloc(1, sizeof(*s));
+        if (!s) { free(p); return NULL; }
+        s->base = Long_val(browser_frame_alloc(Val_long(FRAME_CHUNK), Val_long(FRAME_CHUNK)));
+        if (!s->base) { free(s); free(p); return NULL; }
+        s->next = snap_slabs;
+        snap_slabs = s;
+    }
+    unsigned word = 0;
+    while (s->occupied[word] == UINT64_MAX) ++word;
+    unsigned bit = __builtin_ctzll(~s->occupied[word]);
+    s->occupied[word] |= UINT64_C(1) << bit;
+    ++s->used;
+    *p = (struct snap_page){.slab=s, .index=64*word+bit, .hash=hash, .next=snap_table[bucket]};
+    memcpy((void *)snap_address(p), data, 4096);
+    snap_table[bucket] = p;
+    return p;
+}
+
+static struct snap_batch *snap_hold_space(uintptr_t root)
+{
+    struct snap_root *r = snap_roots;
+    while (r && r->root != root) r = r->next;
+    if (!r) {
+        r = calloc(1, sizeof(*r));
+        if (!r) return NULL;
+        r->root = root;
+        r->next = snap_roots;
+        snap_roots = r;
+    }
+    if (!r->holds || r->holds->count == SNAP_BATCH) {
+        struct snap_batch *b = calloc(1, sizeof(*b));
+        if (!b) return NULL;
+        b->next = r->holds;
+        r->holds = b;
+    }
+    return r->holds;
+}
+
+static void browser_drop_snapshot(uintptr_t root)
+{
+    struct snap_root **entry = &snap_roots;
+    while (*entry && (*entry)->root != root) entry = &(*entry)->next;
+    if (!*entry) return;
+    struct snap_root *r = *entry;
+    *entry = r->next;
+    while (r->holds) {
+        struct snap_batch *b = r->holds;
+        r->holds = b->next;
+        for (unsigned i = 0; i < b->count; ++i) {
+            struct snap_page *p = b->pages[i];
+            if (--p->refs) continue;
+            struct snap_page **link = &snap_table[p->hash % SNAP_BUCKETS];
+            while (*link != p) link = &(*link)->next;
+            *link = p->next;
+            p->slab->occupied[p->index / 64] &= ~(UINT64_C(1) << (p->index % 64));
+            --p->slab->used;
+            free(p);
+        }
+        free(b);
+    }
+    free(r);
+    struct snap_slab **link = &snap_slabs;
+    while (*link) {
+        struct snap_slab *s = *link;
+        if (s->used) { link = &s->next; continue; }
+        *link = s->next;
+        browser_frame_release(Val_long(s->base), Val_long(FRAME_CHUNK));
+        free(s);
+    }
+}
+
+/* prior is the immutable backing recorded by the parent. A read-only PTE
+ * qualifies for copy-on-write only if that backing still matches it. */
+value browser_snapshot_page(value parent, value child, value address, value prior)
+{
+    uintptr_t page = Long_val(address);
+    uint64_t *src = pgt_slot((uint64_t *)Long_val(parent), page, 1);
+    if (!src || (*src & 3) != PG_PAGE || !(*src & PG_EL0)) return Val_long(0);
+    uintptr_t phys = *src & PG_ADDR_MASK;
+    if ((*src & PG_UXN) || ((*src & PG_RO) && phys != (uintptr_t)Long_val(prior)))
+        return Val_long(0);
+    uint64_t *dst = pgt_slot((uint64_t *)Long_val(child), page, 1);
+    if (!dst) return Val_long(-1);
+    const uint64_t *data = (const uint64_t *)phys;
+    uint64_t hash = UINT64_C(14695981039346656037), nonzero = 0;
+    for (size_t i = 0; i < 512; ++i) {
+        nonzero |= data[i];
+        hash = (hash ^ data[i]) * UINT64_C(1099511628211);
+    }
+    uintptr_t frame;
+    if (!nonzero) {
+        if (!snap_zero)
+            snap_zero = Long_val(browser_frame_alloc(Val_long(FRAME_CHUNK), Val_long(FRAME_CHUNK)));
+        if (!snap_zero) return Val_long(-1);
+        frame = snap_zero;
+    } else {
+        struct snap_batch *batch = snap_hold_space(Long_val(child));
+        if (!batch) return Val_long(-1);
+        struct snap_page *p = snap_intern(data, hash ^ (hash >> 32));
+        if (!p) return Val_long(-1);
+        ++p->refs;
+        batch->pages[batch->count++] = p;
+        frame = snap_address(p);
+    }
+    *dst = frame | (*src & ~PG_ADDR_MASK) | PG_RO;
+    return Val_long(frame);
+}
+
+value browser_matches_snapshot(value root, value address, value frame)
+{
+    uint64_t *slot = pgt_slot((uint64_t *)Long_val(root), Long_val(address), 0);
+    return Val_bool(slot && (*slot & (PG_ADDR_MASK | PG_EL0 | PG_RO | 3)) ==
+        ((uintptr_t)Long_val(frame) | PG_EL0 | PG_RO | PG_PAGE));
+}

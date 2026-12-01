@@ -195,6 +195,26 @@ static void check_descriptor_packet(void) {
     close(fds[0]); close(sv[0]); close(sv[1]);
 }
 
+/* Keep less than 5 MiB live, but create more distinct nonzero snapshots
+ * than the entire 766 MiB frame pool over the lifetime of this process. */
+static int check_snapshot_reclamation(void) {
+    const size_t pages = 1024, stride = 4096 / sizeof(unsigned);
+    volatile unsigned *words = mmap(NULL, pages * 4096, PROT_READ | PROT_WRITE,
+                                    MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (words == MAP_FAILED) return 20;
+    for (unsigned round = 1; round <= 196; ++round) {
+        for (size_t i = 0; i < pages; ++i)
+            words[i * stride] = round * pages + i;
+        pid_t child = fork();
+        if (child < 0) return 21;
+        if (!child) _exit(words[(pages-1)*stride] == (round+1)*pages-1 ? 0 : 1);
+        int status;
+        if (waitpid(child, &status, 0) != child || status != 0) return 22;
+    }
+    munmap((void *)words, pages * 4096);
+    return 0;
+}
+
 static int check_reaper(void) {
     int sync[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, sync)) return 11;
@@ -205,13 +225,24 @@ static int check_reaper(void) {
     pid_t worker = fork();
     if (worker < 0) return 12;
     if (!worker) {
-        char byte;
         close(sync[1]);
-        if (read(sync[0], &byte, 1) != 1 || byte != 'C' || getppid() != 1 ||
+        if (read(sync[0], (void *)(private_page + 1), 1) != 1 ||
+            private_page[1] != 'C' || getppid() != 1 ||
             private_page[0] != 42 || private_page[4096] != 0) _exit(1);
         private_page[4096] = 7;
         _exit(private_page[4096] == 7 ? 37 : 1);
     }
+    /* Both children initially see the same nonzero page. A store by the
+       sibling and a kernel copyout in the worker each need a private frame. */
+    pid_t sibling = fork();
+    if (sibling < 0) return 18;
+    if (!sibling) {
+        private_page[0] = 31;
+        _exit(private_page[0] == 31 ? 0 : 1);
+    }
+    int status;
+    if (waitpid(sibling, &status, 0) != sibling || status != 0 || private_page[0] != 42)
+        return 19;
     private_page[0] = 17;
     private_page[4096] = 19;
     close(sync[0]);
@@ -220,9 +251,9 @@ static int check_reaper(void) {
     siginfo_t info = {0};
     if (waitid(P_ALL, 0, &info, WEXITED) || info.si_pid != worker ||
         info.si_code != CLD_EXITED || info.si_status != 37) return 14;
-    if (private_page[4096] != 19) return 17;
+    if (private_page[1] != 0 || private_page[4096] != 19) return 17;
     munmap((void *)private_page, 8192);
-    return 0;
+    return check_snapshot_reclamation();
 }
 
 static int exec_reaper(void *unused) {

@@ -23,6 +23,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     with (tree / "lx/lx_stubs.c").open("a") as stubs:
         stubs.write("\n" + (project / "runtime/readonly_mapping.c").read_text())
+        stubs.write((project / "runtime/shared_frames.c").read_text())
     kernel = tree / "lx/kernel.ml"
     text = kernel.read_text()
     anchor = "module Runtime = Kernel_runtime\n"

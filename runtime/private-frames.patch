@@ -11,6 +11,14 @@
 +static unsigned char *frame_used;
  static uintptr_t lx_lo = 0x200000, lx_hi = 0;
  #define PG_EL0 (1UL << 6)
+@@ -407,5 +413,7 @@
++static void browser_drop_snapshot(uintptr_t root);
+ value lx_space_free(value vpgd)
+ {
+     uint64_t *pgd = (uint64_t *)(uintptr_t)Long_val(vpgd);
++    browser_drop_snapshot((uintptr_t)pgd);
+     if (pgd)
+         pgt_free_level(pgd, 0);
 @@ -444,5 +450,6 @@
  {
      uint64_t address = Long_val(va), frame = Long_val(pa);

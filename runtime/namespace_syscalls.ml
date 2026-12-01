@@ -141,7 +141,9 @@ module Browser_credentials = struct
 
   external free_frame_chunks : unit -> int = "browser_free_frame_chunks"
 
-  external snapshot_zero : int -> int -> int -> int = "browser_snapshot_zero"
+  external snapshot_page : int -> int -> int -> int -> int = "browser_snapshot_page"
+
+  external matches_snapshot : int -> int -> int -> bool = "browser_matches_snapshot"
 
   let snapshotted = Members.create 16
 
@@ -151,20 +153,31 @@ module Browser_credentials = struct
     match state.Process.proc_gspace, state.Process.proc_hvm with
     | Some g, Some high ->
       if address >= g.Guest.lo && address < g.Guest.hi then Some (address + g.Guest.delta)
-      else Hashtbl.find_opt high.high_state.Memory.space_pages address
+      else (match Hashtbl.find_opt high.high_state.Memory.space_pages address with
+        | Some _ as private_page -> private_page
+        | None ->
+          match Option.bind high.high_state.Memory.space_parent_pages
+              (fun pages -> Hashtbl.find_opt pages address) with
+          | Some frame when matches_snapshot state.Process.proc_space address frame ->
+            Some (hvm_page p address)
+          | _ -> None)
     | _ -> None
 
   let snapshot_private_pages parent child =
     let source = parent.process_state and target = child.process_state in
     let high = Option.get target.Process.proc_hvm in
     let window = Option.get target.Process.proc_gspace in
-    let zeros = Hashtbl.create 64 in
+    let shared = Hashtbl.create 64 in
     let snapshot page =
       if (page < window.Guest.lo || page >= window.Guest.hi) &&
-         not (Hashtbl.mem high.high_state.Memory.space_pages page || Hashtbl.mem zeros page) then
-        match snapshot_zero source.Process.proc_space target.Process.proc_space page with
+         not (Hashtbl.mem high.high_state.Memory.space_pages page || Hashtbl.mem shared page) then
+        let prior = match source.Process.proc_hvm with
+          | Some h -> Option.bind h.high_state.Memory.space_parent_pages (fun t -> Hashtbl.find_opt t page)
+          | None -> None in
+        match snapshot_page source.Process.proc_space target.Process.proc_space page
+                (Option.value ~default:0 prior) with
         | -1 -> raise Guest.Fault
-        | frame when frame > 0 -> Hashtbl.add zeros page frame
+        | frame when frame > 0 -> Hashtbl.add shared page frame
         | _ ->
         ignore (hvm_page child page);
         if not (clone_page_attrs source.Process.proc_space target.Process.proc_space page)
@@ -182,10 +195,10 @@ module Browser_credentials = struct
     List.iter range source.Process.proc_maps;
     range (source.Process.proc_brk_lo,source.Process.proc_brk-source.Process.proc_brk_lo);
     high.high_state <- {high.high_state with Memory.space_parent_pages=
-      (if Hashtbl.length zeros = 0 then None else Some zeros)};
-    if !trace then Logs.info (fun m -> m "fork snapshot pid=%d private=%d zero=%d free_chunks=%d"
+      (if Hashtbl.length shared = 0 then None else Some shared)};
+    if !trace then Logs.info (fun m -> m "fork snapshot pid=%d private=%d shared=%d free_chunks=%d"
       (ids child).global (Hashtbl.length high.high_state.Memory.space_pages)
-      (Hashtbl.length zeros) (free_frame_chunks ()))
+      (Hashtbl.length shared) (free_frame_chunks ()))
 
   let fork_in_namespace th flags stack ptid tls ctid =
     (* Kykeon's fallback borrows the parent image until child exit or exec.
