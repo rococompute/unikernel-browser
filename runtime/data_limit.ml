@@ -38,11 +38,25 @@ module Browser_data = struct
     lo + up length
   let charged prot = prot land 6 = 2
   let cut spans lo hi middle =
-    List.concat_map (fun s ->
-      if s.hi <= lo || s.lo >= hi then [s] else
-      let l = max s.lo lo and h = min s.hi hi in
-      (if s.lo < l then [{s with hi=l}] else []) @ middle {s with lo=l; hi=h} @
-      (if h < s.hi then [{s with lo=h}] else [])) spans
+    let overlaps s = s.lo < hi && lo < s.hi in
+    (* The suffix following the last overlap can be shared unchanged. *)
+    let rec suffix last = function
+      | [] -> last
+      | s :: rest -> suffix (if overlaps s then rest else last) rest in
+    let keep = suffix spans spans in
+    let[@tail_mod_cons] rec edit pending =
+      if pending == keep then keep else match pending with
+      | [] -> []
+      | s :: rest when not (overlaps s) -> s :: edit rest
+      | s :: rest ->
+        let l = max s.lo lo and h = min s.hi hi in
+        let pieces = middle {s with lo=l; hi=h} @
+          (if h < s.hi then [{s with lo=h}] else []) in
+        if s.lo < l then {s with hi=l} :: emit pieces rest else emit pieces rest
+    and[@tail_mod_cons] emit pieces rest = match pieces with
+      | [] -> edit rest
+      | h :: t -> h :: emit t rest in
+    edit spans
   let remove spans lo hi = cut spans lo hi (fun _ -> [])
   let bytes spans = List.fold_left (fun sum s -> if s.charged then sum+s.hi-s.lo else sum) 0 spans
   let writable p addr =
