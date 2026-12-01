@@ -330,7 +330,8 @@ static int open_snapshot_disk(void)
         return 0;
     size_t sector = disk_info.block_size;
     if (!sector || sector > (2UL << 20) || sector % sizeof(uint64_t)) return 0;
-    disk_window = ((16384 + sector - 1) / sector + 1) * sector;
+    /* The archive can place an executable page across a sector boundary. */
+    disk_window = ((4096 + sector - 1) / sector + 1) * sector;
     disk_buffer = malloc(disk_window);
     return disk_buffer != NULL;
 }
@@ -346,7 +347,7 @@ static const uint64_t *disk_page_bytes(uintptr_t offset)
         valid = 0;
         size_t length = disk_window;
         if (length > disk_info.capacity - cached) length = disk_info.capacity - cached;
-        /* A page can straddle a sector larger than the read-ahead window. */
+        /* The final window can be shorter at the end of the archive. */
         if (length < offset - cached + 4096) return NULL;
         volatile struct hvt_hc_block_read rd = {
             .handle = disk_handle, .offset = cached, .len = length, .data = disk_buffer
