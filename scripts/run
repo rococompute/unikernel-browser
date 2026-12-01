@@ -5,9 +5,10 @@ cd "$(dirname "$0")/.."
 kykeon=${KYKEON:-../kykeon}
 export KYKEON_IMAGE="$PWD/_build/browser.hvt"
 rootfs="$PWD/_build/rootfs.tar"
-# The archive must end on a sector boundary. Older archives may have shorter padding.
+# Use guest-page-sized sectors for executable faults. Bulk ELF reads span
+# multiple sectors. Older archives may require a smaller sector for alignment.
 size=$(wc -c < "$rootfs")
-sector=32768
+sector=4096
 while [ "$sector" -gt 512 ] && [ $((size % sector)) -ne 0 ]; do
   sector=$((sector / 2))
 done
