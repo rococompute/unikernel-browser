@@ -775,10 +775,21 @@ value browser_inherit_text(value parent, value child)
 value browser_snapshot_run(value parent, value child, value first, value end)
 {
     uintptr_t page = Long_val(first), stop = Long_val(end);
-    for (; page < stop; page += 4096) {
+    while (page < stop) {
+        /* Overlapping fork ranges can revisit leaves already recorded for
+         * this child. Each such leaf already owns its backing and permissions. */
+        uintptr_t *records = low_slot(Long_val(child), page, 0);
+        if (records && *records) {
+            size_t limit = leaf_run(page, stop);
+            size_t count = 1;
+            while (count < limit && records[count]) ++count;
+            page += 4096 * count;
+            continue;
+        }
         long result = Long_val(browser_snapshot_page(parent, child, Val_long(page), Val_long(0)));
         if (result < 0) return Val_long(-1);
         if (!result) break;
+        page += 4096;
     }
     return Val_long(page);
 }
