@@ -35,6 +35,8 @@ After building the kernel, run `scripts/test-xvfb`. Apple Container stages the D
 
 ## Measuring startup
 
+For headful screenshot and headless DOM timings, host memory peaks, and minimum tested VM sizes, see the [time and memory comparison](benchmarks/display-memory.md).
+
 Run `scripts/bench-startup` on the Apple Silicon host after building the browser. It rotates through five trials per case using a new guest, a fresh profile, the same Chromium binary and the offline JavaScript fixture. Timing starts at browser launch and includes shutdown. VM boot, Linux archive extraction and cache preparation are outside the measurement. Each run must render `42` and exit successfully. To measure how much of the gap is already present when Chromium prints its version and exits, run `scripts/bench-startup --workload version` with the same cache controls.
 
 The two Apple Container cases use one vCPU and 4 GiB of memory. In `resident`, Linux has just extracted the browser. In `evicted`, the benchmark asks Linux to discard file pages for the browser, libraries, shared data and fixture. It checks the entire Chromium executable with `mincore` before timing either case. The host filesystem cache can stay warm in all three cases.
