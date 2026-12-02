@@ -63,3 +63,16 @@ When the full archive cannot fit, the tender reserves 4 MiB within the VM limit 
 At **2,256 MiB**, the new build passed six of six launches, while the prior build passed one of three. At **2,240 MiB**, the new build passed one of four, and at **2,224 MiB** it failed all three. At **2,816 MiB**, the whole archive fit and the updated build passed three of three with a median host footprint of **679.6 MiB**. The larger VM setting remains the more memory-efficient choice on this host for this fixture.
 
 The browser launcher enables this fallback automatically. To exercise it with the small runtime test archives on Apple Silicon, run `SOLO5_HVT_BLOCK_EXTENTS=force scripts/test-runtime` after building the kernel and tender. Set the variable to `0` to disable bounded mappings.
+
+## Nonblocking X11 writes
+
+At browser revision `70c8f25`, the same Xvfb screenshot took **450 ms** on Kykeon. The launch used **638 MiB** of peak host footprint. Against a fresh Apple Container, both the screenshot and the headless DOM used less time and host memory. Against preloaded Linux, the screenshot still took **37.7% longer**. The headless DOM finished faster in both comparisons.
+
+| Workload | Kykeon time / peak footprint | Fresh Linux time / peak footprint | Preloaded Linux time / peak footprint |
+|---|---:|---:|---:|
+| Xvfb screenshot | 449.6 ms / 637.6 MiB | 708.8 ms / 687.0 MiB | 326.6 ms / 989.5 MiB |
+| Headless DOM | 386.2 ms / 557.9 MiB | 811.0 ms / 686.1 MiB | 420.3 ms / 979.0 MiB |
+
+All cases used one vCPU, a 4 GiB VM limit, and the fixtures and measurement boundaries described above. Timing medians cover seven screenshot launches and five headless launches per platform. Memory medians cover three additional launches per workload and platform. See the individual trials in [display-memory.csv](display-memory.csv).
+
+Xvfb sends framebuffer data over a nonblocking Unix socket. Kykeon used to gather every byte described by a `writev` call before testing how much space the socket had. When the buffer filled, Xvfb retried the remaining bytes, which Kykeon copied again. The browser now gathers only the prefix that fits and also avoids allocating intermediate strings when reading guest memory. In a separate rotating comparison at 4 GiB, the two changes together reduced the median screenshot time from **773.3 to 445.7 ms** and peak footprint from **678.3 to 641.4 MiB**. The runtime suite checks partial writes across vector boundaries, a full socket returning `EAGAIN`, and byte-for-byte delivery after a retry.

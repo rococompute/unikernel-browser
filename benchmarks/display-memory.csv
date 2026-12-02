@@ -129,3 +129,57 @@ screenshot,Kykeon/Solo5,compact whole archive,2816,instrumented,extra-full1,PASS
 screenshot,Kykeon/Solo5,compact original,2256,instrumented,extra-old2,FAIL(2),,1224.2,988.0
 screenshot,Kykeon/Solo5,compact 4 MiB extent window,2256,instrumented,extra-new2,PASS,1067.6,1020.2,779.8
 screenshot,Kykeon/Solo5,compact whole archive,2816,instrumented,extra-full2,PASS,903.5,913.3,681.5
+screenshot,Kykeon/Solo5,read-only archive at 70c8f25,4096,timing,writev-release0,PASS,445.5,,
+screenshot,Apple Container,fresh VM,4096,timing,writev-release0,PASS,694.1,,
+screenshot,Apple Container,preloaded files,4096,timing,writev-release0,PASS,250.6,,
+screenshot,Apple Container,fresh VM,4096,timing,writev-release1,PASS,712.5,,
+screenshot,Apple Container,preloaded files,4096,timing,writev-release1,PASS,326.6,,
+screenshot,Kykeon/Solo5,read-only archive at 70c8f25,4096,timing,writev-release1,PASS,447.0,,
+screenshot,Apple Container,preloaded files,4096,timing,writev-release2,PASS,340.3,,
+screenshot,Kykeon/Solo5,read-only archive at 70c8f25,4096,timing,writev-release2,PASS,452.1,,
+screenshot,Apple Container,fresh VM,4096,timing,writev-release2,PASS,699.0,,
+screenshot,Kykeon/Solo5,read-only archive at 70c8f25,4096,timing,writev-release3,PASS,449.6,,
+screenshot,Apple Container,fresh VM,4096,timing,writev-release3,PASS,708.8,,
+screenshot,Apple Container,preloaded files,4096,timing,writev-release3,PASS,329.7,,
+screenshot,Apple Container,fresh VM,4096,timing,writev-release4,PASS,707.6,,
+screenshot,Apple Container,preloaded files,4096,timing,writev-release4,PASS,329.4,,
+screenshot,Kykeon/Solo5,read-only archive at 70c8f25,4096,timing,writev-release4,PASS,472.7,,
+screenshot,Apple Container,preloaded files,4096,timing,writev-release5,PASS,255.8,,
+screenshot,Kykeon/Solo5,read-only archive at 70c8f25,4096,timing,writev-release5,PASS,454.7,,
+screenshot,Apple Container,fresh VM,4096,timing,writev-release5,PASS,713.0,,
+screenshot,Kykeon/Solo5,read-only archive at 70c8f25,4096,timing,writev-release6,PASS,437.3,,
+screenshot,Apple Container,fresh VM,4096,timing,writev-release6,PASS,708.8,,
+screenshot,Apple Container,preloaded files,4096,timing,writev-release6,PASS,326.4,,
+screenshot,Apple Container,fresh VM,4096,instrumented,writev-release7,PASS,711.1,968.3,687.0
+screenshot,Apple Container,preloaded files,4096,instrumented,writev-release7,PASS,331.3,1600.1,989.5
+screenshot,Kykeon/Solo5,read-only archive at 70c8f25,4096,instrumented,writev-release7,PASS,448.9,874.5,642.7
+screenshot,Apple Container,preloaded files,4096,instrumented,writev-release8,PASS,331.1,1600.1,989.4
+screenshot,Kykeon/Solo5,read-only archive at 70c8f25,4096,instrumented,writev-release8,PASS,449.2,869.4,637.6
+screenshot,Apple Container,fresh VM,4096,instrumented,writev-release8,PASS,714.3,962.9,682.9
+screenshot,Kykeon/Solo5,read-only archive at 70c8f25,4096,instrumented,writev-release9,PASS,442.0,869.2,637.5
+screenshot,Apple Container,fresh VM,4096,instrumented,writev-release9,PASS,716.8,968.1,688.0
+screenshot,Apple Container,preloaded files,4096,instrumented,writev-release9,PASS,348.5,1601.0,990.7
+headless DOM,Kykeon/Solo5,read-only archive at 70c8f25,4096,timing,writev-time0,PASS,376.0,,
+headless DOM,Apple Container,fresh VM,4096,timing,writev-time0,PASS,811.3,,
+headless DOM,Apple Container,preloaded files,4096,timing,writev-time0,PASS,399.0,,
+headless DOM,Apple Container,fresh VM,4096,timing,writev-time1,PASS,811.0,,
+headless DOM,Apple Container,preloaded files,4096,timing,writev-time1,PASS,420.3,,
+headless DOM,Kykeon/Solo5,read-only archive at 70c8f25,4096,timing,writev-time1,PASS,414.6,,
+headless DOM,Apple Container,preloaded files,4096,timing,writev-time2,PASS,431.7,,
+headless DOM,Kykeon/Solo5,read-only archive at 70c8f25,4096,timing,writev-time2,PASS,379.3,,
+headless DOM,Apple Container,fresh VM,4096,timing,writev-time2,PASS,823.2,,
+headless DOM,Kykeon/Solo5,read-only archive at 70c8f25,4096,timing,writev-time3,PASS,411.3,,
+headless DOM,Apple Container,fresh VM,4096,timing,writev-time3,PASS,809.4,,
+headless DOM,Apple Container,preloaded files,4096,timing,writev-time3,PASS,327.0,,
+headless DOM,Apple Container,fresh VM,4096,timing,writev-time4,PASS,806.2,,
+headless DOM,Apple Container,preloaded files,4096,timing,writev-time4,PASS,430.6,,
+headless DOM,Kykeon/Solo5,read-only archive at 70c8f25,4096,timing,writev-time4,PASS,386.2,,
+headless DOM,Kykeon/Solo5,read-only archive at 70c8f25,4096,instrumented,writev-mem0,PASS,372.4,777.2,557.9
+headless DOM,Apple Container,fresh VM,4096,instrumented,writev-mem0,PASS,805.1,982.3,686.1
+headless DOM,Apple Container,preloaded files,4096,instrumented,writev-mem0,PASS,409.5,1584.4,979.0
+headless DOM,Apple Container,fresh VM,4096,instrumented,writev-mem1,PASS,818.5,981.7,686.7
+headless DOM,Apple Container,preloaded files,4096,instrumented,writev-mem1,PASS,419.5,1587.8,982.3
+headless DOM,Kykeon/Solo5,read-only archive at 70c8f25,4096,instrumented,writev-mem1,PASS,397.6,783.2,563.9
+headless DOM,Apple Container,preloaded files,4096,instrumented,writev-mem2,PASS,410.9,1583.9,978.8
+headless DOM,Kykeon/Solo5,read-only archive at 70c8f25,4096,instrumented,writev-mem2,PASS,369.1,777.2,557.9
+headless DOM,Apple Container,fresh VM,4096,instrumented,writev-mem2,PASS,867.6,980.4,685.4
