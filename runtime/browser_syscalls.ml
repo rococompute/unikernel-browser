@@ -121,6 +121,31 @@ module Browser_unix = struct
       | Some node -> node.mode land 0o170000 = 0o140000
       | None -> false
 
+  (* A nonblocking stream can accept only the free bytes in its pipe.
+     X11 retries large writes, so gathering the entire iovec before testing
+     capacity can copy the same megabytes on every retry. *)
+  let writev th tx =
+    let a = reg th in
+    let count = a 2 in
+    if count < 0 || count > 1024 then ret (-22) else
+    let room = max 0 (Kernel_policy.pipe_capacity - Buffer.length tx.pbuf) in
+    let rec gather i total copied chunks =
+      if i = count then
+        if copied = 0 && total > 0 then ret (-11)
+        else begin
+          List.iter (Buffer.add_string tx.pbuf) (List.rev chunks);
+          tx.pgen <- tx.pgen + 1;
+          notify (); ret copied
+        end
+      else
+        let ptr = a 1 + 16 * i in
+        let addr = Guest.get_u64 ptr and len = Guest.get_u64 (ptr + 8) in
+        if len < 0 || len > max_int - total then ret (-22) else
+        let n = min len (room - copied) in
+        let chunks = if n = 0 then chunks else Guest.peek addr n :: chunks in
+        gather (i+1) (total+len) (copied+n) chunks in
+    gather 0 0 0 []
+
   let handle fallback th nr =
     let a = reg th in
     if nr = 198 && a 0 = 1 then begin
@@ -172,6 +197,10 @@ module Browser_unix = struct
                 end
             | 209 -> fallback th nr
             | _ when e.peer = None -> ret (-107)
+            | 66 when fd.obj.fl land 0x800 <> 0 ->
+              (match fd.obj.k with
+               | Sockpair s when s.tx.readers > 0 -> writev th s.tx
+               | _ -> fallback th nr)
             | _ -> fallback th nr
             with Vfs.Err n -> ret (-n)))
     | _ -> fallback th nr

@@ -25,6 +25,7 @@
 #include <sys/eventfd.h>
 #include <sys/epoll.h>
 #include <sys/un.h>
+#include <sys/uio.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -829,6 +830,24 @@ int main(int argc, char **argv) {
     CHECK(bind(next, (void *)&addr, sizeof(addr)) == 0);
     CHECK(listen(next, 1) == 0);
     CHECK(accept(next, NULL, NULL) == -1 && errno == EAGAIN);
+    int writer = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0);
+    CHECK(writer >= 0 && connect(writer, (void *)&addr, sizeof(addr)) == 0);
+    int reader = accept(next, NULL, NULL);
+    CHECK(reader >= 0);
+    static char payload[65536], received[65536];
+    for (size_t i = 0; i < sizeof(payload); ++i) payload[i] = (char)(i % 251);
+    struct iovec vec[] = {{"X", 1}, {payload, sizeof(payload)}};
+    ssize_t sent = writev(writer, vec, 2);
+    CHECK(sent > 1 && (size_t)sent < 1 + sizeof(payload));
+    CHECK(writev(writer, vec, 2) == -1 && errno == EAGAIN);
+    CHECK(read(reader, received, sizeof(received)) == sent);
+    CHECK(received[0] == 'X' && memcmp(received + 1, payload, sent - 1) == 0);
+    struct iovec tail = {payload + sent - 1, sizeof(payload) + 1 - sent};
+    CHECK(writev(writer, &tail, 1) == (ssize_t)tail.iov_len);
+    CHECK(read(reader, received, sizeof(received)) == (ssize_t)tail.iov_len);
+    CHECK(memcmp(received, tail.iov_base, tail.iov_len) == 0);
+    close(reader);
+    close(writer);
     close(next);
     CHECK(unlink(addr.sun_path) == 0);
     puts("Pathname socket bind, listen, accept, bidirectional I/O and EOF passed");
