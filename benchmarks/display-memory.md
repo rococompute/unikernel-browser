@@ -143,3 +143,18 @@ In eight separate diagnostic runs, markers immediately before display launch and
 Three launches instrumenting copies from file buffers into guest memory attributed a median **262.5 MiB and 32.1 ms** to files with more than 10 µs of cumulative copy time. Chromium's executable accounted for 48.2 MiB, its resource pack 20.1 MiB, libc 19.9 MiB, and ICU data 10.3 MiB. Chromium requested mappings with `PROT_READ` protection and the `MAP_SHARED` flag for the pack and ICU. Kykeon copied each of those assets once during launch.
 
 In six fresh runs of a separate file-mapping probe, establishing the first shared read-only mapping of the 20.1 MiB pack took 4.05 ms on Kykeon and 0.0008 ms on preloaded Linux. Reading one byte per 4 KiB page afterward took 0.026 ms and 0.344 ms respectively, with identical checksums. On Linux, sampling `/proc/*/smaps` immediately after verifying the screenshot showed nine resource-pack mappings and a sum of 1,472 KiB resident across them, including possible double-counting of shared pages. The largest single mapping had 832 KiB resident. All four launches gave the same counts. Deferring read-only archive data until accessed could reduce first-paint work. Shared mappings must continue to observe file updates.
+
+## Archive layout and speculative startup work
+
+At `3b1442b`, aligning only `resources.pak` and `icudtl.dat` to 4 KiB in the root archive gave median screenshot times of 440.0 ms versus 439.8 ms with the original layout. The other archive entries retained their offsets modulo 4 KiB. Twelve alternating timing launches per archive and three separate footprint launches per archive gave peak footprint medians of 644.9 and 638.7 MiB respectively. The shared mapping still reads the file into guest RAM on first use.
+
+A second probe counted 1,648 shared-page installation requests in a screenshot launch. None found the requested page already installed with identical permissions. Trying the existing anonymous-page optimization for installing a previously empty leaf gave 446.7 ms against 440.9 ms for the release over fifteen alternating launches per build.
+
+Two startup controls used the same Chromium settings and Xvfb configuration on each platform. Each comparison used nine interleaved timing launches and three separate peak footprint runs per configuration and platform. The Linux harness performed the same launcher-file preparation in both arms of each control. These controls have their own baselines.
+
+| Control | Kykeon baseline → experiment | Preloaded Linux baseline → experiment |
+|---|---:|---:|
+| Disable Chromium's spare renderer (`--disable-features=SpareRendererForSitePerProcess`) | 443.7 → 422.7 ms, 638.1 → 624.3 MiB | 263.8 → 249.9 ms, 991.2 → 981.8 MiB |
+| Supply the compiled default XKB keymap | 447.5 → 444.4 ms, 640.6 → 642.4 MiB | 254.6 → 248.9 ms, 991.2 → 989.0 MiB |
+
+The spare-renderer setting saved 21 ms on Kykeon, but preloaded Linux also benefited and the relative gap persisted. Subsequent navigations were outside this test. For the keyboard control, both X servers requested the same 314-byte source. The captured Linux and Kykeon binaries differed in some bytes but decoded to identical XKB definitions. A verification run on each platform checked the compiled map against its cached counterpart before measuring the cached case. Both controls retained full-frame pixel verification.
