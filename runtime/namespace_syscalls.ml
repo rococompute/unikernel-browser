@@ -334,7 +334,10 @@ module Browser_credentials = struct
       fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4)
     | 220, None when allowed_clone (a 0) ->
       let ns = fresh ~pid_admin:(a 0 land pid_flag <> 0) 1 1000 1000 false in
-      Lwt.with_value pending (Some (th.proc, ns, a 0 land pid_flag <> 0)) (fun () -> fallback th nr)
+      Lwt.with_value pending (Some (th.proc, ns, a 0 land pid_flag <> 0)) (fun () ->
+        if Clone.cow_allowed (clone_effects.Clone.cow_state th.proc) then
+          fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4)
+        else fallback th nr)
     | (48 | 56 | 79), _ when List.mem (Lazy.force normalized) ["/proc/self/ns/user"; "/proc/self/ns/pid"] ||
         (member = None && Lazy.force normalized = "/proc/self/setgroups") ->
       let name = Lazy.force normalized in

@@ -616,6 +616,18 @@ static int exec_reaper(void *unused) {
     return 15;
 }
 
+struct clone_input {
+    int gate;
+    int *value;
+};
+
+static int read_clone_input(void *arg) {
+    struct clone_input *input = arg;
+    char ready;
+    if (read(input->gate, &ready, 1) != 1) return 1;
+    return *input->value != 42;
+}
+
 static void check_pid_namespace(void) {
     char stack[65536], byte;
     int sv[2], on = 1, status;
@@ -641,6 +653,20 @@ static void check_pid_namespace(void) {
     close(sv[0]);
     outer = clone(exec_reaper, stack + sizeof(stack), CLONE_NEWUSER | CLONE_NEWPID | SIGCHLD, NULL);
     CHECK(outer > 1 && waitpid(outer, &status, 0) == outer && status == 0);
+    int gate[2];
+    CHECK(pipe(gate) == 0);
+    int *value = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    CHECK(value != MAP_FAILED);
+    *value = 42;
+    struct clone_input input = {gate[0], value};
+    outer = clone(read_clone_input, stack + sizeof(stack), CLONE_NEWUSER | CLONE_NEWPID | SIGCHLD, &input);
+    CHECK(outer > 1);
+    *value = 43;
+    CHECK(write(gate[1], "x", 1) == 1);
+    CHECK(waitpid(outer, &status, 0) == outer && status == 0);
+    CHECK(munmap(value, 4096) == 0);
+    close(gate[0]);
+    close(gate[1]);
     puts("Namespace init sees PID 1 and its parent receives the outer sender PID");
 }
 
