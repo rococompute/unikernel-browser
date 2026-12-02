@@ -41,10 +41,25 @@ To build the compact image and run the offline headless fixture on Apple Silicon
 
 ```sh
 scripts/build-kernel --compact
-SOLO5_HVT_READONLY_BLOCK=rootfs opam exec --switch=kykeon -- \
+SOLO5_HVT_BLOCK_EXTENTS=1 SOLO5_HVT_READONLY_BLOCK=rootfs opam exec --switch=kykeon -- \
   solo5-vmnet --mode=host --isolate -- _build/solo5-hvt \
   --mem=2816 --block:rootfs=_build/rootfs.tar --block-sector-size:rootfs=4096 \
   -- _build/browser-compact.hvt --ipv4-only=true --cwd=/home/browser \
   --env=HOME=/home/browser --env=LANG=C --stdin-null --console=raw --timeout=60 \
   '--cmd=/opt/chromium/chrome\ --headless\ --user-data-dir=/tmp/browser-profile\ --dump-dom\ file:///fixtures/calc.html'
 ```
+
+## On-demand archive pages in the compact guest
+
+At 2,272 MiB of configured RAM, the compact browser saved **236.5 MiB (23.4%)** of peak host footprint and took **99.5 ms (9.3%)** longer to produce the verified screenshot. The same M4 Pro ran both builds with the same 548 MiB archive and the same guest memory limit. The comparison rotated build order across three fresh launches per build for memory, then five separate launches per build for time.
+
+| Compact browser at 2,272 MiB | Median peak VM-process footprint | Median time to verified pixels |
+|---|---:|---:|
+| Prior block-read fallback (browser `ddcc45b`, Solo5 `807d879`) | 1,011.2 MiB | 1,073.7 ms |
+| Bounded mappings (browser `003840e`, Solo5 `34c3db4`) | 774.7 MiB | 1,173.2 ms |
+
+When the full archive cannot fit, the tender reserves 4 MiB within the VM limit and maps up to 64 immutable 64 KiB regions on demand. Forked processes can retain unchanged pages by file offset. The guest streams other root filesystem reads through a separate 64 KiB buffer. The measurements include all three changes together.
+
+At **2,256 MiB**, the new build passed six of six launches, while the prior build passed one of three. At **2,240 MiB**, the new build passed one of four, and at **2,224 MiB** it failed all three. At **2,816 MiB**, the whole archive fit and the updated build passed three of three with a median host footprint of **679.6 MiB**. The larger VM setting remains the more memory-efficient choice on this host for this fixture.
+
+The browser launcher enables this fallback automatically. To exercise it with the small runtime test archives on Apple Silicon, run `SOLO5_HVT_BLOCK_EXTENTS=force scripts/test-runtime` after building the kernel and tender. Set the variable to `0` to disable bounded mappings.
