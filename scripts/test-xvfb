@@ -1,0 +1,19 @@
+#!/bin/sh
+# Build the display payload and exercise a real Xlib client and server in Solo5.
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p _build
+stage=$(mktemp -d "$PWD/_build/display.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+container run --rm --arch arm64 -v "$PWD:/project:ro" -v "$stage:/out" \
+  debian:trixie-slim sh /project/scripts/stage-xvfb
+export KYKEON_IMAGE="$PWD/_build/browser.hvt" SOLO5_HVT_READONLY_BLOCK=rootfs
+if ! scripts/run-hvt "$stage/xvfb.tar" --stdin-null --console=raw --timeout=30 \
+    --cmd=/usr/bin/xvfb-probe > "$stage/result" 2>&1; then
+  cat "$stage/result" >&2
+  exit 1
+fi
+cat "$stage/result"
+grep -Fq 'Xvfb 640x480x24: X11 window pixel readback passed' "$stage/result"
+grep -Fq 'solo5_exit(0)' "$stage/result"
+mv "$stage/xvfb.tar" _build/xvfb.tar

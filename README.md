@@ -29,6 +29,10 @@ both a parent and a forked child. It also exercises two processes exchanging byt
 pathname socket, EOF, stale socket paths, and the error returns Chromium
 uses to detect namespace and IPC support.
 
+## Test Xvfb in Solo5
+
+After building the kernel, run `scripts/test-xvfb`. Apple Container stages the Debian arm64 display payload. Solo5 runs both the X server and its Xlib client. The client opens display `:0` over a guest-local pathname socket, maps a window on a 640×480 24-bit screen, draws a white rectangle on black, and reads back pixels of both colors. Xvfb terminates after the client disconnects. The test checks the guest exit status and saves the display payload as `_build/xvfb.tar`.
+
 ## Measuring startup
 
 Run `scripts/bench-startup` on the Apple Silicon host after building the browser. It rotates through five trials per case using a new guest, a fresh profile, the same Chromium binary and the offline JavaScript fixture. Timing starts at browser launch and includes shutdown. VM boot, Linux archive extraction and cache preparation are outside the measurement. Each run must render `42` and exit successfully. To measure how much of the gap is already present when Chromium prints its version and exits, run `scripts/bench-startup --workload version` with the same cache controls.

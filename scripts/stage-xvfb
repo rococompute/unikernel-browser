@@ -3,9 +3,11 @@
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y --no-install-recommends xvfb x11-xkb-utils xkb-data
+apt-get install -y --no-install-recommends xvfb x11-xkb-utils xkb-data gcc libc6-dev libx11-dev
 root=$(mktemp -d)
-for bin in /usr/bin/Xvfb /usr/bin/xkbcomp /bin/sh; do
+chmod 755 "$root"
+gcc -O2 -Wall -Wextra /project/tests/xvfb.c -lX11 -o /usr/bin/xvfb-probe
+for bin in /usr/bin/xvfb-probe /usr/bin/Xvfb /usr/bin/xkbcomp /bin/sh; do
   cp -L --parents "$bin" "$root"
   ldd "$bin" > /tmp/xvfb-libs
   if grep 'not found' /tmp/xvfb-libs; then exit 1; fi
