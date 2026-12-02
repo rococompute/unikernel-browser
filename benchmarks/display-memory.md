@@ -236,3 +236,20 @@ Across eight verified first-frame launches, Kykeon made a median 20,732 epoll sc
 A prototype ran the existing wait policy directly before binding its pending Lwt promise. Fifteen interleaved timing launches per build gave 447.4 ms for the prototype versus 444.5 ms for release. Three separate footprint trials per build gave 638.2 and 634.8 MiB respectively. All 36 launches rendered the expected frame. The native and bytecode wait tests could not build against the modified generated module because Kykeon's test projection detected a stale source map. The prototype was discarded.
 
 A third eight-run diagnostic classified each interval from a guest user-mode trap until the next entry to user mode by its preceding trap. The largest median intervals by category were mmap (49.7 ms), clone (43.3 ms), epoll_pwait (38.2 ms), mprotect (32.7 ms), and data aborts handled outside the native file pager (29.6 ms). These intervals include scheduling and deferred work that happens before any guest thread next enters user mode. They locate where to instrument further and cannot establish that a syscall handler consumed the entire interval. The measurement ended before printing the diagnostic report.
+
+### Mapping records during startup
+
+Across eight instrumented screenshots, synchronous mmap handling took a median 45.5 ms and mprotect took 27.8 ms. Updating the array that records private mappings for resource limits and permissions accounted for 23.1 ms of mprotect. In a representative trace of mapping updates, 5,154 range cuts touched one existing span, with the array averaging 482 spans on those cuts. Even a single change copied the unaffected entries.
+
+Revision `bb5043b` stores disjoint mappings in an immutable ordered tree. A range update replaces the affected entries and shares the other subtrees, including across fork snapshots. Overlapping ELF mappings retain a stable sorted representation. An instrumented tree prototype reduced median mprotect accounting time to 1.6 ms and total synchronous mprotect time to 6.2 ms. A comparison against the previous implementation matched the recorded ranges, charged bytes, point queries, and overlap queries through 100,000 randomized updates. The committed build passed the runtime and both exec tests on the normal archive and with forced block extents.
+
+| Platform | Screenshot | Peak footprint | Headless DOM | Peak footprint |
+|---|---:|---:|---:|---:|
+| Kykeon, preceding release | 479.3 ms | 639.0 MiB | 416.1 ms | 564.0 MiB |
+| Kykeon, ordered tree | 475.7 ms | 641.3 MiB | 427.3 ms | 553.7 MiB |
+| Apple Container, preloaded | 365.1 ms | 990.1 MiB | 448.0 ms | 979.0 MiB |
+| Apple Container, fresh VM | 757.6 ms | 684.5 MiB | 868.2 ms | 687.5 MiB |
+
+The four-way comparison used ten screenshot timing runs, seven DOM timing runs, and three separate footprint runs per platform and workload. All 92 launches passed (`tree-verify-` trials in the CSV). A separate 15-trial paired screenshot comparison against a freshly rebuilt, byte-identical baseline gave 465.0 ms versus 472.9 ms. The four-way comparison shows a smaller screenshot improvement and an 11.2 ms headless slowdown. Headless time and both peak footprints still meet the 8% target. Screenshot time needs a further 81.4 ms reduction against this preloaded Apple reference.
+
+In another eight instrumented launches on the preceding runtime, file reads inside the guest mapping operation took a median 28.5 ms before returning their promises. Instruction cache synchronization took 0.12 ms. The file-read figure includes obtaining file bytes and copying them to the requested guest addresses.
