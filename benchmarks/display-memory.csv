@@ -543,3 +543,95 @@ headless DOM,Kykeon/Solo5,read-only archive at 4ce4e72,4096,instrumented,sharedb
 headless DOM,Apple Container,fresh VM,4096,instrumented,sharedbranch-head-linux9,PASS,847.6,983.5,688.1
 headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,instrumented,sharedbranch-head-exp9,PASS,420.4,724.5,534.6
 headless DOM,Apple Container,preloaded files,4096,instrumented,sharedbranch-head-warm9,PASS,443.3,1586.4,981.4
+screenshot,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-screen-solo0,PASS,1080.3,,
+screenshot,Apple Container,fresh VM,4096,timing,tty-verify-screen-linux0,PASS,721.2,,
+screenshot,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-screen-fast0,PASS,463.6,,
+screenshot,Apple Container,preloaded files,4096,timing,tty-verify-screen-warm0,PASS,356.7,,
+screenshot,Apple Container,fresh VM,4096,timing,tty-verify-screen-linux1,PASS,728.0,,
+screenshot,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-screen-fast1,PASS,438.3,,
+screenshot,Apple Container,preloaded files,4096,timing,tty-verify-screen-warm1,PASS,343.1,,
+screenshot,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-screen-solo1,PASS,465.9,,
+screenshot,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-screen-fast2,PASS,449.5,,
+screenshot,Apple Container,preloaded files,4096,timing,tty-verify-screen-warm2,PASS,250.7,,
+screenshot,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-screen-solo2,PASS,453.8,,
+screenshot,Apple Container,fresh VM,4096,timing,tty-verify-screen-linux2,PASS,716.8,,
+screenshot,Apple Container,preloaded files,4096,timing,tty-verify-screen-warm3,PASS,331.9,,
+screenshot,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-screen-solo3,PASS,460.9,,
+screenshot,Apple Container,fresh VM,4096,timing,tty-verify-screen-linux3,PASS,711.3,,
+screenshot,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-screen-fast3,PASS,494.7,,
+screenshot,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-screen-solo4,PASS,455.5,,
+screenshot,Apple Container,fresh VM,4096,timing,tty-verify-screen-linux4,PASS,716.0,,
+screenshot,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-screen-fast4,PASS,468.2,,
+screenshot,Apple Container,preloaded files,4096,timing,tty-verify-screen-warm4,PASS,334.4,,
+screenshot,Apple Container,fresh VM,4096,timing,tty-verify-screen-linux5,PASS,726.7,,
+screenshot,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-screen-fast5,PASS,456.7,,
+screenshot,Apple Container,preloaded files,4096,timing,tty-verify-screen-warm5,PASS,344.2,,
+screenshot,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-screen-solo5,PASS,475.1,,
+screenshot,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-screen-fast6,PASS,451.6,,
+screenshot,Apple Container,preloaded files,4096,timing,tty-verify-screen-warm6,PASS,353.8,,
+screenshot,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-screen-solo6,PASS,463.6,,
+screenshot,Apple Container,fresh VM,4096,timing,tty-verify-screen-linux6,PASS,720.2,,
+screenshot,Apple Container,preloaded files,4096,timing,tty-verify-screen-warm7,PASS,338.1,,
+screenshot,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-screen-solo7,PASS,450.7,,
+screenshot,Apple Container,fresh VM,4096,timing,tty-verify-screen-linux7,PASS,721.8,,
+screenshot,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-screen-fast7,PASS,463.4,,
+screenshot,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-screen-solo8,PASS,482.1,,
+screenshot,Apple Container,fresh VM,4096,timing,tty-verify-screen-linux8,PASS,716.1,,
+screenshot,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-screen-fast8,PASS,456.4,,
+screenshot,Apple Container,preloaded files,4096,timing,tty-verify-screen-warm8,PASS,336.6,,
+screenshot,Apple Container,fresh VM,4096,timing,tty-verify-screen-linux9,PASS,717.7,,
+screenshot,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-screen-fast9,PASS,467.8,,
+screenshot,Apple Container,preloaded files,4096,timing,tty-verify-screen-warm9,PASS,347.6,,
+screenshot,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-screen-solo9,PASS,452.7,,
+screenshot,Kykeon/Solo5,read-only archive at f19a5cb,4096,instrumented,tty-verify-screen-fast10,PASS,443.3,872.7,639.0
+screenshot,Apple Container,preloaded files,4096,instrumented,tty-verify-screen-warm10,PASS,347.6,1601.7,991.2
+screenshot,Kykeon/Solo5,read-only archive at fe98789,4096,instrumented,tty-verify-screen-solo10,PASS,502.7,882.0,648.0
+screenshot,Apple Container,fresh VM,4096,instrumented,tty-verify-screen-linux10,PASS,716.2,965.4,686.1
+screenshot,Apple Container,preloaded files,4096,instrumented,tty-verify-screen-warm11,PASS,336.0,1601.7,991.1
+screenshot,Kykeon/Solo5,read-only archive at fe98789,4096,instrumented,tty-verify-screen-solo11,PASS,423.1,869.2,641.2
+screenshot,Apple Container,fresh VM,4096,instrumented,tty-verify-screen-linux11,PASS,717.6,967.8,687.2
+screenshot,Kykeon/Solo5,read-only archive at f19a5cb,4096,instrumented,tty-verify-screen-fast11,PASS,438.9,873.9,642.1
+screenshot,Kykeon/Solo5,read-only archive at fe98789,4096,instrumented,tty-verify-screen-solo12,PASS,488.2,879.1,644.7
+screenshot,Apple Container,fresh VM,4096,instrumented,tty-verify-screen-linux12,PASS,736.1,968.2,688.1
+screenshot,Kykeon/Solo5,read-only archive at f19a5cb,4096,instrumented,tty-verify-screen-fast12,PASS,454.0,866.4,634.6
+screenshot,Apple Container,preloaded files,4096,instrumented,tty-verify-screen-warm12,PASS,325.6,1601.7,991.4
+headless DOM,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-head-solo0,PASS,1023.2,,
+headless DOM,Apple Container,fresh VM,4096,timing,tty-verify-head-linux0,PASS,829.6,,
+headless DOM,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-head-fast0,PASS,404.9,,
+headless DOM,Apple Container,preloaded files,4096,timing,tty-verify-head-warm0,PASS,446.9,,
+headless DOM,Apple Container,fresh VM,4096,timing,tty-verify-head-linux1,PASS,837.8,,
+headless DOM,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-head-fast1,PASS,374.4,,
+headless DOM,Apple Container,preloaded files,4096,timing,tty-verify-head-warm1,PASS,435.7,,
+headless DOM,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-head-solo1,PASS,392.8,,
+headless DOM,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-head-fast2,PASS,375.9,,
+headless DOM,Apple Container,preloaded files,4096,timing,tty-verify-head-warm2,PASS,340.3,,
+headless DOM,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-head-solo2,PASS,389.2,,
+headless DOM,Apple Container,fresh VM,4096,timing,tty-verify-head-linux2,PASS,824.7,,
+headless DOM,Apple Container,preloaded files,4096,timing,tty-verify-head-warm3,PASS,419.6,,
+headless DOM,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-head-solo3,PASS,394.8,,
+headless DOM,Apple Container,fresh VM,4096,timing,tty-verify-head-linux3,PASS,820.8,,
+headless DOM,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-head-fast3,PASS,375.2,,
+headless DOM,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-head-solo4,PASS,402.2,,
+headless DOM,Apple Container,fresh VM,4096,timing,tty-verify-head-linux4,PASS,829.7,,
+headless DOM,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-head-fast4,PASS,381.3,,
+headless DOM,Apple Container,preloaded files,4096,timing,tty-verify-head-warm4,PASS,363.9,,
+headless DOM,Apple Container,fresh VM,4096,timing,tty-verify-head-linux5,PASS,825.4,,
+headless DOM,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-head-fast5,PASS,388.6,,
+headless DOM,Apple Container,preloaded files,4096,timing,tty-verify-head-warm5,PASS,440.2,,
+headless DOM,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-head-solo5,PASS,422.3,,
+headless DOM,Kykeon/Solo5,read-only archive at f19a5cb,4096,timing,tty-verify-head-fast6,PASS,396.5,,
+headless DOM,Apple Container,preloaded files,4096,timing,tty-verify-head-warm6,PASS,422.9,,
+headless DOM,Kykeon/Solo5,read-only archive at fe98789,4096,timing,tty-verify-head-solo6,PASS,386.9,,
+headless DOM,Apple Container,fresh VM,4096,timing,tty-verify-head-linux6,PASS,842.2,,
+headless DOM,Apple Container,preloaded files,4096,instrumented,tty-verify-head-warm7,PASS,456.9,1587.5,981.9
+headless DOM,Kykeon/Solo5,read-only archive at fe98789,4096,instrumented,tty-verify-head-solo7,PASS,411.8,782.9,563.6
+headless DOM,Apple Container,fresh VM,4096,instrumented,tty-verify-head-linux7,PASS,827.8,980.1,685.4
+headless DOM,Kykeon/Solo5,read-only archive at f19a5cb,4096,instrumented,tty-verify-head-fast7,PASS,377.9,778.1,559.1
+headless DOM,Kykeon/Solo5,read-only archive at fe98789,4096,instrumented,tty-verify-head-solo8,PASS,380.9,776.8,557.9
+headless DOM,Apple Container,fresh VM,4096,instrumented,tty-verify-head-linux8,PASS,831.6,984.2,688.0
+headless DOM,Kykeon/Solo5,read-only archive at f19a5cb,4096,instrumented,tty-verify-head-fast8,PASS,371.0,776.5,557.5
+headless DOM,Apple Container,preloaded files,4096,instrumented,tty-verify-head-warm8,PASS,420.3,1588.5,983.5
+headless DOM,Apple Container,fresh VM,4096,instrumented,tty-verify-head-linux9,PASS,826.4,982.9,686.9
+headless DOM,Kykeon/Solo5,read-only archive at f19a5cb,4096,instrumented,tty-verify-head-fast9,PASS,396.9,776.4,557.2
+headless DOM,Apple Container,preloaded files,4096,instrumented,tty-verify-head-warm9,PASS,436.4,1587.5,982.6
+headless DOM,Kykeon/Solo5,read-only archive at fe98789,4096,instrumented,tty-verify-head-solo9,PASS,387.1,777.0,557.7

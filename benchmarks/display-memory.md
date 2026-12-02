@@ -213,3 +213,18 @@ In eight instrumented launches the OCaml guest runtime allocated a median 129.1 
 Raising OCaml's two custom-block memory ratios to 500 gave 458.6 ms and 641.9 MiB against 454.7 ms and 647.3 MiB with the release settings. These medians use seven interleaved timing trials and three additional footprint trials per configuration. Every run verified the first frame. The release keeps its existing settings.
 
 A synchronous allocation probe around guest syscall dispatch recorded 16.3 million words in write, 12.8 million in clone, 10.3 million in recvmsg, and 10.2 million in epoll_pwait in one representative launch. The probe counts allocation before each dispatch returns its promise. It does not include later work after a blocked syscall resumes. These observations favor tracing the sources of temporary allocations within the handlers over tuning collector thresholds.
+
+### Terminal writes during startup
+
+A trace of synchronous guest writes found that 42 writes to the terminal, carrying 6,606 bytes of Chromium diagnostics, allocated 14,590,572 minor-heap words and took 6.58 ms in one first-frame run. The largest individual bucket was terminal writes of 9–256 bytes. This accounts for most of the write allocation seen in the earlier trace.
+
+Experimental commit `f19a5cb` on `experiment/terminal-ascii` renders ordinary printable ASCII directly to the terminal grid. It reuses Kykeon's byte handler for wrapping and control characters and the full writer for other parser states and input. The same 42 writes allocated 895,886 words and took 1.19 ms. The native TTY stream reference suite passed, including comparisons covering parser state, reentrant callbacks and output. A first comparison using 15 interleaved screenshot trials per build measured 432.5 ms for the prototype and 436.5 ms for the release.
+
+| Platform | Screenshot | Peak footprint | Headless DOM | Peak footprint |
+|---|---:|---:|---:|---:|
+| Kykeon release | 462.3 ms | 644.7 MiB | 394.8 ms | 557.9 MiB |
+| Kykeon terminal experiment | 460.1 ms | 639.0 MiB | 381.3 ms | 557.5 MiB |
+| Apple Container, preloaded | 340.6 ms | 991.2 MiB | 422.9 ms | 982.6 MiB |
+| Apple Container, fresh VM | 719.0 ms | 687.2 MiB | 829.6 ms | 686.9 MiB |
+
+The four-way comparison rotated launch order and used ten screenshot and seven DOM timing trials plus three separate footprint trials per workload and platform. All 92 launches passed. The CSV trial names begin with `tty-verify-`. The prototype saved about 2.2 ms in this screenshot series. It still needs a 92.2 ms reduction to reach 108% of the preloaded Apple time (367.8 ms). The writer remains experimental given its small first-frame impact and the cost of maintaining a second implementation of printable output.
