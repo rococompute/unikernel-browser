@@ -183,3 +183,14 @@ headless DOM,Kykeon/Solo5,read-only archive at 70c8f25,4096,instrumented,writev-
 headless DOM,Apple Container,preloaded files,4096,instrumented,writev-mem2,PASS,410.9,1583.9,978.8
 headless DOM,Kykeon/Solo5,read-only archive at 70c8f25,4096,instrumented,writev-mem2,PASS,369.1,777.2,557.9
 headless DOM,Apple Container,fresh VM,4096,instrumented,writev-mem2,PASS,867.6,980.4,685.4
+screenshot,Kykeon/Solo5,compact browser at 70c8f25,2816,capacity,writevcap1796187393241250000,PASS,446.8,869.6,637.9
+screenshot,Kykeon/Solo5,compact browser at 70c8f25,2256,capacity,writevcap1796187393977735000,PASS,586.7,976.7,736.2
+screenshot,Kykeon/Solo5,compact browser at 70c8f25,2240,capacity,writevcap1796187394803246000,PASS,601.6,974.6,734.2
+screenshot,Kykeon/Solo5,compact browser at 70c8f25,2224,capacity,writevcap1796187395651025000,PASS,589.2,976.8,735.4
+screenshot,Kykeon/Solo5,compact browser at 70c8f25,2208,capacity,writevcap1796187396488449000,FAIL(2),589.5,972.0,732.0
+screenshot,Kykeon/Solo5,compact browser at 70c8f25,2240,capacity,writevcap1796187397322366000,PASS,587.6,975.5,735.0
+screenshot,Kykeon/Solo5,compact browser at 70c8f25,2224,capacity,writevcap1796187398154895000,PASS,610.9,975.6,735.1
+screenshot,Kykeon/Solo5,compact browser at 70c8f25,2240,capacity,writevcap1796187399004113000,PASS,589.1,977.5,737.0
+screenshot,Kykeon/Solo5,compact browser at 70c8f25,2224,capacity,writevcap1796187706359130000,PASS,579.5,973.3,732.9
+screenshot,Kykeon/Solo5,compact browser at 70c8f25,2208,capacity,writevcap1796187707252238000,PASS,577.7,973.1,732.7
+screenshot,Kykeon/Solo5,compact browser at 70c8f25,2208,capacity,writevcap1796187708094646000,FAIL(2),579.0,972.8,733.0
