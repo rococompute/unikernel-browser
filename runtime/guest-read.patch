@@ -1,0 +1,38 @@
+--- a/lx/guest.ml
++++ b/lx/guest.ml
+@@ -6,2 +6,17 @@
+ module Policy = Guest_memory
+ include Soma_published_468ead688f1aa83d40921ff6d8475f185d461524d6ef2f2e23447c77a1bcaa8d
++
++external read_span : int -> int -> string = "lx_peek"
++external read_into_bytes : int -> bytes -> int -> int -> unit = "browser_peek_into"
++
++(* Keep address translation and bounds checking in pieces. Most reads fit
++   one physical span. Split reads share a single result buffer. *)
++let peek address count =
++  let result = ref "" in
++  pieces address count (fun physical offset length ->
++    if length = 0 then () else if length = count then result := read_span physical length
++    else begin
++      if offset = 0 then result := Bytes.unsafe_to_string (Bytes.create count);
++      read_into_bytes physical (Bytes.unsafe_of_string !result) offset length
++    end);
++  !result
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -655,4 +655,15 @@
+ }
+ 
++value browser_peek_into(value addr, value buf, value off, value len)
++{
++    long offset = Long_val(off), length = Long_val(len);
++    CHECK(addr, length);
++    size_t size = caml_string_length(buf);
++    if (offset < 0 || (size_t)offset > size || (size_t)length > size - (size_t)offset)
++        caml_invalid_argument("browser_peek_into");
++    memcpy(Bytes_val(buf) + offset, ADDR(addr), length);
++    return Val_unit;
++}
++
+ value lx_poke(value addr, value buf, value off, value len)
+ {
