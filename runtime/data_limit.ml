@@ -6,58 +6,55 @@ module Browser_data = struct
   module Members = Browser_userns.Members
   type span = { lo:int; hi:int; charged:bool; readonly:bool; stack_guard:bool }
   type view = { start:int; stop:int; backing:int; writable:bool }
-  (* Forks share this sorted array. Updates allocate a new array, so a child
-     retains its snapshot. Overlapping ELF ranges require a linear lookup. *)
-  type spans = { items:span array; disjoint:bool; charged_bytes:int }
+  module Address = Map.Make(Int)
+  (* Fork snapshots share the immutable index. Preserve overlapping ELF ranges
+     in their original order among entries with equal starts. *)
+  type index = Disjoint of span Address.t | Overlapping of span list
+  type spans = { index:index; charged_bytes:int }
   let contribution s = if s.charged then s.hi - s.lo else 0
 
-  let of_list list =
-    let items = Array.of_list list in
-    Array.stable_sort (fun a b -> Int.compare a.lo b.lo) items;
-    let previous_end = ref min_int in
-    let disjoint = Array.for_all (fun s ->
-      let separated = !previous_end <= s.lo && s.lo < s.hi in
-      previous_end := s.hi;
-      separated) items in
-    let charged_bytes = Array.fold_left (fun total s -> total + contribution s) 0 items in
-    {items; disjoint; charged_bytes}
+  let of_list ranges =
+    let ranges = List.stable_sort (fun a b -> Int.compare a.lo b.lo) ranges in
+    let rec build previous tree = function
+      | [] -> Disjoint tree
+      | s::rest when previous <= s.lo && s.lo < s.hi ->
+        build s.hi (Address.add s.lo s tree) rest
+      | _ -> Overlapping ranges in
+    {index=build min_int Address.empty ranges;
+     charged_bytes=List.fold_left (fun sum s -> sum + contribution s) 0 ranges}
 
-  let lower_bound items pred =
-    let rec search lo hi =
-      if lo = hi then lo else
-        let mid = lo + (hi - lo) / 2 in
-        if pred items.(mid) then search lo mid else search (mid + 1) hi in
-    search 0 (Array.length items)
-
-  let splice spans first last replacement =
-    let n = Array.length replacement and items = spans.items in
-    let old_len = Array.length items in
-    let length = old_len - (last - first) + n in
-    let out = if length = 0 then [||] else
-      Array.make length (if n > 0 then replacement.(0) else items.(0)) in
-    Array.blit items 0 out 0 first;
-    Array.blit replacement 0 out first n;
-    Array.blit items last out (first + n) (old_len - last);
-    let total = ref spans.charged_bytes in
-    for i = first to last - 1 do
-      total := !total - contribution items.(i)
-    done;
-    Array.iter (fun s -> total := !total + contribution s) replacement;
-    {items=out; disjoint=spans.disjoint; charged_bytes= !total}
+  let overlaps spans lo hi =
+    match spans.index with
+    | Overlapping ranges -> List.filter (fun s -> s.lo < hi && lo < s.hi) ranges
+    | Disjoint tree ->
+      let rec collect acc seq = match seq () with
+        | Seq.Cons ((start,s), rest) when start < hi -> collect (s::acc) rest
+        | _ -> List.rev acc in
+      let before = match Address.find_last_opt (fun k -> k < lo) tree with
+        | Some (_,s) when lo < s.hi -> [s]
+        | _ -> [] in
+      collect before (Address.to_seq_from lo tree)
 
   let add_span s spans =
-    let items = spans.items in
-    let i = lower_bound items (fun r -> r.lo >= s.lo) in
-    let disjoint = spans.disjoint && s.lo < s.hi &&
-      (i = 0 || items.(i - 1).hi <= s.lo) &&
-      (i = Array.length items || s.hi <= items.(i).lo) in
-    { (splice spans i i [|s|]) with disjoint }
+    let separated tree = match Address.find_last_opt (fun k -> k < s.hi) tree with
+      | Some (_, previous) -> previous.hi <= s.lo
+      | None -> true in
+    match spans.index with
+    | Disjoint tree when s.lo < s.hi && separated tree ->
+      {index=Disjoint (Address.add s.lo s tree);
+       charged_bytes=spans.charged_bytes + contribution s}
+    | _ ->
+      let ranges = match spans.index with
+        | Overlapping ranges -> ranges
+        | Disjoint tree -> Address.bindings tree |> List.map snd in
+      of_list (s::ranges)
 
-  let matches spans addr pred =
-    if spans.disjoint then
-      let i = lower_bound spans.items (fun s -> s.hi > addr) in
-      i < Array.length spans.items && spans.items.(i).lo <= addr && pred spans.items.(i)
-    else Array.exists (fun s -> s.lo <= addr && addr < s.hi && pred s) spans.items
+  let matches spans addr pred = match spans.index with
+    | Overlapping ranges -> List.exists (fun s -> s.lo <= addr && addr < s.hi && pred s) ranges
+    | Disjoint tree ->
+      match Address.find_last_opt (fun k -> k <= addr) tree with
+      | Some (_,s) -> addr < s.hi && pred s
+      | None -> false
 
   type vm = { mutable views:view list; mutable spans:spans;
               lock:Lwt_mutex.t }
@@ -89,18 +86,19 @@ module Browser_data = struct
       let l = max s.lo lo and h = min s.hi hi in
       (if s.lo < l then [{s with hi=l}] else []) @ middle {s with lo=l; hi=h} @
       (if h < s.hi then [{s with lo=h}] else []) in
-    if spans.disjoint then begin
-      let start = lower_bound spans.items (fun s -> s.hi > lo) in
-      let stop = lower_bound spans.items (fun s -> s.lo >= hi) in
-      if stop <= start then spans else
-      let parts = ref [] in
-      for i = stop - 1 downto start do
-        parts := replace spans.items.(i) @ !parts
-      done;
-      splice spans start stop (Array.of_list !parts)
-    end else
-      of_list (Array.fold_right (fun s rest ->
-        if s.lo < hi && lo < s.hi then replace s @ rest else s::rest) spans.items [])
+    match spans.index with
+    | Overlapping ranges ->
+      of_list (List.concat_map (fun s -> if s.lo < hi && lo < s.hi then replace s else [s]) ranges)
+    | Disjoint tree ->
+      match overlaps spans lo hi with
+      | [] -> spans
+      | affected ->
+        let tree,total = List.fold_left (fun (tree,total) s ->
+          List.fold_left (fun (tree,total) r ->
+            Address.add r.lo r tree, total + contribution r)
+            (Address.remove s.lo tree,total - contribution s) (replace s))
+          (tree,spans.charged_bytes) affected in
+        {index=Disjoint tree;charged_bytes=total}
   let remove spans lo hi = cut spans lo hi (fun _ -> [])
   let writable p addr = matches (get p).vm.spans addr (fun s -> s.charged)
   let readonly p addr = matches (get p).vm.spans addr (fun s -> s.readonly)
@@ -363,7 +361,7 @@ module Browser_data = struct
         commit (delta updated) (fun _ -> updated)
       | _ -> (* mremap needs one mapping with the same attributes throughout. *)
         let addr = a 0 and old_end = checked_end (a 0) (a 1) and len = checked_end 0 (a 2) in
-        let parts = Array.fold_right (fun s rest -> if s.lo < old_end && addr < s.hi then s::rest else rest) old.items [] in
+        let parts = overlaps old addr old_end in
         match parts with
         | [] -> fallback th nr
         | [s] when s.lo <= addr && s.hi >= old_end ->
