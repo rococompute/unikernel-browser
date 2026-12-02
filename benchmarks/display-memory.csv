@@ -855,3 +855,95 @@ headless DOM,Apple Container,fresh VM,4096,instrumented,bulk-final-head-linux9,P
 headless DOM,Kykeon/Solo5,read-only archive at 0efaf95,4096,instrumented,bulk-final-head-fast9,PASS,417.8,779.8,560.5
 headless DOM,Apple Container,preloaded files,4096,instrumented,bulk-final-head-warm9,PASS,447.4,1585.5,980.3
 headless DOM,Kykeon/Solo5,read-only archive at c730506,4096,instrumented,bulk-final-head-solo9,PASS,384.6,773.2,554.0
+screenshot,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-screen-solo0,PASS,428.4,,
+screenshot,Apple Container,fresh VM,4096,timing,socket-window-screen-linux0,PASS,712.2,,
+screenshot,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-screen-fast0,PASS,409.8,,
+screenshot,Apple Container,preloaded files,4096,timing,socket-window-screen-warm0,PASS,327.1,,
+screenshot,Apple Container,fresh VM,4096,timing,socket-window-screen-linux1,PASS,703.8,,
+screenshot,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-screen-fast1,PASS,412.9,,
+screenshot,Apple Container,preloaded files,4096,timing,socket-window-screen-warm1,PASS,349.4,,
+screenshot,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-screen-solo1,PASS,428.2,,
+screenshot,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-screen-fast2,PASS,430.9,,
+screenshot,Apple Container,preloaded files,4096,timing,socket-window-screen-warm2,PASS,350.2,,
+screenshot,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-screen-solo2,PASS,423.6,,
+screenshot,Apple Container,fresh VM,4096,timing,socket-window-screen-linux2,PASS,700.8,,
+screenshot,Apple Container,preloaded files,4096,timing,socket-window-screen-warm3,PASS,325.3,,
+screenshot,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-screen-solo3,PASS,447.2,,
+screenshot,Apple Container,fresh VM,4096,timing,socket-window-screen-linux3,PASS,705.6,,
+screenshot,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-screen-fast3,PASS,391.0,,
+screenshot,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-screen-solo4,PASS,422.5,,
+screenshot,Apple Container,fresh VM,4096,timing,socket-window-screen-linux4,PASS,703.9,,
+screenshot,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-screen-fast4,PASS,411.5,,
+screenshot,Apple Container,preloaded files,4096,timing,socket-window-screen-warm4,PASS,337.9,,
+screenshot,Apple Container,fresh VM,4096,timing,socket-window-screen-linux5,PASS,709.3,,
+screenshot,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-screen-fast5,PASS,411.8,,
+screenshot,Apple Container,preloaded files,4096,timing,socket-window-screen-warm5,PASS,327.1,,
+screenshot,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-screen-solo5,PASS,433.9,,
+screenshot,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-screen-fast6,PASS,410.2,,
+screenshot,Apple Container,preloaded files,4096,timing,socket-window-screen-warm6,PASS,329.1,,
+screenshot,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-screen-solo6,PASS,423.0,,
+screenshot,Apple Container,fresh VM,4096,timing,socket-window-screen-linux6,PASS,696.8,,
+screenshot,Apple Container,preloaded files,4096,timing,socket-window-screen-warm7,PASS,328.9,,
+screenshot,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-screen-solo7,PASS,425.9,,
+screenshot,Apple Container,fresh VM,4096,timing,socket-window-screen-linux7,PASS,707.7,,
+screenshot,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-screen-fast7,PASS,408.7,,
+screenshot,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-screen-solo8,PASS,417.2,,
+screenshot,Apple Container,fresh VM,4096,timing,socket-window-screen-linux8,PASS,699.2,,
+screenshot,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-screen-fast8,PASS,413.7,,
+screenshot,Apple Container,preloaded files,4096,timing,socket-window-screen-warm8,PASS,325.0,,
+screenshot,Apple Container,fresh VM,4096,timing,socket-window-screen-linux9,PASS,706.3,,
+screenshot,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-screen-fast9,PASS,417.2,,
+screenshot,Apple Container,preloaded files,4096,timing,socket-window-screen-warm9,PASS,341.2,,
+screenshot,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-screen-solo9,PASS,449.0,,
+screenshot,Kykeon/Solo5,read-only archive at 72d6f61,4096,instrumented,socket-window-screen-fast10,PASS,405.5,873.2,641.5
+screenshot,Apple Container,preloaded files,4096,instrumented,socket-window-screen-warm10,PASS,330.5,1601.4,990.4
+screenshot,Kykeon/Solo5,read-only archive at 86c918c,4096,instrumented,socket-window-screen-solo10,PASS,415.7,860.8,633.1
+screenshot,Apple Container,fresh VM,4096,instrumented,socket-window-screen-linux10,PASS,710.2,967.0,687.4
+screenshot,Apple Container,preloaded files,4096,instrumented,socket-window-screen-warm11,PASS,246.6,1600.2,989.6
+screenshot,Kykeon/Solo5,read-only archive at 86c918c,4096,instrumented,socket-window-screen-solo11,PASS,426.8,869.9,638.2
+screenshot,Apple Container,fresh VM,4096,instrumented,socket-window-screen-linux11,PASS,713.7,965.3,683.4
+screenshot,Kykeon/Solo5,read-only archive at 72d6f61,4096,instrumented,socket-window-screen-fast11,PASS,406.7,873.1,641.4
+screenshot,Kykeon/Solo5,read-only archive at 86c918c,4096,instrumented,socket-window-screen-solo12,PASS,438.4,871.8,640.1
+screenshot,Apple Container,fresh VM,4096,instrumented,socket-window-screen-linux12,PASS,702.7,968.1,687.5
+screenshot,Kykeon/Solo5,read-only archive at 72d6f61,4096,instrumented,socket-window-screen-fast12,PASS,405.3,872.5,640.8
+screenshot,Apple Container,preloaded files,4096,instrumented,socket-window-screen-warm12,PASS,339.7,1598.1,987.5
+headless DOM,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-head-solo0,PASS,386.5,,
+headless DOM,Apple Container,fresh VM,4096,timing,socket-window-head-linux0,PASS,813.0,,
+headless DOM,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-head-fast0,PASS,388.9,,
+headless DOM,Apple Container,preloaded files,4096,timing,socket-window-head-warm0,PASS,424.6,,
+headless DOM,Apple Container,fresh VM,4096,timing,socket-window-head-linux1,PASS,804.2,,
+headless DOM,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-head-fast1,PASS,391.3,,
+headless DOM,Apple Container,preloaded files,4096,timing,socket-window-head-warm1,PASS,421.9,,
+headless DOM,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-head-solo1,PASS,385.2,,
+headless DOM,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-head-fast2,PASS,383.5,,
+headless DOM,Apple Container,preloaded files,4096,timing,socket-window-head-warm2,PASS,421.8,,
+headless DOM,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-head-solo2,PASS,362.7,,
+headless DOM,Apple Container,fresh VM,4096,timing,socket-window-head-linux2,PASS,814.5,,
+headless DOM,Apple Container,preloaded files,4096,timing,socket-window-head-warm3,PASS,416.8,,
+headless DOM,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-head-solo3,PASS,364.5,,
+headless DOM,Apple Container,fresh VM,4096,timing,socket-window-head-linux3,PASS,754.2,,
+headless DOM,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-head-fast3,PASS,385.9,,
+headless DOM,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-head-solo4,PASS,357.6,,
+headless DOM,Apple Container,fresh VM,4096,timing,socket-window-head-linux4,PASS,805.7,,
+headless DOM,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-head-fast4,PASS,357.8,,
+headless DOM,Apple Container,preloaded files,4096,timing,socket-window-head-warm4,PASS,412.5,,
+headless DOM,Apple Container,fresh VM,4096,timing,socket-window-head-linux5,PASS,799.8,,
+headless DOM,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-head-fast5,PASS,384.3,,
+headless DOM,Apple Container,preloaded files,4096,timing,socket-window-head-warm5,PASS,419.0,,
+headless DOM,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-head-solo5,PASS,367.3,,
+headless DOM,Kykeon/Solo5,read-only archive at 72d6f61,4096,timing,socket-window-head-fast6,PASS,384.0,,
+headless DOM,Apple Container,preloaded files,4096,timing,socket-window-head-warm6,PASS,417.2,,
+headless DOM,Kykeon/Solo5,read-only archive at 86c918c,4096,timing,socket-window-head-solo6,PASS,360.9,,
+headless DOM,Apple Container,fresh VM,4096,timing,socket-window-head-linux6,PASS,806.8,,
+headless DOM,Apple Container,preloaded files,4096,instrumented,socket-window-head-warm7,PASS,415.7,1585.1,979.4
+headless DOM,Kykeon/Solo5,read-only archive at 86c918c,4096,instrumented,socket-window-head-solo7,PASS,377.0,779.2,559.9
+headless DOM,Apple Container,fresh VM,4096,instrumented,socket-window-head-linux7,PASS,812.1,984.2,688.4
+headless DOM,Kykeon/Solo5,read-only archive at 72d6f61,4096,instrumented,socket-window-head-fast7,PASS,351.0,772.8,553.5
+headless DOM,Kykeon/Solo5,read-only archive at 86c918c,4096,instrumented,socket-window-head-solo8,PASS,354.4,772.4,553.1
+headless DOM,Apple Container,fresh VM,4096,instrumented,socket-window-head-linux8,PASS,797.3,979.4,684.7
+headless DOM,Kykeon/Solo5,read-only archive at 72d6f61,4096,instrumented,socket-window-head-fast8,PASS,365.8,773.5,554.5
+headless DOM,Apple Container,preloaded files,4096,instrumented,socket-window-head-warm8,PASS,411.7,1591.1,986.0
+headless DOM,Apple Container,fresh VM,4096,instrumented,socket-window-head-linux9,PASS,835.2,985.0,688.3
+headless DOM,Kykeon/Solo5,read-only archive at 72d6f61,4096,instrumented,socket-window-head-fast9,PASS,349.5,772.2,553.2
+headless DOM,Apple Container,preloaded files,4096,instrumented,socket-window-head-warm9,PASS,424.3,1592.8,987.4
+headless DOM,Kykeon/Solo5,read-only archive at 86c918c,4096,instrumented,socket-window-head-solo9,PASS,356.7,772.3,553.3

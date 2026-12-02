@@ -270,3 +270,20 @@ Revision `0efaf95` links a 64-byte AArch64 copy loop for bulk transfers and Arm'
 The final-build comparison rotated the four configurations and took ten screenshot and seven DOM timing samples per configuration. Peak host footprints use three separate samples per workload and configuration. All 92 launches passed and appear under `bulk-final-` in the CSV. The screenshot remains 49.8% slower than preloaded Apple Container in this batch. Its 8% threshold was 339.8 ms. A preceding comparison of the prototype measured preloaded Apple at 349.4 ms, so the percentage gap is sensitive to the reference run.
 
 A Linux arm64 test checked 166,912 copy/fill pairs across alignments, lengths, and page boundaries, with guard pages and a read-only source. The release guest passed the runtime, static exec and PIE exec tests with both archive storage modes. Both standard and compact guests linked successfully.
+
+### X11 socket writes during the first frame
+
+Chromium connected to Xvfb in 27.6 ms on Kykeon and 20.4 ms in the preloaded Apple Container. Waiting for Xvfb's explicit readiness signal gave an earlier readiness timestamp on both systems, but did not improve the verified screenshot. Most of the time difference arose after Xvfb accepted connections.
+
+In eight instrumented Kykeon launches, a median 1,062 vectored writes on Unix streams either returned a short count or made no progress. Revision `72d6f61` lets a writable pathname stream accept up to 208 KiB of queued data in one vectored write. The 64 KiB threshold still controls when a stream becomes writable again. A five-way interleaved screenshot test gave median times of 432.6, 417.6, 411.2 and 406.6 ms for the original, 208 KiB, 512 KiB and 2 MiB limits. The two larger settings both reached 648.5 MiB peak footprint, compared with 640.8 MiB at 208 KiB. The release uses 208 KiB. In a control that waited for the calculator background before requesting the full screenshot and verifying its digits, the same change reduced time from 408.8 to 401.2 ms.
+
+| Platform | Screenshot | Peak footprint | Headless DOM | Peak footprint |
+|---|---:|---:|---:|---:|
+| Kykeon, previous release | 427.1 ms | 638.2 MiB | 364.5 ms | 553.3 MiB |
+| Kykeon, larger socket writes | 411.7 ms | 641.4 MiB | 384.3 ms | 553.5 MiB |
+| Apple Container, preloaded | 329.0 ms | 989.6 MiB | 419.0 ms | 986.0 MiB |
+| Apple Container, fresh VM | 704.8 ms | 687.4 MiB | 805.7 ms | 688.3 MiB |
+
+All 92 launches passed. The CSV records the ten screenshot and seven DOM timing runs plus three separate footprint runs per workload and configuration under `socket-window-`. The screenshot improved by 15.4 ms and headless DOM regressed by 19.8 ms in this batch. At the preloaded reference's 355.3 ms threshold, the screenshot still needs a 56.3 ms reduction. Both workloads met the peak-footprint target. The updated guest also passed runtime, static exec and PIE exec checks in both archive modes.
+
+A separate change on local branch `experiment/socket-payloads` (`8fcec38`) cut a four-vector 64 KiB synthetic stream round trip from 87.9 to 45.1 microseconds. The full screenshot improved in one comparison and regressed in another, so this change remains experimental.
