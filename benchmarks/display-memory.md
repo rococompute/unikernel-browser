@@ -287,3 +287,20 @@ In eight instrumented Kykeon launches, a median 1,062 vectored writes on Unix st
 All 92 launches passed. The CSV records the ten screenshot and seven DOM timing runs plus three separate footprint runs per workload and configuration under `socket-window-`. The screenshot improved by 15.4 ms and headless DOM regressed by 19.8 ms in this batch. At the preloaded reference's 355.3 ms threshold, the screenshot still needs a 56.3 ms reduction. Both workloads met the peak-footprint target. The updated guest also passed runtime, static exec and PIE exec checks in both archive modes.
 
 A separate change on local branch `experiment/socket-payloads` (`8fcec38`) cut a four-vector 64 KiB synthetic stream round trip from 87.9 to 45.1 microseconds. The full screenshot improved in one comparison and regressed in another, so this change remains experimental.
+
+### Receiving full X11 images
+
+With the 208 KiB write limit, eight instrumented screenshot runs recorded a median 262 pathname-stream `recvfrom` calls before frame verification. These calls consumed 24,911,468 bytes and left only 1,040 cumulative bytes queued after reads. Large image transfers usually emptied the socket. At `327c82e`, a writable stream can accept up to 2 MiB, enough for an 800×600 image at four bytes per pixel. A scalar read or receive that empties a queue containing at least 512 KiB also releases the buffer's backing allocation. The writable threshold remains 64 KiB. In eight further instrumented runs the median fell to 57 receives, with 26,827,404 bytes consumed. Vectored writes fell from 1,470 to 1,290.
+
+Twelve alternating screenshot timings per variant and three separate footprint measurements gave 407.7 ms and 640.6 MiB for the 208 KiB limit. At 2 MiB, retaining the backing allocation gave 399.1 ms and 650.1 MiB. Releasing it after a large receive drained the queue gave 399.3 ms and 645.0 MiB.
+
+| Platform | Screenshot | Peak footprint | Headless DOM | Peak footprint |
+|---|---:|---:|---:|---:|
+| Kykeon, 208 KiB limit | 409.2 ms | 641.6 MiB | 358.0 ms | 553.6 MiB |
+| Kykeon, 2 MiB limit and buffer release | 404.0 ms | 643.9 MiB | 359.2 ms | 553.4 MiB |
+| Apple Container, preloaded | 324.5 ms | 990.7 MiB | 411.7 ms | 981.0 MiB |
+| Apple Container, fresh VM | 703.5 ms | 684.5 MiB | 811.2 ms | 688.3 MiB |
+
+The release comparison passed all 92 launches. The CSV records ten screenshot and seven DOM timing trials plus three footprint trials per workload and configuration under `socket-drain-`. The screenshot remains 24.5% slower than preloaded Apple Container, or 53.5 ms above the 8% threshold. The guest runtime and both exec tests passed with default and forced block extents. The pathname stream test checked partial writes, backpressure, a receive of almost 2 MiB and a successful retry with byte-for-byte verification.
+
+In a separate check, adding one-vCPU topology files to the guest archive removed one of Chromium's two CPU initialization errors. Across ten interleaved screenshot timings per archive, the median changed from 404.3 to 406.6 ms. The release keeps the existing archive.
