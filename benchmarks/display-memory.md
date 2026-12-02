@@ -171,3 +171,21 @@ An isolated build of the Solo5 cross-compiler used OCaml 5.5.2 and the same Kyke
 The table uses eleven interleaved launches per compiler and three separate footprint launches. The contemporaneous Apple Container medians were 332.5 ms / 992.0 MiB with preloaded files and 701.9 ms / 684.7 MiB in fresh VMs. Flambda reduced footprint by 14.6 MiB without improving screenshot time. Compiling Kykeon's `lx` library with Flambda `-O3` in a separate fifteen-launch comparison took 488.6 ms against 478.6 ms for classic, with peak footprints of 648.3 and 639.8 MiB. These measurements retain the classic release compiler.
 
 An allocator variant that reused unchanged free-list tails during coalescing gave 449.2 ms versus 451.3 ms for the release, with peak footprints of 644.1 and 637.8 MiB. This tradeoff did not justify changing the release allocator.
+
+## Host copy-on-write for shared archive mappings
+
+The experimental branch `experiment/hvf-shared-file-copy` at `09f1684` uses macOS copy-on-write for eligible large, read-only shared file mappings. Aligning archive entries to the host's 16 KiB page size lets the tender copy full pages this way. The guest still owns the destination mapping. Runtime tests checked reads, writes through a file descriptor, shared aliases, visibility across fork, and alias lifetime after unmapping.
+
+| Platform and archive | Screenshot | Peak footprint | Headless DOM | Peak footprint |
+|---|---:|---:|---:|---:|
+| Kykeon release, original archive | 474.7 ms | 638.0 MiB | 420.3 ms | 557.9 MiB |
+| Kykeon release, aligned archive | 472.1 ms | 640.4 MiB | 422.7 ms | 557.5 MiB |
+| Kykeon experiment, aligned archive | 468.7 ms | 613.6 MiB | 415.5 ms | 534.2 MiB |
+| Apple Container, preloaded files | 350.9 ms | 991.7 MiB | 447.2 ms | 981.4 MiB |
+| Apple Container, fresh VM | 725.6 ms | 686.0 MiB | 839.7 ms | 685.1 MiB |
+
+Each launch used one vCPU and 4 GiB. The table gives median times across ten screenshot or seven headless timing trials per configuration. Peak host physical footprint uses three separate launches per workload and configuration. All 115 launches passed. Rows prefixed with `sharedbranch-` in the CSV identify these trials.
+
+Against the release with the same aligned archive, copy-on-write saved 26.8 MiB for screenshots and 23.3 MiB for headless DOM. Screenshot time improved by 3.4 ms in this batch. The timing difference varied across experiments. In an eight-trial probe of Chromium's 20.1 MiB resource pack, the median first mapping fell from 4.27 to 2.29 ms, while subsequently touching every page rose from 0.03 to 1.52 ms. This moves some work to first access. The experiment remains off the release branch.
+
+The experimental screenshot still took 33.6% longer than preloaded Apple Container. Reaching the 8% time target in this comparison requires 379.0 ms or less, a further 89.7 ms reduction. Headless time and both footprint measurements already meet the target.

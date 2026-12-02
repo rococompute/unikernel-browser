@@ -428,3 +428,118 @@ headless DOM,Kykeon/Solo5,read-only archive at 3b1442b,4096,instrumented,forkban
 headless DOM,Apple Container,preloaded files,4096,instrumented,forkband-head-m2,PASS,428.6,1585.8,981.0
 headless DOM,Kykeon/Solo5,read-only archive at 3b1442b,4096,instrumented,forkband-head-m2,PASS,381.9,776.7,557.6
 headless DOM,Apple Container,fresh VM,4096,instrumented,forkband-head-m2,PASS,808.0,979.2,684.7
+screenshot,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-solo0,PASS,541.6,,
+screenshot,Apple Container,fresh VM,4096,timing,sharedbranch-linux0,PASS,732.7,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-exp0,PASS,519.1,,
+screenshot,Apple Container,preloaded files,4096,timing,sharedbranch-warm0,PASS,350.5,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-aligned0,PASS,489.7,,
+screenshot,Apple Container,fresh VM,4096,timing,sharedbranch-linux1,PASS,736.4,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-exp1,PASS,462.1,,
+screenshot,Apple Container,preloaded files,4096,timing,sharedbranch-warm1,PASS,283.1,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-aligned1,PASS,464.2,,
+screenshot,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-solo1,PASS,482.3,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-exp2,PASS,468.3,,
+screenshot,Apple Container,preloaded files,4096,timing,sharedbranch-warm2,PASS,351.3,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-aligned2,PASS,461.8,,
+screenshot,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-solo2,PASS,464.6,,
+screenshot,Apple Container,fresh VM,4096,timing,sharedbranch-linux2,PASS,711.5,,
+screenshot,Apple Container,preloaded files,4096,timing,sharedbranch-warm3,PASS,349.3,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-aligned3,PASS,486.1,,
+screenshot,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-solo3,PASS,449.0,,
+screenshot,Apple Container,fresh VM,4096,timing,sharedbranch-linux3,PASS,719.9,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-exp3,PASS,462.7,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-aligned4,PASS,469.3,,
+screenshot,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-solo4,PASS,474.8,,
+screenshot,Apple Container,fresh VM,4096,timing,sharedbranch-linux4,PASS,727.4,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-exp4,PASS,475.4,,
+screenshot,Apple Container,preloaded files,4096,timing,sharedbranch-warm4,PASS,357.8,,
+screenshot,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-solo5,PASS,432.8,,
+screenshot,Apple Container,fresh VM,4096,timing,sharedbranch-linux5,PASS,724.9,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-exp5,PASS,461.9,,
+screenshot,Apple Container,preloaded files,4096,timing,sharedbranch-warm5,PASS,345.9,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-aligned5,PASS,499.6,,
+screenshot,Apple Container,fresh VM,4096,timing,sharedbranch-linux6,PASS,713.7,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-exp6,PASS,469.1,,
+screenshot,Apple Container,preloaded files,4096,timing,sharedbranch-warm6,PASS,353.0,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-aligned6,PASS,471.5,,
+screenshot,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-solo6,PASS,466.2,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-exp7,PASS,476.0,,
+screenshot,Apple Container,preloaded files,4096,timing,sharedbranch-warm7,PASS,356.8,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-aligned7,PASS,472.7,,
+screenshot,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-solo7,PASS,500.0,,
+screenshot,Apple Container,fresh VM,4096,timing,sharedbranch-linux7,PASS,724.2,,
+screenshot,Apple Container,preloaded files,4096,timing,sharedbranch-warm8,PASS,348.4,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-aligned8,PASS,453.8,,
+screenshot,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-solo8,PASS,475.7,,
+screenshot,Apple Container,fresh VM,4096,timing,sharedbranch-linux8,PASS,732.6,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-exp8,PASS,478.2,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-aligned9,PASS,482.1,,
+screenshot,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-solo9,PASS,474.6,,
+screenshot,Apple Container,fresh VM,4096,timing,sharedbranch-linux9,PASS,726.2,,
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-exp9,PASS,466.7,,
+screenshot,Apple Container,preloaded files,4096,timing,sharedbranch-warm9,PASS,357.4,,
+screenshot,Kykeon/Solo5,read-only archive at 4ce4e72,4096,instrumented,sharedbranch-solo10,PASS,481.6,875.8,644.1
+screenshot,Apple Container,fresh VM,4096,instrumented,sharedbranch-linux10,PASS,728.8,968.2,686.8
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,instrumented,sharedbranch-exp10,PASS,468.0,813.7,611.5
+screenshot,Apple Container,preloaded files,4096,instrumented,sharedbranch-warm10,PASS,360.5,1598.3,987.7
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,instrumented,sharedbranch-aligned10,PASS,503.6,882.5,647.1
+screenshot,Apple Container,fresh VM,4096,instrumented,sharedbranch-linux11,PASS,718.3,967.6,686.0
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,instrumented,sharedbranch-exp11,PASS,461.2,818.2,613.6
+screenshot,Apple Container,preloaded files,4096,instrumented,sharedbranch-warm11,PASS,258.7,1602.3,991.8
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,instrumented,sharedbranch-aligned11,PASS,467.0,875.1,640.0
+screenshot,Kykeon/Solo5,read-only archive at 4ce4e72,4096,instrumented,sharedbranch-solo11,PASS,465.1,869.7,638.0
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,instrumented,sharedbranch-exp12,PASS,474.9,817.7,615.4
+screenshot,Apple Container,preloaded files,4096,instrumented,sharedbranch-warm12,PASS,256.9,1602.7,991.7
+screenshot,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,instrumented,sharedbranch-aligned12,PASS,471.5,873.2,640.4
+screenshot,Kykeon/Solo5,read-only archive at 4ce4e72,4096,instrumented,sharedbranch-solo12,PASS,457.1,866.6,634.9
+screenshot,Apple Container,fresh VM,4096,instrumented,sharedbranch-linux12,PASS,728.6,965.3,685.8
+headless DOM,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-head-solo0,PASS,409.7,,
+headless DOM,Apple Container,fresh VM,4096,timing,sharedbranch-head-linux0,PASS,833.9,,
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-head-exp0,PASS,440.7,,
+headless DOM,Apple Container,preloaded files,4096,timing,sharedbranch-head-warm0,PASS,456.8,,
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-head-aligned0,PASS,429.3,,
+headless DOM,Apple Container,fresh VM,4096,timing,sharedbranch-head-linux1,PASS,851.3,,
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-head-exp1,PASS,406.3,,
+headless DOM,Apple Container,preloaded files,4096,timing,sharedbranch-head-warm1,PASS,441.4,,
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-head-aligned1,PASS,398.4,,
+headless DOM,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-head-solo1,PASS,420.3,,
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-head-exp2,PASS,415.5,,
+headless DOM,Apple Container,preloaded files,4096,timing,sharedbranch-head-warm2,PASS,435.3,,
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-head-aligned2,PASS,397.7,,
+headless DOM,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-head-solo2,PASS,408.8,,
+headless DOM,Apple Container,fresh VM,4096,timing,sharedbranch-head-linux2,PASS,839.7,,
+headless DOM,Apple Container,preloaded files,4096,timing,sharedbranch-head-warm3,PASS,451.3,,
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-head-aligned3,PASS,416.2,,
+headless DOM,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-head-solo3,PASS,421.5,,
+headless DOM,Apple Container,fresh VM,4096,timing,sharedbranch-head-linux3,PASS,837.5,,
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-head-exp3,PASS,446.4,,
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-head-aligned4,PASS,436.9,,
+headless DOM,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-head-solo4,PASS,422.1,,
+headless DOM,Apple Container,fresh VM,4096,timing,sharedbranch-head-linux4,PASS,841.0,,
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-head-exp4,PASS,428.6,,
+headless DOM,Apple Container,preloaded files,4096,timing,sharedbranch-head-warm4,PASS,471.8,,
+headless DOM,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-head-solo5,PASS,427.5,,
+headless DOM,Apple Container,fresh VM,4096,timing,sharedbranch-head-linux5,PASS,849.9,,
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-head-exp5,PASS,408.0,,
+headless DOM,Apple Container,preloaded files,4096,timing,sharedbranch-head-warm5,PASS,423.8,,
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-head-aligned5,PASS,427.4,,
+headless DOM,Apple Container,fresh VM,4096,timing,sharedbranch-head-linux6,PASS,753.3,,
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,timing,sharedbranch-head-exp6,PASS,398.5,,
+headless DOM,Apple Container,preloaded files,4096,timing,sharedbranch-head-warm6,PASS,447.2,,
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,timing,sharedbranch-head-aligned6,PASS,422.7,,
+headless DOM,Kykeon/Solo5,read-only archive at 4ce4e72,4096,timing,sharedbranch-head-solo6,PASS,404.9,,
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,instrumented,sharedbranch-head-exp7,PASS,420.1,724.2,534.2
+headless DOM,Apple Container,preloaded files,4096,instrumented,sharedbranch-head-warm7,PASS,424.4,1583.9,978.7
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,instrumented,sharedbranch-head-aligned7,PASS,387.0,776.8,557.1
+headless DOM,Kykeon/Solo5,read-only archive at 4ce4e72,4096,instrumented,sharedbranch-head-solo7,PASS,395.2,776.9,557.9
+headless DOM,Apple Container,fresh VM,4096,instrumented,sharedbranch-head-linux7,PASS,833.4,979.3,684.0
+headless DOM,Apple Container,preloaded files,4096,instrumented,sharedbranch-head-warm8,PASS,433.1,1587.5,982.3
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,instrumented,sharedbranch-head-aligned8,PASS,417.3,783.3,563.2
+headless DOM,Kykeon/Solo5,read-only archive at 4ce4e72,4096,instrumented,sharedbranch-head-solo8,PASS,424.1,782.9,563.6
+headless DOM,Apple Container,fresh VM,4096,instrumented,sharedbranch-head-linux8,PASS,755.4,980.2,685.1
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,instrumented,sharedbranch-head-exp8,PASS,396.5,717.2,528.3
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 4ce4e72,4096,instrumented,sharedbranch-head-aligned9,PASS,395.4,777.2,557.5
+headless DOM,Kykeon/Solo5,read-only archive at 4ce4e72,4096,instrumented,sharedbranch-head-solo9,PASS,391.9,777.0,557.8
+headless DOM,Apple Container,fresh VM,4096,instrumented,sharedbranch-head-linux9,PASS,847.6,983.5,688.1
+headless DOM,Kykeon/Solo5,16 KiB-aligned archive at 09f1684,4096,instrumented,sharedbranch-head-exp9,PASS,420.4,724.5,534.6
+headless DOM,Apple Container,preloaded files,4096,instrumented,sharedbranch-head-warm9,PASS,443.3,1586.4,981.4
