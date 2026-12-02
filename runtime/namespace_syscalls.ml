@@ -9,9 +9,8 @@ module Browser_credentials = struct
   let controls = Handles.create 8
   let proc_dir = lazy (Vfs.mk (Vfs.Dir (Hashtbl.create 0)) 0o40555)
   let root_groups = lazy (Vfs.new_file ~mode:0o100444 "allow\n")
-  let path th =
+  let path th path =
     let a = reg th in
-    let path = Guest.cstring (a 1) in
     let cwd = if not (Filename.is_relative path) || s32 (a 0) = -100 then
         th.proc.process_state.Process.proc_cwd
       else match get_fd th.proc (s32 (a 0)) with
@@ -120,17 +119,16 @@ module Browser_credentials = struct
   (* A held proc directory is a capability. After chroot, allow only the
      operations used to audit the caller's own descriptors through that fd.
      Absolute paths and AT_FDCWD are always rooted in the new empty directory. *)
-  let proc_fd_path th =
+  let proc_fd_path th raw =
     let a = reg th in
-    let raw = Guest.cstring (a 1) in
     if not (Filename.is_relative raw) || List.mem ".." (String.split_on_char '/' raw)
     then None else match get_fd th.proc (s32 (a 0)) with
     | Some {obj={k=Dirh _; opath=("/proc" | "/proc/self/fd" as cwd); _}; _} ->
       Some (Vfs.normalize ~cwd raw)
     | _ -> None
 
-  let sealed_path th nr =
-    match nr, proc_fd_path th with
+  let sealed_path nr proc_fd =
+    match nr, proc_fd with
     | 56, Some "/proc/self/fd" | 79, Some "/proc/self/task" -> true
     | 79, Some name when Filename.dirname name = "/proc/self/fd" -> true
     | _ -> false
@@ -310,12 +308,12 @@ module Browser_credentials = struct
 
   external allocated_file_range : Guest.ctx -> int -> bool = "browser_allocated_file_range" [@@noalloc]
 
-  let handle fallback th nr =
+  let dispatch fallback th nr raw normalized proc_fd =
     let a = reg th in
     let member = lookup th.proc in
     match nr, member with
-    | (48 | 56 | 78 | 79), Some ns when ns.fs.root <> None && not (sealed_path th nr) ->
-      let raw = Guest.cstring (a 1) in
+    | (48 | 56 | 78 | 79), Some ns when ns.fs.root <> None && not (sealed_path nr (Lazy.force proc_fd)) ->
+      let raw = Lazy.force raw in
       if nr = 56 && raw = "." && a 2 land (lnot 0xa4000) = 0 then
         (match get_fd th.proc (s32 (a 0)) with
          | Some {obj={k=Dirh (node, _); _}; _} when node == Lazy.force proc_dir ->
@@ -326,7 +324,7 @@ module Browser_credentials = struct
       else ret (-2)
     | 221, Some ns when ns.fs.root <> None -> ret (-13)
     | 56, None when a 2 land (3 lor 0x40 lor 0x200 lor 0x600000) = 0 &&
-        (Guest.cstring (a 1) = "/proc/self/fd" || proc_fd_path th = Some "/proc/self/fd") ->
+        (Lazy.force raw = "/proc/self/fd" || Lazy.force proc_fd = Some "/proc/self/fd") ->
       open_fd_directory th (a 2)
     (* libc reserves private anonymous thread stacks with MAP_STACK, then
        enables the usable part with mprotect. Allocate pages on first use. *)
@@ -337,9 +335,9 @@ module Browser_credentials = struct
     | 220, None when allowed_clone (a 0) ->
       let ns = fresh ~pid_admin:(a 0 land pid_flag <> 0) 1 1000 1000 false in
       Lwt.with_value pending (Some (th.proc, ns, a 0 land pid_flag <> 0)) (fun () -> fallback th nr)
-    | (48 | 56 | 79), _ when List.mem (path th) ["/proc/self/ns/user"; "/proc/self/ns/pid"] ||
-        (member = None && path th = "/proc/self/setgroups") ->
-      let name = path th in
+    | (48 | 56 | 79), _ when List.mem (Lazy.force normalized) ["/proc/self/ns/user"; "/proc/self/ns/pid"] ||
+        (member = None && Lazy.force normalized = "/proc/self/setgroups") ->
+      let name = Lazy.force normalized in
       let node = if name = "/proc/self/setgroups" then Lazy.force root_groups
         else if name = "/proc/self/ns/pid" then
           (match (ids th.proc).space with Some space -> space.node | None -> Lazy.force boot_pid_ns)
@@ -355,7 +353,7 @@ module Browser_credentials = struct
          Guest.set_u32 (buf + 16) node.mode;
          Guest.set_u32 (buf + 20) 1;
          Guest.set_u64 (buf + 48) (Vfs.size node); ret 0)
-    | 79, _ when path th = "/proc/self/task" ->
+    | 79, _ when Lazy.force normalized = "/proc/self/task" ->
         let buf = a 2 in
         Guest.memset buf 0 128;
         Guest.set_u32 (buf + 16) 0o40555;
@@ -501,7 +499,7 @@ module Browser_credentials = struct
         ret (match Hashtbl.find_opt procs parent with
           | Some p -> pid_for th.proc (ids p) | None -> if (ids th.proc).space = None then parent else 0)
       | 96 -> Lwt.map (fun rc -> if rc < 0 then rc else thread_id th) (fallback th nr)
-      | 78 when path th = "/proc/self/exe" -> fallback th nr
+      | 78 when Lazy.force normalized = "/proc/self/exe" -> fallback th nr
       | 293 | 435 -> ret (-38)
       | 278 | 99 | 214 -> fallback th nr
       | 222 ->
@@ -588,10 +586,10 @@ module Browser_credentials = struct
            nested.no_new_privs <- ns.no_new_privs;
            attach th.proc nested; ret 0
          | _ -> ret (-1))
-      | 48 when field (path th) <> None -> ret 0
+      | 48 when field (Lazy.force normalized) <> None -> ret 0
       | 48 when a 2 land 2 = 0 -> fallback th nr
       | 56 ->
-        let name = path th and flags = a 2 in
+        let name = Lazy.force normalized and flags = a 2 in
         if !trace then Logs.info (fun m -> m "userns[%d] open %S" th.tid name);
         if name = "/proc/self/stat" && (ids th.proc).space <> None && flags land 3 = 0 then
           let comm = Filename.basename th.proc.process_state.Process.proc_exe in
@@ -614,8 +612,8 @@ module Browser_credentials = struct
           | None -> ret (-2) | Some key ->
           let f, fd = fd_for th name flags Null in
           Handles.replace controls f (ns, key); ret fd)
-      | 79 when (match proc_fd_path th with Some p -> Filename.dirname p = "/proc/self/fd" | None -> false) ->
-        (match int_of_string_opt (Filename.basename (path th)) with
+      | 79 when (match Lazy.force proc_fd with Some p -> Filename.dirname p = "/proc/self/fd" | None -> false) ->
+        (match int_of_string_opt (Filename.basename (Lazy.force normalized)) with
          | Some fd when get_fd th.proc fd <> None ->
            with_reg th 0 fd (fun () -> with_reg th 1 (a 2) (fun () -> fallback th 80))
          | _ -> ret (-2))
@@ -631,4 +629,14 @@ module Browser_credentials = struct
             fallback th nr
           | _ -> ret (-1))
       | _ -> ret (-1)
+
+  (* All path checks for one syscall read the same guest bytes. Force the
+     directory lookup only on branches that need a normalized path. *)
+  let handle fallback th nr =
+    match nr with
+    | 48 | 56 | 78 | 79 ->
+      let raw = lazy (Guest.cstring (reg th 1)) in
+      dispatch fallback th nr raw (lazy (path th (Lazy.force raw)))
+        (lazy (proc_fd_path th (Lazy.force raw)))
+    | _ -> dispatch fallback th nr (lazy "") (lazy "") (lazy None)
 end
