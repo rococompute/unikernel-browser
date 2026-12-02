@@ -228,3 +228,11 @@ Experimental commit `f19a5cb` on `experiment/terminal-ascii` renders ordinary pr
 | Apple Container, fresh VM | 719.0 ms | 687.2 MiB | 829.6 ms | 686.9 MiB |
 
 The four-way comparison rotated launch order and used ten screenshot and seven DOM timing trials plus three separate footprint trials per workload and platform. All 92 launches passed. The CSV trial names begin with `tty-verify-`. The prototype saved about 2.2 ms in this screenshot series. It still needs a 92.2 ms reduction to reach 108% of the preloaded Apple time (367.8 ms). The writer remains experimental given its small first-frame impact and the cost of maintaining a second implementation of printable output.
+
+### Event scans and wakeups
+
+Across eight verified first-frame launches, Kykeon made a median 20,732 epoll scans and visited 58,915 watched entries. A median 90.6% of scans returned no events. The scans consumed 6.84 ms in total, including their instrumentation. A separate eight-run trace counted a median 7,794 global notifications. The synchronous portion of the outermost broadcasts consumed 0.97 ms per launch. Waiters can resume later, so this latter figure excludes deferred callbacks.
+
+A prototype ran the existing wait policy directly before binding its pending Lwt promise. Fifteen interleaved timing launches per build gave 447.4 ms for the prototype versus 444.5 ms for release. Three separate footprint trials per build gave 638.2 and 634.8 MiB respectively. All 36 launches rendered the expected frame. The native and bytecode wait tests could not build against the modified generated module because Kykeon's test projection detected a stale source map. The prototype was discarded.
+
+A third eight-run diagnostic classified each interval from a guest user-mode trap until the next entry to user mode by its preceding trap. The largest median intervals by category were mmap (49.7 ms), clone (43.3 ms), epoll_pwait (38.2 ms), mprotect (32.7 ms), and data aborts handled outside the native file pager (29.6 ms). These intervals include scheduling and deferred work that happens before any guest thread next enters user mode. They locate where to instrument further and cannot establish that a syscall handler consumed the entire interval. The measurement ended before printing the diagnostic report.
