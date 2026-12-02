@@ -1,5 +1,7 @@
 # Chromium time and memory on Apple M4 Pro
 
+The [guest scheduling comparison](#guest-scheduling-and-namespace-child-startup) at `fe23be2` measured 336.7 ms to the first verified frame on Kykeon and 317.1 ms on preloaded Apple Container. Median peak VM-process footprints were 653.7 and 990.2 MiB. An independent repeat measured a 5.7% screenshot time gap.
+
 At revision `a87c490`, a fresh Kykeon/Solo5 guest took a median 828 ms to produce a verified screenshot. Apple Container took 720 ms in a fresh Linux VM and 338 ms when the guest had preloaded browser and display files. The same host ran all three cases with one vCPU, 4 GiB of configured VM RAM, a fresh browser profile, and the same arm64 ungoogled Chromium 156.0.8078.79 binary.
 
 | Workload | Platform and storage state | Median time | Median peak VM-process footprint | Median peak sampled VM-process RSS |
@@ -327,3 +329,29 @@ Four further Kykeon launches paired the smaller trace with kernel counters in 5 
 Three release experiments retained the original full-frame verifier. Supplying a dynamic-linker cache built from the 97 staged libraries gave 404.5 ms versus 394.7 ms without it over ten interleaved timings per case. Direct guest string-length traversal and reusing the existing guest read path for C strings gave 397.8 and 399.6 ms versus 398.5 ms over twelve timings per case. A shorter high-page translation path gave 395.6 versus 396.4 ms. Polling devices at most once per 25 or 100 microseconds while the guest had runnable work gave 392.0 and 395.1 ms versus 392.0 ms with ordinary polling. The release keeps its existing behavior.
 
 The [phase and Chromium event measurements](renderer-startup.csv) record each launch. For the [2 MiB trace configuration](chromium-startup-trace.json), copy the file into the guest and launch Chromium with `--trace-config-file=/path/to/chromium-startup-trace.json --trace-startup-format=json`. The trace writes to `/tmp/starttrace` after the configured second. Collect it after verifying the frame.
+
+### Guest scheduling and namespace child startup
+
+Four traces of the previous runtime recorded each cooperative yield made by the main thread of the renderer displaying the calculator. During its 69.0–72.2 ms initialization, the thread yielded three times and waited 63.4–66.7 ms before it could continue. That accounted for 91–92% of the interval. The runtime granted each thread up to 640 guest traps per turn. Other runnable threads could use that allowance for operations of very different cost.
+
+At `fe23be2`, the runtime checks the elapsed time every 32 traps. Once a turn has lasted 250 microseconds, the thread yields if the scheduler has paused work ready to run. A thread still yields at the original trap-count limit. This is a cooperative scheduling budget, so an individual guest operation can take longer. In four traces of the updated runtime, cumulative renderer yield time during initialization had a median of 37.8 ms, down from 63.7 ms. One updated trace spent 240.0 ms waiting. Ordinary untraced launches determine the benchmark result.
+
+Shorter scheduling turns initially exposed an intermittent failure before Chromium received the zygote boot message. Revision `297317b` uses the existing private-page snapshot when a new namespace child can use copy-on-write. Its regression test launches a child, changes a private mapping in the parent, wakes the child through a pipe and checks that the child reads the original value. The runtime, static exec and PIE exec tests passed with default archive mappings and forced block extents. The standard guest entry point and the compact guest configured with 2,816 MiB also produced the expected JavaScript DOM and exited successfully.
+
+| Platform | Verified screenshot | Peak footprint | Headless DOM | Peak footprint |
+|---|---:|---:|---:|---:|
+| Kykeon, preceding release | 396.2 ms | 642.4 MiB | 363.3 ms | 553.7 MiB |
+| Kykeon, elapsed-time scheduling | 336.7 ms | 653.7 MiB | 389.0 ms | 553.6 MiB |
+| Apple Container, preloaded | 317.1 ms | 990.2 MiB | 405.0 ms | 979.5 MiB |
+| Apple Container, fresh VM | 691.1 ms | 684.3 MiB | 789.9 ms | 686.1 MiB |
+
+All 164 launches in the four-way comparison passed. Each configuration had 20 screenshot timings, 15 DOM timings, and three separate footprint measurements per workload. Versus the preceding Kykeon release, the screenshot improved by 15.0%, its peak footprint increased by 11.3 MiB, and headless DOM took 25.7 ms longer. Against preloaded Apple Container, Kykeon was 6.2% slower for screenshots and 4.0% faster for headless DOM. Its median peak footprints were 34.0% and 43.5% lower. The slowest individual Kykeon timings were 490.9 ms for a screenshot and 498.3 ms for DOM.
+
+A second comparison alternated Kykeon and preloaded Apple Container in fresh VMs, running the DOM series first. All 80 launches passed, with 17 timing runs and three footprint runs per platform and workload.
+
+| Workload | Kykeon | Preloaded Apple Container | Kykeon peak footprint | Apple peak footprint |
+|---|---:|---:|---:|---:|
+| Verified screenshot | 341.1 ms | 322.7 ms | 616.5 MiB | 989.6 MiB |
+| Headless DOM | 383.7 ms | 403.8 ms | 577.8 MiB | 978.2 MiB |
+
+Both comparisons meet the target of median elapsed time and peak footprint at most 8% above preloaded Apple Container for each workload. Both used one vCPU, 4 GiB of configured RAM and fresh browser profiles. The CSV contains all 244 measurements under `timeslice-` and `timeslice-repeat-`. Minimum bootable RAM and performance over a multi-tab session are separate measurements.
