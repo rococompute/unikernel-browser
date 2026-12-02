@@ -268,3 +268,83 @@ screenshot,Kykeon/Solo5,408 files preloaded at 3453c20,4096,instrumented,open-sa
 screenshot,Apple Container,408 files preloaded at 3453c20,4096,instrumented,open-same-preload8,PASS,354.5,1612.2,988.9
 screenshot,Apple Container,408 files preloaded at 3453c20,4096,instrumented,open-same-preload9,PASS,325.9,1615.5,992.1
 screenshot,Kykeon/Solo5,408 files preloaded at 3453c20,4096,instrumented,open-same-preload9,PASS,431.6,1192.3,640.6
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,dispatch-old0,PASS,437.2,,
+screenshot,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-solo0,PASS,435.6,,
+screenshot,Apple Container,preloaded files,4096,timing,dispatch-warm0,PASS,319.2,,
+screenshot,Apple Container,fresh VM,4096,timing,dispatch-linux0,PASS,694.5,,
+screenshot,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-solo1,PASS,445.0,,
+screenshot,Apple Container,preloaded files,4096,timing,dispatch-warm1,PASS,320.4,,
+screenshot,Apple Container,fresh VM,4096,timing,dispatch-linux1,PASS,697.6,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,dispatch-old1,PASS,443.0,,
+screenshot,Apple Container,preloaded files,4096,timing,dispatch-warm2,PASS,327.4,,
+screenshot,Apple Container,fresh VM,4096,timing,dispatch-linux2,PASS,694.6,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,dispatch-old2,PASS,452.8,,
+screenshot,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-solo2,PASS,436.7,,
+screenshot,Apple Container,fresh VM,4096,timing,dispatch-linux3,PASS,709.7,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,dispatch-old3,PASS,438.7,,
+screenshot,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-solo3,PASS,433.9,,
+screenshot,Apple Container,preloaded files,4096,timing,dispatch-warm3,PASS,324.2,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,dispatch-old4,PASS,443.6,,
+screenshot,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-solo4,PASS,434.3,,
+screenshot,Apple Container,preloaded files,4096,timing,dispatch-warm4,PASS,328.7,,
+screenshot,Apple Container,fresh VM,4096,timing,dispatch-linux4,PASS,690.1,,
+screenshot,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-solo5,PASS,441.7,,
+screenshot,Apple Container,preloaded files,4096,timing,dispatch-warm5,PASS,332.4,,
+screenshot,Apple Container,fresh VM,4096,timing,dispatch-linux5,PASS,695.8,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,dispatch-old5,PASS,457.3,,
+screenshot,Apple Container,preloaded files,4096,timing,dispatch-warm6,PASS,324.6,,
+screenshot,Apple Container,fresh VM,4096,timing,dispatch-linux6,PASS,696.2,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,dispatch-old6,PASS,448.0,,
+screenshot,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-solo6,PASS,437.4,,
+screenshot,Apple Container,fresh VM,4096,timing,dispatch-linux7,PASS,701.6,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,dispatch-old7,PASS,436.2,,
+screenshot,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-solo7,PASS,443.1,,
+screenshot,Apple Container,preloaded files,4096,timing,dispatch-warm7,PASS,243.1,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,dispatch-old8,PASS,447.2,,
+screenshot,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-solo8,PASS,435.9,,
+screenshot,Apple Container,preloaded files,4096,timing,dispatch-warm8,PASS,328.7,,
+screenshot,Apple Container,fresh VM,4096,timing,dispatch-linux8,PASS,689.8,,
+screenshot,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-solo9,PASS,438.4,,
+screenshot,Apple Container,preloaded files,4096,timing,dispatch-warm9,PASS,241.5,,
+screenshot,Apple Container,fresh VM,4096,timing,dispatch-linux9,PASS,701.9,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,dispatch-old9,PASS,466.7,,
+screenshot,Apple Container,preloaded files,4096,timing,dispatch-warm10,PASS,326.6,,
+screenshot,Apple Container,fresh VM,4096,timing,dispatch-linux10,PASS,694.3,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,dispatch-old10,PASS,444.7,,
+screenshot,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-solo10,PASS,436.4,,
+screenshot,Apple Container,fresh VM,4096,instrumented,dispatch-linux11,PASS,734.5,967.7,684.3
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,instrumented,dispatch-old11,PASS,462.7,879.1,644.7
+screenshot,Kykeon/Solo5,read-only archive at d26dbbe,4096,instrumented,dispatch-solo11,PASS,435.8,869.6,637.9
+screenshot,Apple Container,preloaded files,4096,instrumented,dispatch-warm11,PASS,324.2,1601.2,990.9
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,instrumented,dispatch-old12,PASS,437.1,869.3,637.6
+screenshot,Kykeon/Solo5,read-only archive at d26dbbe,4096,instrumented,dispatch-solo12,PASS,436.6,871.4,639.6
+screenshot,Apple Container,preloaded files,4096,instrumented,dispatch-warm12,PASS,253.5,1602.3,992.1
+screenshot,Apple Container,fresh VM,4096,instrumented,dispatch-linux12,PASS,703.7,972.9,690.1
+screenshot,Kykeon/Solo5,read-only archive at d26dbbe,4096,instrumented,dispatch-solo13,PASS,475.3,878.3,644.0
+screenshot,Apple Container,preloaded files,4096,instrumented,dispatch-warm13,PASS,321.0,1598.7,988.1
+screenshot,Apple Container,fresh VM,4096,instrumented,dispatch-linux13,PASS,694.2,969.4,688.1
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,instrumented,dispatch-old13,PASS,435.5,875.7,641.4
+headless DOM,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-head-t0,PASS,370.6,,
+headless DOM,Apple Container,fresh VM,4096,timing,dispatch-head-t0,PASS,786.1,,
+headless DOM,Apple Container,preloaded files,4096,timing,dispatch-head-t0,PASS,347.6,,
+headless DOM,Apple Container,fresh VM,4096,timing,dispatch-head-t1,PASS,796.7,,
+headless DOM,Apple Container,preloaded files,4096,timing,dispatch-head-t1,PASS,409.5,,
+headless DOM,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-head-t1,PASS,374.8,,
+headless DOM,Apple Container,preloaded files,4096,timing,dispatch-head-t2,PASS,410.6,,
+headless DOM,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-head-t2,PASS,403.4,,
+headless DOM,Apple Container,fresh VM,4096,timing,dispatch-head-t2,PASS,791.6,,
+headless DOM,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-head-t3,PASS,376.9,,
+headless DOM,Apple Container,fresh VM,4096,timing,dispatch-head-t3,PASS,794.7,,
+headless DOM,Apple Container,preloaded files,4096,timing,dispatch-head-t3,PASS,396.4,,
+headless DOM,Apple Container,fresh VM,4096,timing,dispatch-head-t4,PASS,794.8,,
+headless DOM,Apple Container,preloaded files,4096,timing,dispatch-head-t4,PASS,406.5,,
+headless DOM,Kykeon/Solo5,read-only archive at d26dbbe,4096,timing,dispatch-head-t4,PASS,404.1,,
+headless DOM,Kykeon/Solo5,read-only archive at d26dbbe,4096,instrumented,dispatch-head-m0,PASS,367.6,777.2,557.9
+headless DOM,Apple Container,fresh VM,4096,instrumented,dispatch-head-m0,PASS,819.0,980.5,686.1
+headless DOM,Apple Container,preloaded files,4096,instrumented,dispatch-head-m0,PASS,408.8,1584.2,979.1
+headless DOM,Apple Container,fresh VM,4096,instrumented,dispatch-head-m1,PASS,800.6,983.9,688.1
+headless DOM,Apple Container,preloaded files,4096,instrumented,dispatch-head-m1,PASS,406.5,1584.8,979.8
+headless DOM,Kykeon/Solo5,read-only archive at d26dbbe,4096,instrumented,dispatch-head-m1,PASS,396.2,782.8,563.5
+headless DOM,Apple Container,preloaded files,4096,instrumented,dispatch-head-m2,PASS,326.3,1588.7,983.6
+headless DOM,Kykeon/Solo5,read-only archive at d26dbbe,4096,instrumented,dispatch-head-m2,PASS,397.3,783.3,563.8
+headless DOM,Apple Container,fresh VM,4096,instrumented,dispatch-head-m2,PASS,836.1,985.9,689.3

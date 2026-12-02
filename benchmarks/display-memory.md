@@ -115,3 +115,14 @@ The same [arm64 Linux probe](startup-costs.c) ran in six fresh guests per platfo
 | 64 sequential pthread creations and joins | 0.51 ms | 0.23 ms |
 
 A separate control repeated the arithmetic loop 40 times in each guest. By the eleventh loop the medians over four launches were 10.70 ms on Kykeon and 10.66 ms on Linux. Warming each guest with 24 loops before launching the browser still gave screenshot medians of 435.7 ms on Kykeon and 335.9 ms on preloaded Linux. The warm-up itself cost another 267 and 256 ms respectively. These controls distinguish transient CPU speed from process and syscall overhead. The microbenchmark timings cannot be added together to predict browser startup.
+
+## Socket dispatch during startup
+
+Revision `d26dbbe` checks a descriptor's type before searching the packet endpoint table. Ordinary file reads and writes can skip that search. The runtime and packet regression tests passed with both default archive mapping and forced block extents. In eleven interleaved timing trials per build, the verified Xvfb screenshot took 436.7 ms against 444.7 ms on the preceding runtime (`3453c20`), a 1.8% improvement. The medians of three separate peak host footprint measurements were 639.6 and 641.4 MiB respectively.
+
+| Workload | Kykeon time / peak host footprint | Fresh Apple Container | Preloaded Apple Container |
+|---|---:|---:|---:|
+| Xvfb screenshot | 436.7 ms / 639.6 MiB | 695.8 ms / 688.1 MiB | 324.6 ms / 990.9 MiB |
+| Headless DOM | 376.9 ms / 563.5 MiB | 794.7 ms / 688.1 MiB | 406.5 ms / 979.8 MiB |
+
+The screenshot remained 34.5% slower than preloaded Linux. At that reference time, the 8% goal requires 350.6 ms or less. The headless DOM and both peak footprint measurements met their respective targets. Timing medians use eleven launches per screenshot case and five launches per DOM case. Each memory median uses three additional launches. All cases used one vCPU and 4 GiB per guest. [Individual trials](display-memory.csv)
