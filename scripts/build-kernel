@@ -31,6 +31,11 @@ with (build / "kykeon-build.lock").open("a") as lock:
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime/compact-layout.patch")],
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
+    memory = project / "runtime/aarch64"
+    for source_file, flags, obj in (("memcpy.c", ["-O2", "-ffreestanding"], "browser_memcpy.o"),
+                                    ("memset.S", ["-Dmemset=__wrap_memset"], "browser_memset.o")):
+        subprocess.run([*opam, "aarch64-solo5-none-static-cc", *flags, "-c",
+                        memory / source_file, "-o", tree / obj], check=True)
     vdso = project / "runtime/vdso"
     subprocess.run([*opam, "aarch64-solo5-none-static-cc", "-O2", "-ffreestanding", "-fPIC",
                     "-fno-stack-protector", "-c", vdso / "clock.c", "-o", build / "browser_vdso.o"], check=True)
@@ -81,7 +86,9 @@ with (build / "kykeon-build.lock").open("a") as lock:
     flags = rules.read_text()
     if flags.count(link) != 1:
         sys.exit("Kykeon link flags changed; check the browser kernel alignment")
-    rules.write_text(flags.replace(link, link + ' -cclib "-Wl,-z,max-page-size=16384"'))
+    memory_flags = (' -cclib %{dep:browser_memcpy.o} -cclib %{dep:browser_memset.o}'
+                    ' -cclib "-Wl,--wrap=memcpy,--wrap=memset,-z,max-page-size=16384"')
+    rules.write_text(flags.replace(link, link + memory_flags))
     subprocess.run([*opam, "dune", "build", "--root", ".", "--profile", "release", "_build/solo5/agent.hvt"],
                    cwd=tree, check=True)
     with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as tmp:
