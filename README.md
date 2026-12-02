@@ -35,6 +35,17 @@ Run `scripts/bench-startup` on the Apple Silicon host after building the browser
 
 The two Apple Container cases use one vCPU and 4 GiB of memory. In `resident`, Linux has just extracted the browser. In `evicted`, the benchmark asks Linux to discard file pages for the browser, libraries, shared data and fixture. It checks the entire Chromium executable with `mincore` before timing either case. The host filesystem cache can stay warm in all three cases.
 
+At commit `538b62f`, Kykeon ran the sandboxed JavaScript fixture within 10% of resident Apple Container in two consecutive runs on an Apple M4 Pro. Each row gives the median of nine fresh launches per case, measured with `scripts/bench-startup --runs 9`.
+
+| Run | Kykeon / Solo5 | Apple Container, resident | Apple Container, evicted | Gap vs. resident |
+|---|---:|---:|---:|---:|
+| First | 400 ms | 366 ms | 833 ms | 9.3% |
+| Repeat | 394 ms | 364 ms | 803 ms | 8.2% |
+
+Three changes reduced work during launch. Indexing guest memory ranges saved a median 14.7 ms over 15 paired launches. Traversing memory pieces directly saved 10.1 ms over 13 pairs. Reusing a pathname across namespace checks in the same syscall saved 7.9 ms over 13 pairs. Each comparison used the preceding Solo5 build as its baseline.
+
+### Earlier measurements
+
 On an Apple M4 Pro at commit `fade8d3`, median launch-to-exit times for the offline fixture were:
 
 | Trials per case | Kykeon / Solo5 | Apple Container, resident | Apple Container, evicted |
