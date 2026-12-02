@@ -193,3 +193,23 @@ The experimental screenshot still took 33.6% longer than preloaded Apple Contain
 ### Where the remaining screenshot time goes
 
 Eight additional screenshot launches instrumented the release guest and host runner. From the guest's startup marker to its first verified frame, the median interval was 474.7 ms. The runner spent 471.0 ms inside Apple's `hv_vcpu_run` and 3.8 ms outside it, across a median 4,035 returns. The guest independently recorded 208.8 ms in user mode. The median per-run difference between time inside the hypervisor call and guest user-mode time was 261.8 ms. That interval includes guest kernel execution, hypervisor work and any descheduling while inside the call. The measurement bounds the potential savings from optimizing the host runner's outer loop. A breakdown of guest kernel execution during startup would narrow the remaining search.
+
+Eight further first-frame runs compared host wall time, host runner thread CPU time, and Hypervisor.framework's vCPU execution counter between the same two markers. The ARM counter returns Mach absolute-time units. On this M4 Pro the conversion was 125/3 ns per tick.
+
+| Median per-run measurement | Time |
+|---|---:|
+| Wall time | 459.8 ms |
+| Host runner thread CPU time | 459.6 ms |
+| Framework-reported vCPU execution | 403.7 ms |
+| Time inside the run call beyond reported vCPU execution | 52.6 ms |
+| Wall time beyond runner thread CPU time | 0.24 ms |
+
+Host scheduling delays were small in this series. The 52.6 ms residual cannot be attributed to a particular hypervisor operation using these counters alone.
+
+### Guest allocation during first-frame startup
+
+In eight instrumented launches the OCaml guest runtime allocated a median 129.1 million minor-heap words (about 985 MiB cumulatively), with 3,335 minor collections and nine major cycles. A separate eight-launch series timed the collector hooks and measured 9.6 ms in minor collection and 9.9 ms in major slices. The allocations are cumulative traffic across startup. Peak host footprint is measured separately.
+
+Raising OCaml's two custom-block memory ratios to 500 gave 458.6 ms and 641.9 MiB against 454.7 ms and 647.3 MiB with the release settings. These medians use seven interleaved timing trials and three additional footprint trials per configuration. Every run verified the first frame. The release keeps its existing settings.
+
+A synchronous allocation probe around guest syscall dispatch recorded 16.3 million words in write, 12.8 million in clone, 10.3 million in recvmsg, and 10.2 million in epoll_pwait in one representative launch. The probe counts allocation before each dispatch returns its promise. It does not include later work after a blocked syscall resumes. These observations favor tracing the sources of temporary allocations within the handlers over tuning collector thresholds.
