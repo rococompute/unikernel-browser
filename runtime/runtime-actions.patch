@@ -1,12 +1,16 @@
 --- a/lx/kernel_runtime.ml
 +++ b/lx/kernel_runtime.ml
-@@ -1250,8 +1250,39 @@
+@@ -1250,8 +1250,49 @@
      ('a1, 'a2) effects -> ('a1, 'a2) action_type -> unit Soma_handles.promise
      Soma_effect.entry **)
  
 +(* Run synchronous actions until the policy requests a thread scope or a wait. *)
  let perform e initial =
 -  Soma_effect.export (perform_program e initial)
++  (* Other runnable threads can wait behind hundreds of expensive guest traps.
++     Check elapsed time every 32 traps and retain the count limit for cheap ones. *)
++  let deadline () = Int64.add (Mirage_mtime.elapsed_ns ()) 250_000L in
++  let expires = ref (deadline ()) in
 +  let rec run current =
 +    match Gradual_rt.check current with
 +    | Runtime_done -> Lwt.return_unit
@@ -14,8 +18,14 @@
 +    | Runtime_pause next -> Lwt.bind (e.pause ()) (fun () -> run next)
 +    | Runtime_await (promise, next) -> Lwt.bind promise (fun result -> run (next result))
 +    | Runtime_async (body, next) -> e.async (fun () -> run body); run next
-+    | Runtime_start (config, thread) -> run (start config thread)
-+    | Runtime_loop (config, thread, remaining) -> run (loop_step config thread remaining)
++    | Runtime_start (config, thread) ->
++      expires := deadline ();
++      run (start config thread)
++    | Runtime_loop (config, thread, remaining) ->
++      let remaining =
++        if remaining land 31 = 0 && remaining <> 0 && Lwt.paused_count () > 0 &&
++           Mirage_mtime.elapsed_ns () >= !expires then 0 else remaining in
++      run (loop_step config thread remaining)
 +    | Runtime_step (config, thread, remaining) -> run (step config thread remaining)
 +    | Runtime_alive (thread, next) -> run (next (e.alive thread))
 +    | Runtime_has_pending (thread, next) -> run (next (e.pending thread))
@@ -41,7 +51,7 @@
  
  (** val run :
      ('a1, 'a2) effects -> runtime_config -> 'a1 -> unit Soma_handles.promise
-@@ -1264,9 +1295,7 @@
+@@ -1264,9 +1305,7 @@
      ('a1, 'a2) effects -> runtime_config -> 'a1 -> unit Soma_effect.entry **)
  
  let spawn_thread e config thread =
