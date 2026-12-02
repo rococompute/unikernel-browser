@@ -11,7 +11,6 @@ module Browser_unix = struct
   }
 
   let endpoints = ref []
-  let has_socket_nodes = ref false
   let pipe n = { pbuf = Buffer.create 128; readers = n; writers = n; pgen = 0 }
   let name e = match e.address with None -> "" | Some (_, path) -> path
 
@@ -55,7 +54,6 @@ module Browser_unix = struct
       else begin
         let node = Vfs.new_file ~mode:(0o140000 lor (0o777 land lnot process.process_state.Process.proc_umask)) "" in
         Vfs.add parent leaf node;
-        has_socket_nodes := true;
         e.address <- Some (node, path);
         0
       end
@@ -103,24 +101,6 @@ module Browser_unix = struct
       if e.file.fl land 0x800 <> 0 then ret (Option.value (take ()) ~default:(-11))
       else Lwt.map (function `Ok fd -> fd | _ -> -4) (wait_until th take)
 
-  (* A bound pathname survives close. Mark its VFS inode (also for stat)
-     and reject ordinary opens even after the last socket descriptor closes. *)
-  let opens_socket th =
-    let a = reg th in
-    let path = Guest.cstring (a 1) in
-    let base =
-      if not (Filename.is_relative path) || s32 (a 0) = -100 then
-        Some th.proc.process_state.Process.proc_cwd
-      else match get_fd th.proc (s32 (a 0)) with
-        | Some { obj = { k = Dirh _; opath; _ }; _ } -> Some opath
-        | _ -> None in
-    match base with
-    | None -> false
-    | Some cwd ->
-      match Vfs.lookup ~follow:(a 2 land 0x20000 = 0) ~cwd path with
-      | Some node -> node.mode land 0o170000 = 0o140000
-      | None -> false
-
   (* A nonblocking stream can accept only the free bytes in its pipe.
      X11 retries large writes, so gathering the entire iovec before testing
      capacity can copy the same megabytes on every retry. *)
@@ -159,8 +139,7 @@ module Browser_unix = struct
           (Sockpair { rx = pipe 1; tx = pipe 1; creator_pid = pid }) in
         ignore (remember file pid);
         ret (install_fd ~cloexec:(flags land 0x80000 <> 0) th.proc file)
-    end else if nr = 56 && !has_socket_nodes && a 2 land (0x200000 lor 0x10000) = 0
-           && (a 2 land 0xc0 <> 0xc0) && opens_socket th then ret (-6)
+    end
     else if !endpoints = [] then fallback th nr
     else match nr with
     | 57 | 436 ->

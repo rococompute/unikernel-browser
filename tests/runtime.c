@@ -785,6 +785,13 @@ int main(int argc, char **argv) {
     struct stat meta;
     CHECK(stat(addr.sun_path, &meta) == 0 && S_ISSOCK(meta.st_mode));
     CHECK(open(addr.sun_path, O_RDWR) == -1 && errno == ENXIO);
+    CHECK(open(addr.sun_path, O_CREAT | O_EXCL | O_RDWR, 0600) == -1 && errno == EEXIST);
+    CHECK(open(addr.sun_path, O_RDONLY | O_DIRECTORY) == -1 && errno == ENOTDIR);
+    const char *alias = "/tmp/socket-alias";
+    CHECK(symlink(addr.sun_path, alias) == 0);
+    CHECK(open(alias, O_RDONLY) == -1 && errno == ENXIO);
+    CHECK(open(alias, O_RDONLY | O_NOFOLLOW) == -1 && errno == ELOOP);
+    CHECK(unlink(alias) == 0);
 
     pid_t pid = fork();
     CHECK(pid >= 0);
