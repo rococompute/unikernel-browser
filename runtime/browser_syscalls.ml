@@ -207,8 +207,9 @@ let syscall th number =
     let result = if limit_output <> 0 &&
         (readonly limit_output || readonly (limit_output + 15)) then ret (-14)
       else Browser_data.handle (Browser_credentials.handle browser_syscall) th number in
-    let result = if List.mem number [24;57;93;94;221;436] then
-      Lwt.map (fun rc -> Browser_packets.sweep (); rc) result else result in
+    let result = match number with
+      | 24 | 57 | 93 | 94 | 221 | 436 -> Lwt.map (fun rc -> Browser_packets.sweep (); rc) result
+      | _ -> result in
     if not !trace || number <> 212 then result else
     let msg = reg th 1 in
     Lwt.map (fun count ->

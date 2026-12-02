@@ -158,7 +158,8 @@ module Browser_packets = struct
 
   let handle fallback th nr =
     let a = reg th in
-    if nr = 199 && a 0 = 1 && List.mem (a 1 land 15) [1;5] then begin
+    match nr with
+    | 199 when a 0 = 1 && List.mem (a 1 land 15) [1;5] ->
       let stream = a 1 land 15 = 1 in
       let out = a 3 in
       Lwt.map (fun rc ->
@@ -169,17 +170,20 @@ module Browser_packets = struct
             Endpoints.replace endpoints fd.obj { rx; tx; stream } in
           attach out left right; attach (out + 4) right left
         end; rc) (fallback th nr)
-    end else if not (List.mem nr [63;64;65;66;206;207;208;209;211;212]) then fallback th nr
-    else match get_fd th.proc (a 0) with None -> fallback th nr | Some fd ->
-      match Endpoints.find_opt endpoints fd.obj, fd.obj.k with
-      | Some ep, Sockpair sock when nr = 208 || nr = 209 ->
-        if a 1 <> 1 || a 2 <> 16 then fallback th nr
-        else if nr = 208 then
-          if a 4 < 4 then ret (-22) else (ep.rx.passcred <- Guest.get_u32 (a 3) <> 0; ret 0)
-        else let n = min 4 (Guest.get_u32 (a 4)) in
-          let bytes = Bytes.make 4 '\000' in
-          Bytes.set_int32_le bytes 0 (if ep.rx.passcred then 1l else 0l);
-          Guest.poke (a 3) (Bytes.sub_string bytes 0 n); Guest.set_u32 (a 4) n; ret 0
-      | Some ep, Sockpair sock -> io th nr fd.obj ep sock.rx sock.tx
-      | _ -> fallback th nr
+    | 63 | 64 | 65 | 66 | 206 | 207 | 208 | 209 | 211 | 212 ->
+      (match get_fd th.proc (a 0) with
+       | Some { obj = ({ k = Sockpair sock; _ } as obj); _ } ->
+         (match Endpoints.find_opt endpoints obj with
+          | Some ep when nr = 208 || nr = 209 ->
+            if a 1 <> 1 || a 2 <> 16 then fallback th nr
+            else if nr = 208 then
+              if a 4 < 4 then ret (-22) else (ep.rx.passcred <- Guest.get_u32 (a 3) <> 0; ret 0)
+            else let n = min 4 (Guest.get_u32 (a 4)) in
+              let bytes = Bytes.make 4 '\000' in
+              Bytes.set_int32_le bytes 0 (if ep.rx.passcred then 1l else 0l);
+              Guest.poke (a 3) (Bytes.sub_string bytes 0 n); Guest.set_u32 (a 4) n; ret 0
+          | Some ep -> io th nr obj ep sock.rx sock.tx
+          | None -> fallback th nr)
+       | _ -> fallback th nr)
+    | _ -> fallback th nr
 end
