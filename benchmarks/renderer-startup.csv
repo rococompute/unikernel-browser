@@ -1,0 +1,41 @@
+platform,trial,trace_buffer,navigation_start_ms,response_end_ms,inline_script_start_ms,context_ready_ms,draw_commands_end_ms,verified_frame_ms,renderer_init_ms,browser_pre_main_loop_ms,profile_creation_ms,ozone_gpu_init_ms
+Kykeon/Solo5,1,disabled,184.696,219.996,305.296,305.496,319.396,390.696,,,,
+Kykeon/Solo5,2,disabled,188.717,237.217,303.117,303.317,330.917,395.878,,,,
+Kykeon/Solo5,3,disabled,186.682,223.782,298.082,298.382,309.282,394.645,,,,
+Kykeon/Solo5,4,disabled,188.927,237.727,303.927,304.127,331.827,396.843,,,,
+Kykeon/Solo5,5,disabled,185.332,234.232,299.932,300.132,328.132,392.971,,,,
+Kykeon/Solo5,6,disabled,188.525,223.825,320.325,320.525,330.225,414.697,,,,
+Kykeon/Solo5,7,disabled,185.438,233.538,299.438,299.638,327.938,392.766,,,,
+Kykeon/Solo5,8,disabled,187.619,222.519,333.119,333.319,349.319,421.839,,,,
+"Apple Container, preloaded",1,disabled,117.225,155.425,182.125,182.325,188.225,242.139,,,,
+"Apple Container, preloaded",2,disabled,112.934,150.934,179.334,179.734,182.134,229.116,,,,
+"Apple Container, preloaded",3,disabled,116.415,153.615,187.215,187.415,193.315,237.263,,,,
+"Apple Container, preloaded",4,disabled,115.845,153.345,183.345,186.945,189.045,238.841,,,,
+"Apple Container, preloaded",5,disabled,116.556,156.056,188.556,188.756,196.256,242.273,,,,
+"Apple Container, preloaded",6,disabled,117.798,155.598,177.998,178.198,188.798,232.422,,,,
+"Apple Container, preloaded",7,disabled,118.804,156.904,182.704,182.904,189.604,238.993,,,,
+"Apple Container, preloaded",8,disabled,117.441,155.541,182.341,182.441,188.941,235.75,,,,
+Kykeon/Solo5,1,default,193.403,,,,385.403,448.059,120.56,108.38,35.538,45.1
+Kykeon/Solo5,2,default,195.538,,,,369.938,457.688,118.539,108.444,35.479,45.688
+Kykeon/Solo5,3,default,193.35,,,,386.95,483.858,120.548,108.16,35.484,44.868
+Kykeon/Solo5,4,default,195.061,,,,387.261,469.289,118.833,107.787,35.314,45.266
+Kykeon/Solo5,5,default,193.674,,,,403.374,475.284,126.548,109.029,35.477,45.955
+Kykeon/Solo5,6,default,199.922,,,,385.722,456.549,119.083,109.379,35.622,46.188
+"Apple Container, preloaded",1,default,123.26,,,,206.66,254.885,10.757,86.191,32.207,1.257
+"Apple Container, preloaded",2,default,131.542,,,,214.142,265.999,13.789,91.821,32.259,0.718
+"Apple Container, preloaded",3,default,119.359,,,,205.559,250.608,10.919,83.184,31.134,2.874
+"Apple Container, preloaded",4,default,115.869,,,,197.469,241.421,10.38,84.737,30.55,3.049
+"Apple Container, preloaded",5,default,117.055,,,,215.755,252.186,10.406,83.995,31.612,2.758
+"Apple Container, preloaded",6,default,118.684,,,,200.384,251.146,12.035,84.913,29.943,6.93
+Kykeon/Solo5,1,2 MiB,196.499,,,,333.799,417.821,65.299,109.563,36.575,22.03
+Kykeon/Solo5,2,2 MiB,196.276,,,,333.876,405.833,68.671,108.086,35.527,22.213
+Kykeon/Solo5,3,2 MiB,194.289,,,,353.689,425.755,76.665,108.464,35.304,21.996
+Kykeon/Solo5,4,2 MiB,196.678,,,,352.878,425.072,77.612,108.718,35.441,22.429
+Kykeon/Solo5,5,2 MiB,194.682,,,,351.482,423.277,79.72,109.267,35.457,22.245
+Kykeon/Solo5,6,2 MiB,197.909,,,,350.809,424.299,77.98,110.308,36.067,23.483
+"Apple Container, preloaded",1,2 MiB,117.498,,,,214.598,251.542,10.917,83.461,32.207,2.076
+"Apple Container, preloaded",2,2 MiB,122.507,,,,199.607,248.123,10.827,84.358,31.057,3.216
+"Apple Container, preloaded",3,2 MiB,122.832,,,,203.932,254.932,12.396,87.182,32.815,2.125
+"Apple Container, preloaded",4,2 MiB,117.046,,,,199.846,243.296,10.321,84.011,29.131,1.259
+"Apple Container, preloaded",5,2 MiB,121.082,,,,202.082,252.492,10.706,83.682,30.911,2.917
+"Apple Container, preloaded",6,2 MiB,118.647,,,,200.947,251.676,8.23,83.927,29.359,2.992

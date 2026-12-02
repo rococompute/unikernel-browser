@@ -1,0 +1,9 @@
+{
+  "startup_duration": 1,
+  "result_file": "/tmp/starttrace",
+  "trace_config": {
+    "record_mode": "record-until-full",
+    "included_categories": ["startup", "loading", "blink.user_timing"],
+    "trace_buffer_size_in_kb": 2048
+  }
+}

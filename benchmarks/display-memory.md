@@ -304,3 +304,26 @@ Twelve alternating screenshot timings per variant and three separate footprint m
 The release comparison passed all 92 launches. The CSV records ten screenshot and seven DOM timing trials plus three footprint trials per workload and configuration under `socket-drain-`. The screenshot remains 24.5% slower than preloaded Apple Container, or 53.5 ms above the 8% threshold. The guest runtime and both exec tests passed with default and forced block extents. The pathname stream test checked partial writes, backpressure, a receive of almost 2 MiB and a successful retry with byte-for-byte verification.
 
 In a separate check, adding one-vCPU topology files to the guest archive removed one of Chromium's two CPU initialization errors. Across ten interleaved screenshot timings per archive, the median changed from 404.3 to 406.6 ms. The release keeps the existing archive.
+
+### Renderer startup before the calculator appears
+
+Eight launches per platform recorded the page's navigation timing, entry to its inline script, creation of its 2D canvas context, and submission of its last drawing command. The observer checked a pixel before requesting the full X11 image and verifying both digits. These diagnostic timings use a different observer from the release benchmark.
+
+| Elapsed phase, median per launch | Kykeon | Preloaded Apple Container |
+|---|---:|---:|
+| Launch to navigation start | 187.2 ms | 116.9 ms |
+| Navigation start to document response end | 42.6 ms | 38.1 ms |
+| Response end to inline script entry | 70.3 ms | 27.6 ms |
+| Script entry to canvas context ready | 0.2 ms | 0.2 ms |
+| Context ready to drawing commands submitted | 21.8 ms | 6.2 ms |
+| Draw submission to verified pixels | 68.2 ms | 46.9 ms |
+
+The intervals measure elapsed time and include time other threads run. Across a separate six launches per platform and trace configuration, Chromium's navigation event identified the renderer handling the calculator URL. Its main thread spent a median 119.8 ms inside `RenderThreadImpl::Init` on Kykeon and 10.8 ms on preloaded Linux with the default trace buffer. Four additional Kykeon traces correlated the interval with the tracing service's 209,723,392-byte anonymous mapping. That one mapping consumed about 50 ms. Four runs of the ordinary screenshot workload had no corresponding mapping.
+
+A 2 MiB recording buffer retained the startup events in all twelve traces. The tracing service's anonymous allocation shrank to 2,105,344 bytes and took less than 1 ms. Renderer initialization then measured **77.1 ms on Kykeon and 10.8 ms on preloaded Linux**. The browser's pre-main-loop startup measured 109.0 and 84.0 ms, including 35.5 and 31.0 ms creating the profile. The GPU platform initialization event measured 22.2 and 2.5 ms. These events span multiple threads and processes and can overlap. The smaller buffer still affects the workload. Release comparisons continue to use ordinary untraced launches.
+
+Four further Kykeon launches paired the smaller trace with kernel counters in 5 ms buckets. Complete buckets inside renderer initialization covered 60–75 ms per launch. The calculator renderer's main thread spent 0.9–2.8 ms executing guest instructions in those buckets. All guest threads together spent 25.5–33.6 ms there, including 13.9–14.1 ms in the browser process. Synchronous syscall dispatch across all threads accounted for 21.7–26.6 ms. Epoll waits, socket operations and mappings each contributed. These counters do not identify when the renderer was runnable or which dependency it awaited. Kykeon's thread CPU clock currently follows the monotonic clock, so Chromium's per-thread CPU durations cannot answer that question.
+
+Three release experiments retained the original full-frame verifier. Supplying a dynamic-linker cache built from the 97 staged libraries gave 404.5 ms versus 394.7 ms without it over ten interleaved timings per case. Direct guest string-length traversal and reusing the existing guest read path for C strings gave 397.8 and 399.6 ms versus 398.5 ms over twelve timings per case. A shorter high-page translation path gave 395.6 versus 396.4 ms. Polling devices at most once per 25 or 100 microseconds while the guest had runnable work gave 392.0 and 395.1 ms versus 392.0 ms with ordinary polling. The release keeps its existing behavior.
+
+The [phase and Chromium event measurements](renderer-startup.csv) record each launch. For the [2 MiB trace configuration](chromium-startup-trace.json), copy the file into the guest and launch Chromium with `--trace-config-file=/path/to/chromium-startup-trace.json --trace-startup-format=json`. The trace writes to `/tmp/starttrace` after the configured second. Collect it after verifying the frame.
