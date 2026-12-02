@@ -353,6 +353,48 @@ struct browser_boot_view {
 #define browser_boot_view hvt_boot_info
 #endif
 
+/* Standalone browser builds can still use the v2 headers installed before
+ * extent support. Never issue the hypercall to a tender missing the feature. */
+#ifndef HVT_FEATURE_BLOCK_EXTENTS
+#define HVT_FEATURE_BLOCK_EXTENTS (1U << 5)
+#define HVT_HYPERCALL_BLOCK_EXTENT 11
+#define HVT_BLOCK_EXTENT_SIZE 65536u
+struct hvt_hc_block_extent { uint64_t handle, offset, gpa; };
+#endif
+
+static int has_archive_extents(void)
+{
+    const struct hvt_boot_info *boot = (const void *)HVT_AARCH64_BOOT_INFO;
+    const struct browser_boot_view *view = (const void *)boot;
+    return (boot->host_features & HVT_FEATURE_BLOCK_EXTENTS) &&
+        disk_buffer && disk_handle == view->block_view_handle;
+}
+
+value browser_root_has_extents(value unit)
+{
+    (void)unit;
+    return Val_bool(open_snapshot_disk() && has_archive_extents());
+}
+
+/* Direct slots are immutable. A cache collision just repeats the lookup. */
+static const uint8_t *file_extent(uintptr_t offset)
+{
+    if (!has_archive_extents() || offset % 4096 ||
+        offset > disk_info.capacity || disk_info.capacity - offset < 4096)
+        return NULL;
+    static struct { uintptr_t offset, gpa; } cache[1024];
+    uintptr_t base = offset & ~(uintptr_t)(HVT_BLOCK_EXTENT_SIZE - 1);
+    size_t i = (base / HVT_BLOCK_EXTENT_SIZE) % 1024;
+    if (cache[i].offset != base || !cache[i].gpa) {
+        volatile struct hvt_hc_block_extent req = { .handle = disk_handle, .offset = base };
+        hvt_do_hypercall(HVT_HYPERCALL_BLOCK_EXTENT, &req);
+        if (!req.gpa) return NULL;
+        cache[i].offset = base;
+        cache[i].gpa = req.gpa;
+    }
+    return (const uint8_t *)(cache[i].gpa + offset - base);
+}
+
 static const uint8_t *archive_bytes(uint64_t handle, uint64_t offset, size_t size)
 {
     const struct hvt_boot_info *boot = (const void *)HVT_AARCH64_BOOT_INFO;
@@ -431,6 +473,40 @@ static const uint64_t *disk_page_bytes(uintptr_t offset)
         valid = length;
     }
     return (const uint64_t *)(disk_buffer + (offset - cached));
+}
+
+/* A stable scratch buffer for synchronous VFS reads. Snapshot faults use
+ * their own buffer and cannot invalidate this slice during guest translation. */
+#define ROOT_CHUNK 65536u
+static uint8_t *root_chunk;
+static uint64_t root_chunk_start;
+static size_t root_chunk_length;
+
+value browser_root_chunk(value offset_value)
+{
+    uintptr_t offset = Long_val(offset_value);
+    if (!has_archive_extents() ||
+        disk_info.block_size > ROOT_CHUNK || ROOT_CHUNK % disk_info.block_size ||
+        offset >= disk_info.capacity)
+        return Val_int(0);
+    uint64_t start = offset & ~(uint64_t)(ROOT_CHUNK - 1);
+    if (!root_chunk) root_chunk = malloc(ROOT_CHUNK);
+    if (!root_chunk) return Val_int(0);
+    if (!root_chunk_length || start != root_chunk_start) {
+        size_t n = disk_info.capacity - start;
+        if (n > ROOT_CHUNK) n = ROOT_CHUNK;
+        root_chunk_length = 0;
+        volatile struct hvt_hc_block_read rd = {
+            .handle = disk_handle, .offset = start, .len = n, .data = root_chunk
+        };
+        hvt_do_hypercall(HVT_HYPERCALL_BLOCK_READ, &rd);
+        if (rd.ret != SOLO5_R_OK || rd.len != n) return Val_int(0);
+        root_chunk_start = start;
+        root_chunk_length = n;
+    }
+    size_t skip = offset - start;
+    return caml_alloc_some(caml_ba_alloc_dims(CAML_BA_UINT8 | CAML_BA_C_LAYOUT |
+        CAML_BA_EXTERNAL, 1, root_chunk + skip, (intnat)(root_chunk_length - skip)));
 }
 
 static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page, uintptr_t *record)
@@ -523,7 +599,13 @@ static int browser_disk_fault(uintptr_t root, struct lx_ctx *ctx)
     uintptr_t *record = low_slot(root, page, 0);
     if (!record || !(*record & 1)) return 0;
     uint64_t *slot = pgt_slot((uint64_t *)root, page, 0);
-    return slot && (*slot & FILE_PAGE) && !(*slot & 3) && materialize_disk_page(root, page, record);
+    if (!slot || !(*slot & FILE_PAGE) || (*slot & 3)) return 0;
+    const uint8_t *extent = file_extent(*record >> 1);
+    if (extent) {
+        *slot = (*slot & ~PG_ADDR_MASK) | (uintptr_t)extent | PG_PAGE;
+        return 1;
+    }
+    return materialize_disk_page(root, page, record) != 0;
 }
 
 /* prior is the immutable backing recorded by the parent. A read-only PTE
@@ -572,11 +654,13 @@ static value snapshot_page(value parent, value child, value address, value prior
         const struct file_origin *origin = origin_slot(phys);
         if (origin->page == phys && open_snapshot_disk()) {
             const uint8_t *view = archive_bytes(disk_handle, origin->offset, 4096);
-            if (view && snap_equal((const uint64_t *)view, (const uint64_t *)phys)) {
+            const uint64_t *bytes = view ? (const uint64_t *)view :
+                (has_archive_extents() ? disk_page_bytes(origin->offset) : NULL);
+            if (bytes && snap_equal(bytes, (const uint64_t *)phys)) {
                 uint64_t attrs = (*src & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
                 /* Preserve permissions. An unaligned file page goes through
                  * the existing pager when the child first accesses it. */
-                *dst = ((uintptr_t)view & 4095) ? attrs : attrs | (uintptr_t)view | PG_PAGE;
+                *dst = !view || ((uintptr_t)view & 4095) ? attrs : attrs | (uintptr_t)view | PG_PAGE;
                 *record = (origin->offset << 1) | 1;
                 ++snap_root_for(Long_val(child), 0)->low_count;
                 return Val_long(1);

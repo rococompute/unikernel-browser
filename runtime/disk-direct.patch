@@ -1,6 +1,6 @@
 --- a/lx/blk.ml
 +++ b/lx/blk.ml
-@@ -162,4 +162,64 @@
+@@ -162,4 +162,92 @@
      ((Soma_effect.call_callback ((Obj.magic policy_native), (Obj.magic ()))),
      (fun ops -> Soma_effect.return (Obj.magic run ops))))))
 +
@@ -37,9 +37,13 @@
 +external remember_read : int -> int -> int -> unit = "browser_remember_read" [@@noalloc]
 +external root_view : int -> Cstruct.buffer option = "browser_root_view"
 +
++external root_has_extents : unit -> bool = "browser_root_has_extents" [@@noalloc]
++
++let root_block = ref None
 +let root_archive = ref None
 +let root_device ~sector ~size read =
 +  let disk = v ~sector ~size read in
++  root_block := (if root_has_extents () then Some disk else None);
 +  root_archive := Option.map (fun buffer -> disk, Cstruct.of_bigarray buffer) (root_view size);
 +  disk
 +
@@ -49,20 +53,44 @@
 +                           offset <= disk.size - len -> Some (Cstruct.sub view offset len)
 +  | _ -> None
 +
++external root_chunk : int -> Cstruct.buffer option = "browser_root_chunk"
++
++(* Consume each borrowed slice synchronously before requesting the next. *)
++let rec read_chunks offset len consume pos =
++  if pos = len then true else
++    match root_chunk (offset + pos) with
++    | None -> false
++    | Some buffer ->
++      let n = min (len - pos) (Bigarray.Array1.dim buffer) in
++      consume pos (Cstruct.of_bigarray ~len:n buffer);
++      read_chunks offset len consume (pos + n)
++
++let on_root disk offset len =
++  (match !root_block with Some root -> root == disk | None -> false) &&
++  len > 0 && offset >= 0 && len <= disk.size && offset <= disk.size - len
++
 +let read_guest_blocks = read_into_guest
 +let read_into_guest disk offset len addr =
-+  match subview disk offset len with
-+  | None -> read_guest_blocks disk offset len addr
-+  | Some view ->
-+    Guest.poke_cstruct addr view;
++  let finish () =
 +    if len >= 4096 && identity_destination addr len then remember_read addr offset len;
-+    Lwt.return_unit
++    Lwt.return_unit in
++  match subview disk offset len with
++  | Some view -> Guest.poke_cstruct addr view; finish ()
++  | None when on_root disk offset len &&
++      read_chunks offset len (fun pos view -> Guest.poke_cstruct (addr + pos) view) 0 -> finish ()
++  | None -> read_guest_blocks disk offset len addr
 +
 +let read_string_blocks = read_string
 +let read_string disk offset len =
 +  match subview disk offset len with
-+  | None -> read_string_blocks disk offset len
 +  | Some view -> Lwt.return (Cstruct.to_string view)
++  | None when on_root disk offset len ->
++    let bytes = Bytes.create len in
++    if read_chunks offset len (fun pos view ->
++        Cstruct.blit_to_bytes view 0 bytes pos (Cstruct.length view)) 0
++    then Lwt.return (Bytes.unsafe_to_string bytes)
++    else read_string_blocks disk offset len
++  | None -> read_string_blocks disk offset len
 
  (** val soma_main :
 --- a/boot_outer_setup.ml
