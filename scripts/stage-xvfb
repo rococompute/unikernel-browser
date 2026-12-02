@@ -1,0 +1,18 @@
+#!/bin/sh
+# Build the display-server payload inside Debian arm64.
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y --no-install-recommends xvfb x11-xkb-utils xkb-data
+root=$(mktemp -d)
+for bin in /usr/bin/Xvfb /usr/bin/xkbcomp /bin/sh; do
+  cp -L --parents "$bin" "$root"
+  ldd "$bin" > /tmp/xvfb-libs
+  if grep 'not found' /tmp/xvfb-libs; then exit 1; fi
+  awk '/=> \// {print $3} $1 ~ /^\// {print $1}' /tmp/xvfb-libs |
+    while read -r file; do cp -L --parents "$file" "$root"; done
+done
+mkdir -p "$root/usr/share/X11" "$root/tmp/.X11-unix" "$root/var/lib/xkb"
+cp -rL /usr/share/X11/xkb "$root/usr/share/X11/"
+chmod 1777 "$root/tmp" "$root/tmp/.X11-unix" "$root/var/lib/xkb"
+tar -C "$root" --format=ustar --blocking-factor=64 -cf /out/xvfb.tar .
