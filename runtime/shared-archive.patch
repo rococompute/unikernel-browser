@@ -1,0 +1,46 @@
+--- a/lx/mem.ml
++++ b/lx/mem.ml
+@@ -428,7 +428,14 @@
+
+ let runs = bindings.api_runs
+
+-let alloc = bindings.api_alloc
++let archive_mapping : (int * int) Lwt.key = Lwt.new_key ()
++let alloc ?align len =
++  match Lwt.get archive_mapping with
++  | Some (_, size) when len = round_up size && (align = None || align = Some page) ->
++    (match bindings.api_alloc ~align:16384 len with
++     | Some _ as allocation -> allocation
++     | None -> bindings.api_alloc ?align len)
++  | _ -> bindings.api_alloc ?align len
+
+ let is_free = bindings.api_is_free
+
+--- a/lx/mem.mli
++++ b/lx/mem.mli
+@@ -235,6 +235,7 @@
+
+ val runs : (unit, (Uint63.t * Uint63.t) list) Soma_effect.callback
+
++val archive_mapping : (int * int) Lwt.key
+ val alloc : allocator
+
+ val is_free : (Uint63.t, (Uint63.t, bool) Soma_effect.callback) Soma_effect.callback
+--- a/lx/blk.ml
++++ b/lx/blk.ml
+@@ -227,11 +227,15 @@
+   (match !root_block with Some root -> root == disk | None -> false) &&
+   len > 0 && offset >= 0 && len <= disk.size && offset <= disk.size - len
+
++external copy_shared_archive : int -> int -> int -> bool = "browser_copy_shared_archive"
+ let read_guest_blocks = read_into_guest
+ let read_into_guest disk offset len addr =
+   let finish () =
+     if len >= 4096 && identity_destination addr len then remember_read addr offset len;
+     Lwt.return_unit in
++  if Lwt.get Mem.archive_mapping = Some (offset, len) && identity_destination addr len &&
++     (match !root_archive with Some (root, _) -> root == disk | None -> false) &&
++     copy_shared_archive addr offset len then finish () else
+   match subview disk offset len with
+   | Some view -> Guest.poke_cstruct addr view; finish ()
+   | None when on_root disk offset len &&

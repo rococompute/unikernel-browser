@@ -1,0 +1,37 @@
+--- a/tenders/hvt/hvt_module_blk.c
++++ b/tenders/hvt/hvt_module_blk.c
+@@ -47,6 +47,8 @@
+ #include "solo5.h"
+ #ifdef __APPLE__
+ #include "hvt_hvf.h"
++#include <mach/mach.h>
++#include <mach/mach_vm.h>
+ #endif
+
+ static bool module_in_use;
+@@ -130,7 +132,24 @@
+ #ifdef __APPLE__
+     const uint8_t *map = block_maps[e - host_mft->e];
+     if (map) {
+-        memcpy(dest, map + pos, rd->len);
++        const uint8_t *source = map + pos;
++        uint8_t *target = dest;
++        size_t mask = (size_t)getpagesize() - 1;
++        if (e == readonly_block && rd->len >= 65536 &&
++            !(((uintptr_t)source ^ (uintptr_t)target) & mask)) {
++            size_t head = (-(uintptr_t)target) & mask;
++            size_t body = (rd->len - head) & ~mask;
++            if (body && mach_vm_copy(mach_task_self(),
++                    (mach_vm_address_t)(source + head), body,
++                    (mach_vm_address_t)(target + head)) == KERN_SUCCESS) {
++                memcpy(target, source, head);
++                memcpy(target + head + body, source + head + body,
++                       rd->len - head - body);
++                rd->ret = SOLO5_R_OK;
++                return;
++            }
++        }
++        memcpy(target, source, rd->len);
+         rd->ret = SOLO5_R_OK;
+         return;
+     }

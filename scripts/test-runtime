@@ -6,13 +6,10 @@ stage=$(mktemp -d "$PWD/_build/probe.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 zig cc -target aarch64-linux-musl -static -O2 tests/runtime.c -o "$stage/probe"
 python3 -c 'import sys; sys.stdout.buffer.write(bytes(range(251)) * 1536)' > "$stage/pattern"
-"$kykeon/scripts/mkrootfs.sh" "$stage/disk.tar" "$stage/probe=/usr/bin/probe" "$stage/pattern=/pattern"
-# Pad the archive to whole host pages for the HVF read-only view.
-python3 - "$stage/disk.tar" <<'PYTHON'
-import sys
-with open(sys.argv[1], "ab") as disk:
-    disk.write(bytes(-disk.tell() % 16384))
-PYTHON
+python3 -c 'import sys; sys.stdout.buffer.write(bytes(range(251)) * 9000)' > "$stage/shared-pattern"
+"$kykeon/scripts/mkrootfs.sh" "$stage/input.tar" "$stage/probe=/usr/bin/probe" \
+  "$stage/pattern=/pattern" "$stage/shared-pattern=/shared-pattern"
+benchmarks/align-archive "$stage/input.tar" "$stage/disk.tar"
 SOLO5_HVT_READONLY_BLOCK=rootfs KYKEON_IMAGE="$PWD/_build/browser.hvt" scripts/run-hvt "$stage/disk.tar" \
   --cmd=/usr/bin/probe --console=raw --stdin-null --timeout=20
 

@@ -9,6 +9,7 @@ trap 'rm -rf "$stage"' EXIT
 # Copy current sources without reusing objects from another configuration.
 git -C "$source_dir" ls-files -z -- configure.sh Makefile.common include tenders > "$stage/files"
 rsync -a --from0 --files-from="$stage/files" "$source_dir/" "$stage/"
+patch --batch --forward -d "$stage" -p1 < runtime/hvf-file-copy.patch
 (cd "$source_dir" && sh scripts/gen_version_h.sh "$stage/include/version.h")
 (cd "$stage" && ./configure.sh --disable-toolchain --disable-elftool &&
   make -C tenders TOPDIR="$stage" hvt/solo5-hvt)

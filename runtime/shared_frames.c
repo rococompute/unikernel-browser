@@ -800,3 +800,20 @@ value browser_matches_snapshot(value root, value address, value frame)
     return Val_bool(slot && (*slot & (PG_ADDR_MASK | PG_EL0 | PG_RO | 3)) ==
         ((uintptr_t)Long_val(frame) | PG_EL0 | PG_RO | PG_PAGE));
 }
+
+/* The caller has checked that this range uses identity translation. */
+value browser_copy_shared_archive(value vaddr, value voffset, value vlength)
+{
+    uintptr_t addr = Long_val(vaddr);
+    uint64_t offset = Long_val(voffset);
+    size_t size = Long_val(vlength);
+    if (((addr ^ offset) & 16383) || !open_snapshot_disk() ||
+        offset > disk_info.capacity || size > disk_info.capacity - offset ||
+        addr < lx_lo || addr >= lx_hi || size > lx_hi - addr)
+        return Val_false;
+    volatile struct hvt_hc_block_read request = {
+        .handle = disk_handle, .offset = offset, .data = (void *)addr, .len = size
+    };
+    hvt_do_hypercall(HVT_HYPERCALL_BLOCK_READ, &request);
+    return Val_bool(request.ret == SOLO5_R_OK);
+}

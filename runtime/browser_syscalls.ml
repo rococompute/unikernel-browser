@@ -225,3 +225,18 @@ let () =
   let config = Gc.get () in
   let nursery_words = 16 * 1024 * 1024 / (Sys.word_size / 8) in
   Gc.set {config with minor_heap_size = nursery_words; space_overhead = 300}
+
+let dispatch_browser_syscall = syscall
+let syscall th nr =
+  if nr <> 222 then dispatch_browser_syscall th nr else
+  let a = reg th in
+  let size = a 1 and offset = a 5 in
+  if a 0 <> 0 || size < 1024 * 1024 || a 2 <> 1 || a 3 <> 1 ||
+     offset < 0 || offset land 4095 <> 0 then dispatch_browser_syscall th nr else
+  match get_fd th.proc (a 4) with
+  | Some {obj={k=Reg {Vfs.kind=Vfs.File {data=Vfs.Disk disk}; _}; _}; _}
+    when offset <= disk.size && size <= disk.size - offset && disk.off >= 0 &&
+         disk.off <= max_int - offset && (disk.off + offset) land 16383 = 0 ->
+    Lwt.with_value Mem.archive_mapping (Some (disk.off + offset, size))
+      (fun () -> dispatch_browser_syscall th nr)
+  | _ -> dispatch_browser_syscall th nr

@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""Create a 16 KiB-aligned USTAR fixture for the HVF shared mapping experiment."""
+import argparse
+import io
+import tarfile
+from pathlib import Path
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("source", type=Path)
+parser.add_argument("destination", type=Path)
+args = parser.parse_args()
+with tarfile.open(args.source, "r:") as source:
+    members = source.getmembers()
+    prefix = ".browser-benchmark-padding"
+    if any(prefix in Path(entry.name).parts for entry in members):
+        parser.error(f"the input already contains {prefix}")
+    with args.destination.open("xb") as output:
+        with tarfile.open(fileobj=output, mode="w", format=tarfile.USTAR_FORMAT) as archive:
+            for index, entry in enumerate(members):
+                if entry.isfile() and entry.size >= 65536:
+                    padding = (-archive.offset - 512) % 16384
+                    if padding:
+                        filler = tarfile.TarInfo(f"{prefix}/{index}")
+                        filler.size = padding - 512
+                        archive.addfile(filler, io.BytesIO(bytes(filler.size)))
+                archive.addfile(entry, source.extractfile(entry) if entry.isfile() else None)
+        output.write(bytes(-output.tell() % 32768))

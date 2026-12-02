@@ -679,6 +679,33 @@ static void check_packet_credentials(void) {
     puts("Sequenced packets retain sender credentials after fork and exit");
 }
 
+static void check_large_shared_file(void) {
+    const size_t length = 2 * 1024 * 1024 + 513;
+    int fd = open("/shared-pattern", O_RDWR);
+    CHECK(fd >= 0);
+    const unsigned char *reader = mmap(NULL, length, PROT_READ, MAP_SHARED, fd, 0);
+    CHECK(reader != MAP_FAILED);
+    for (size_t i = 0; i < length; ++i) CHECK(reader[i] == i % 251);
+    const unsigned char byte = 42;
+    CHECK(pwrite(fd, &byte, 1, 70000) == 1 && reader[70000] == byte);
+    unsigned char *writer = mmap(NULL, length, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    CHECK(writer != MAP_FAILED && writer[70000] == byte);
+    writer[130000] = 77;
+    CHECK(reader[130000] == 77);
+    pid_t child = fork();
+    CHECK(child >= 0);
+    if (!child) {
+        if (reader[130000] != 77) _exit(1);
+        writer[8100] = 88;
+        _exit(0);
+    }
+    int status;
+    CHECK(waitpid(child, &status, 0) == child && status == 0);
+    CHECK(reader[8100] == 88);
+    CHECK(munmap(writer, length) == 0 && reader[130000] == 77);
+    CHECK(munmap((void *)reader, length) == 0 && close(fd) == 0);
+}
+
 int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--check-reaper") == 0) return check_reaper();
     if (argc == 2 && strcmp(argv[1], "--check-namespace-exec") == 0) {
@@ -714,6 +741,7 @@ int main(int argc, char **argv) {
     __asm__ volatile ("mrs %0, ctr_el0" : "=r"(cache_type));
     CHECK((4UL << (cache_type & 15)) >= 4);
     __builtin___clear_cache((char *)main, (char *)main + 64);
+    check_large_shared_file();
     check_runnable_timer();
     check_guest_clock();
     check_guest_mode();

@@ -171,3 +171,24 @@ An isolated build of the Solo5 cross-compiler used OCaml 5.5.2 and the same Kyke
 The table uses eleven interleaved launches per compiler and three separate footprint launches. The contemporaneous Apple Container medians were 332.5 ms / 992.0 MiB with preloaded files and 701.9 ms / 684.7 MiB in fresh VMs. Flambda reduced footprint by 14.6 MiB without improving screenshot time. Compiling Kykeon's `lx` library with Flambda `-O3` in a separate fifteen-launch comparison took 488.6 ms against 478.6 ms for classic, with peak footprints of 648.3 and 639.8 MiB. These measurements retain the classic release compiler.
 
 An allocator variant that reused unchanged free-list tails during coalescing gave 449.2 ms versus 451.3 ms for the release, with peak footprints of 644.1 and 637.8 MiB. This tradeoff did not justify changing the release allocator.
+
+## Running the HVF shared file copy experiment
+
+This branch builds a guest and macOS tender that can share the initial contents of large, read-only file mappings with the host's file cache. On an unrestricted address request for a suitably aligned archive entry, the guest asks its allocator for a 16 KiB-aligned destination. If that allocation fails, it retries with the original alignment. The tender uses Mach copy-on-write on complete, congruent host pages and copies any partial ends normally. Kykeon continues using its existing shared backing to reflect file updates and to service aliases. A failed Mach copy falls back to a byte copy.
+
+From a browser checkout with prepared Kykeon and Solo5 dependencies, build and test with:
+
+```sh
+scripts/build-tender
+scripts/build-kernel
+scripts/test-runtime
+SOLO5_HVT_BLOCK_EXTENTS=force scripts/test-runtime
+```
+
+To prepare a separate benchmark archive after the regular browser root has been built:
+
+```sh
+benchmarks/align-archive _build/rootfs.tar _build/aligned-rootfs.tar
+```
+
+The helper inserts USTAR padding before large regular files. Pass the resulting archive to the same guest launcher and workload for each comparison. Include an ordinary kernel launch with the same archive to isolate the effect of alignment. The runtime test covers the contents of a shared mapping larger than 2 MiB, a subsequent file write, a writable alias, inheritance across fork, and unmapping one alias while the other remains readable.
