@@ -30,3 +30,21 @@ The headless DOM workload passed at 3,232 MiB on Solo5 and 288 MiB on Apple Cont
 Kykeon's current guest manifest reserves almost 3 GiB of address space below the kernel, whose text begins at `0xc0000000`. This layout helps explain why Solo5 requires a large configured VM even though the host charges a much smaller physical footprint. Capacity figures are the smallest verified settings at 32 MiB resolution for this build and workload.
 
 The [individual trials](display-memory.csv) include plain timings, instrumented runs, and capacity checks.
+
+## Smaller Solo5 layout
+
+The optional compact build moves kernel text from 3 GiB to 2 GiB and reduces the low guest memory grant by the same 1 GiB. At **2,816 MiB** of configured VM memory, the screenshot passed three times with a median host footprint of **678 MiB**. At **2,272 MiB**, it also passed three times, but the median host footprint rose to **1,007 MiB**. A 2,240 MiB run failed. The 2,816 MiB configuration also passed the runtime suite and headless JavaScript fixture. These checks cover the offline fixtures, not a multi-tab session.
+
+The HVT tender can map the 548 MiB screenshot archive directly when it fits above the kernel with room for the guest heap. At 2,272 MiB that mapping cannot fit. The fallback uses block reads, and the measured host footprint is higher. Lowering kernel text to 1,536 MiB in another trial left only 1,150 MiB in the low Linux allocator after the private frame reservation. The dynamic loader failed to map a shared library in the zygote process.
+
+To build the compact image and run the offline headless fixture on Apple Silicon from the repository root:
+
+```sh
+scripts/build-kernel --compact
+SOLO5_HVT_READONLY_BLOCK=rootfs opam exec --switch=kykeon -- \
+  solo5-vmnet --mode=host --isolate -- _build/solo5-hvt \
+  --mem=2816 --block:rootfs=_build/rootfs.tar --block-sector-size:rootfs=4096 \
+  -- _build/browser-compact.hvt --ipv4-only=true --cwd=/home/browser \
+  --env=HOME=/home/browser --env=LANG=C --stdin-null --console=raw --timeout=60 \
+  '--cmd=/opt/chromium/chrome\ --headless\ --user-data-dir=/tmp/browser-profile\ --dump-dom\ file:///fixtures/calc.html'
+```
