@@ -28,12 +28,14 @@ module Browser_unix = struct
         false
       end) !endpoints
 
-  let pathname addr len =
+  let pathname ~connecting addr len =
     if addr = 0 then Error 14
     else if len <= 2 || len > 110 then Error 22
     else if Guest.peek addr 2 <> "\001\000" then Error 22
     else let path = Guest.peek (addr + 2) (len - 2) in
-      if path.[0] = '\000' then Error 95
+      (* No abstract listener can be bound in this guest. XCB retries
+         the filesystem socket when that endpoint refuses a connection. *)
+      if path.[0] = '\000' then Error (if connecting then 111 else 95)
       else Ok (List.hd (String.split_on_char '\000' path))
 
   let write_name addr lenp path =
@@ -147,7 +149,7 @@ module Browser_unix = struct
            (try match nr with
             | 200 | 203 ->
               collect ();
-              (match pathname (a 1) (a 2) with Error n -> ret (-n) | Ok path ->
+              (match pathname ~connecting:(nr = 203) (a 1) (a 2) with Error n -> ret (-n) | Ok path ->
                 let cwd = th.proc.process_state.Process.proc_cwd in
                 ret (if nr = 200 then bind e th.proc path else connect e cwd path))
             | 201 ->
