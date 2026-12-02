@@ -126,3 +126,16 @@ Revision `d26dbbe` checks a descriptor's type before searching the packet endpoi
 | Headless DOM | 376.9 ms / 563.5 MiB | 794.7 ms / 688.1 MiB | 406.5 ms / 979.8 MiB |
 
 The screenshot remained 34.5% slower than preloaded Linux. At that reference time, the 8% goal requires 350.6 ms or less. The headless DOM and both peak footprint measurements met their respective targets. Timing medians use eleven launches per screenshot case and five launches per DOM case. Each memory median uses three additional launches. All cases used one vCPU and 4 GiB per guest. [Individual trials](display-memory.csv)
+
+## Repeated page visits during fork
+
+Five instrumented Xvfb launches at `d26dbbe` measured a median 24.1 ms in the private-page snapshot routine before the first verified frame. Of 984,257 calls to its per-page handler, 842,682 found that the child already held a snapshot for that address. Revision `3b1442b` checks consecutive populated records together within each page-table and snapshot-index band. Five instrumented runs of the change gave 141,649 per-page calls and 21.9 ms in the snapshot routine. The runtime, static and PIE exec tests passed with the default and bounded archive mappings.
+
+| Workload | Kykeon time / peak host footprint | Fresh Apple Container | Preloaded Apple Container |
+|---|---:|---:|---:|
+| Xvfb screenshot | 446.0 ms / 637.3 MiB | 709.1 ms / 682.8 MiB | 335.4 ms / 990.0 MiB |
+| Headless DOM | 399.0 ms / 557.8 MiB | 829.0 ms / 684.7 MiB | 423.5 ms / 981.0 MiB |
+
+The preceding Kykeon runtime took 451.4 ms and 638.2 MiB under the same test sequence. Screenshot timing uses eleven interleaved launches per configuration and DOM timing uses five. Peak footprint uses three additional launches per case. The screenshot remains 33.0% slower than preloaded Linux. [Individual trials](display-memory.csv)
+
+In eight separate diagnostic runs, markers immediately before display launch and after pixel verification bounded 449.7 ms on Kykeon. A counter around the assembly guest-entry call attributed 196.4 ms to guest execution and exception entry/return. The remaining 253.3 ms includes runtime work and any time waiting or descheduled. A Linux control sampled VM-wide CPU accounting over the same landmarks. Its median samples gave 170 ms of user time, 85 ms of system plus interrupt time, and 10 ms idle or waiting, at 10 ms resolution. The counters have different accounting boundaries. In twelve sampled Kykeon launches, 544 of 4,923 program-counter samples landed in `memcpy`, including 350 called by the block-buffer-to-guest copy routine and 102 by snapshot interning.
