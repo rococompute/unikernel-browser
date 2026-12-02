@@ -253,3 +253,20 @@ Revision `bb5043b` stores disjoint mappings in an immutable ordered tree. A rang
 The four-way comparison used ten screenshot timing runs, seven DOM timing runs, and three separate footprint runs per platform and workload. All 92 launches passed (`tree-verify-` trials in the CSV). A separate 15-trial paired screenshot comparison against a freshly rebuilt, byte-identical baseline gave 465.0 ms versus 472.9 ms. The four-way comparison shows a smaller screenshot improvement and an 11.2 ms headless slowdown. Headless time and both peak footprints still meet the 8% target. Screenshot time needs a further 81.4 ms reduction against this preloaded Apple reference.
 
 In another eight instrumented launches on the preceding runtime, file reads inside the guest mapping operation took a median 28.5 ms before returning their promises. Instruction cache synchronization took 0.12 ms. The file-read figure includes obtaining file bytes and copying them to the requested guest addresses.
+
+### Copying mapped archive bytes
+
+Eight instrumented launches at the ordered-tree revision measured 744 archive reads inside the mapping handler before the first verified frame. The read-only archive view supplied 212,397,437 bytes per launch. Selecting its slices took a median 0.033 ms. Copying 211,637,717 bytes to identity-mapped guest addresses took 25.10 ms, and the one translated destination took 0.15 ms. A separate four-run comparison found just 2,847 of 51,293 full destination pages already contained the requested bytes. Comparing all pages before copying would add another read across most of the data.
+
+Revision `0efaf95` links a 64-byte AArch64 copy loop for bulk transfers and Arm's MIT-licensed AArch64 memset from musl. Small copies and the final partial block use the guest libc. In 15 interleaved timing trials per build, widening just the archive copy loop changed screenshot time from 453.5 to 453.1 ms. Widening copies throughout the kernel gave 459.9 ms against 468.4 ms. A separate prototype with both copy and fill gave 455.5 ms against 468.5 ms. Only the full copy-and-fill implementation was retained.
+
+| Platform | Screenshot | Peak footprint | Headless DOM | Peak footprint |
+|---|---:|---:|---:|---:|
+| Kykeon, previous release | 476.3 ms | 638.3 MiB | 389.4 ms | 560.3 MiB |
+| Kykeon, bulk copy and fill | 471.4 ms | 641.5 MiB | 389.0 ms | 554.8 MiB |
+| Apple Container, preloaded | 314.6 ms | 991.8 MiB | 456.6 ms | 980.7 MiB |
+| Apple Container, fresh VM | 735.3 ms | 686.2 MiB | 859.0 ms | 688.0 MiB |
+
+The final-build comparison rotated the four configurations and took ten screenshot and seven DOM timing samples per configuration. Peak host footprints use three separate samples per workload and configuration. All 92 launches passed and appear under `bulk-final-` in the CSV. The screenshot remains 49.8% slower than preloaded Apple Container in this batch. Its 8% threshold was 339.8 ms. A preceding comparison of the prototype measured preloaded Apple at 349.4 ms, so the percentage gap is sensitive to the reference run.
+
+A Linux arm64 test checked 166,912 copy/fill pairs across alignments, lengths, and page boundaries, with guard pages and a read-only source. The release guest passed the runtime, static exec and PIE exec tests with both archive storage modes. Both standard and compact guests linked successfully.
