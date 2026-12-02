@@ -194,3 +194,77 @@ screenshot,Kykeon/Solo5,compact browser at 70c8f25,2240,capacity,writevcap179618
 screenshot,Kykeon/Solo5,compact browser at 70c8f25,2224,capacity,writevcap1796187706359130000,PASS,579.5,973.3,732.9
 screenshot,Kykeon/Solo5,compact browser at 70c8f25,2208,capacity,writevcap1796187707252238000,PASS,577.7,973.1,732.7
 screenshot,Kykeon/Solo5,compact browser at 70c8f25,2208,capacity,writevcap1796187708094646000,FAIL(2),579.0,972.8,733.0
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,open-final0,PASS,477.4,,
+screenshot,Apple Container,preloaded files,4096,timing,open-final0,PASS,331.4,,
+screenshot,Apple Container,fresh VM,4096,timing,open-final0,PASS,717.1,,
+screenshot,Apple Container,preloaded files,4096,timing,open-final1,PASS,352.3,,
+screenshot,Apple Container,fresh VM,4096,timing,open-final1,PASS,701.4,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,open-final1,PASS,466.7,,
+screenshot,Apple Container,fresh VM,4096,timing,open-final2,PASS,708.4,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,open-final2,PASS,464.1,,
+screenshot,Apple Container,preloaded files,4096,timing,open-final2,PASS,351.4,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,open-final3,PASS,475.8,,
+screenshot,Apple Container,preloaded files,4096,timing,open-final3,PASS,349.0,,
+screenshot,Apple Container,fresh VM,4096,timing,open-final3,PASS,705.2,,
+screenshot,Apple Container,preloaded files,4096,timing,open-final4,PASS,340.6,,
+screenshot,Apple Container,fresh VM,4096,timing,open-final4,PASS,714.7,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,open-final4,PASS,474.9,,
+screenshot,Apple Container,fresh VM,4096,timing,open-final5,PASS,714.5,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,open-final5,PASS,472.9,,
+screenshot,Apple Container,preloaded files,4096,timing,open-final5,PASS,348.6,,
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,open-final6,PASS,462.5,,
+screenshot,Apple Container,preloaded files,4096,timing,open-final6,PASS,350.5,,
+screenshot,Apple Container,fresh VM,4096,timing,open-final6,PASS,763.1,,
+screenshot,Apple Container,preloaded files,4096,instrumented,open-final7,PASS,382.5,1601.2,990.6
+screenshot,Apple Container,fresh VM,4096,instrumented,open-final7,PASS,755.5,968.0,685.7
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,instrumented,open-final7,PASS,493.6,869.6,637.8
+screenshot,Apple Container,fresh VM,4096,instrumented,open-final8,PASS,752.0,964.2,684.1
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,instrumented,open-final8,PASS,493.8,870.3,638.9
+screenshot,Apple Container,preloaded files,4096,instrumented,open-final8,PASS,381.5,1598.9,988.4
+screenshot,Kykeon/Solo5,read-only archive at 3453c20,4096,instrumented,open-final9,PASS,507.6,872.2,643.3
+screenshot,Apple Container,preloaded files,4096,instrumented,open-final9,PASS,386.2,1602.5,991.7
+screenshot,Apple Container,fresh VM,4096,instrumented,open-final9,PASS,731.7,968.3,687.4
+headless DOM,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,open-t0,PASS,378.9,,
+headless DOM,Apple Container,fresh VM at 3453c20,4096,timing,open-t0,PASS,823.5,,
+headless DOM,Apple Container,preloaded files at 3453c20,4096,timing,open-t0,PASS,422.7,,
+headless DOM,Apple Container,fresh VM at 3453c20,4096,timing,open-t1,PASS,823.8,,
+headless DOM,Apple Container,preloaded files at 3453c20,4096,timing,open-t1,PASS,426.0,,
+headless DOM,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,open-t1,PASS,376.1,,
+headless DOM,Apple Container,preloaded files at 3453c20,4096,timing,open-t2,PASS,438.2,,
+headless DOM,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,open-t2,PASS,390.2,,
+headless DOM,Apple Container,fresh VM at 3453c20,4096,timing,open-t2,PASS,841.2,,
+headless DOM,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,open-t3,PASS,380.2,,
+headless DOM,Apple Container,fresh VM at 3453c20,4096,timing,open-t3,PASS,815.5,,
+headless DOM,Apple Container,preloaded files at 3453c20,4096,timing,open-t3,PASS,429.9,,
+headless DOM,Apple Container,fresh VM at 3453c20,4096,timing,open-t4,PASS,803.4,,
+headless DOM,Apple Container,preloaded files at 3453c20,4096,timing,open-t4,PASS,396.8,,
+headless DOM,Kykeon/Solo5,read-only archive at 3453c20,4096,timing,open-t4,PASS,394.8,,
+headless DOM,Kykeon/Solo5,read-only archive at 3453c20,4096,instrumented,open-m0,PASS,407.8,783.3,563.7
+headless DOM,Apple Container,fresh VM at 3453c20,4096,instrumented,open-m0,PASS,864.8,984.5,687.2
+headless DOM,Apple Container,preloaded files at 3453c20,4096,instrumented,open-m0,PASS,415.2,1587.2,981.9
+headless DOM,Apple Container,fresh VM at 3453c20,4096,instrumented,open-m1,PASS,816.3,982.0,685.8
+headless DOM,Apple Container,preloaded files at 3453c20,4096,instrumented,open-m1,PASS,438.7,1588.8,983.7
+headless DOM,Kykeon/Solo5,read-only archive at 3453c20,4096,instrumented,open-m1,PASS,374.2,777.2,557.9
+headless DOM,Apple Container,preloaded files at 3453c20,4096,instrumented,open-m2,PASS,414.2,1582.5,977.3
+headless DOM,Kykeon/Solo5,read-only archive at 3453c20,4096,instrumented,open-m2,PASS,403.0,782.9,563.6
+headless DOM,Apple Container,fresh VM at 3453c20,4096,instrumented,open-m2,PASS,810.0,979.8,684.8
+screenshot,Kykeon/Solo5,408 files preloaded at 3453c20,4096,timing,open-same-preload0,PASS,427.9,,
+screenshot,Apple Container,408 files preloaded at 3453c20,4096,timing,open-same-preload0,PASS,334.2,,
+screenshot,Apple Container,408 files preloaded at 3453c20,4096,timing,open-same-preload1,PASS,363.7,,
+screenshot,Kykeon/Solo5,408 files preloaded at 3453c20,4096,timing,open-same-preload1,PASS,448.0,,
+screenshot,Kykeon/Solo5,408 files preloaded at 3453c20,4096,timing,open-same-preload2,PASS,428.2,,
+screenshot,Apple Container,408 files preloaded at 3453c20,4096,timing,open-same-preload2,PASS,326.5,,
+screenshot,Apple Container,408 files preloaded at 3453c20,4096,timing,open-same-preload3,PASS,331.8,,
+screenshot,Kykeon/Solo5,408 files preloaded at 3453c20,4096,timing,open-same-preload3,PASS,421.6,,
+screenshot,Kykeon/Solo5,408 files preloaded at 3453c20,4096,timing,open-same-preload4,PASS,398.4,,
+screenshot,Apple Container,408 files preloaded at 3453c20,4096,timing,open-same-preload4,PASS,334.0,,
+screenshot,Apple Container,408 files preloaded at 3453c20,4096,timing,open-same-preload5,PASS,263.1,,
+screenshot,Kykeon/Solo5,408 files preloaded at 3453c20,4096,timing,open-same-preload5,PASS,392.5,,
+screenshot,Kykeon/Solo5,408 files preloaded at 3453c20,4096,timing,open-same-preload6,PASS,448.7,,
+screenshot,Apple Container,408 files preloaded at 3453c20,4096,timing,open-same-preload6,PASS,336.4,,
+screenshot,Apple Container,408 files preloaded at 3453c20,4096,instrumented,open-same-preload7,PASS,341.5,1612.0,988.8
+screenshot,Kykeon/Solo5,408 files preloaded at 3453c20,4096,instrumented,open-same-preload7,PASS,431.9,1198.2,646.5
+screenshot,Kykeon/Solo5,408 files preloaded at 3453c20,4096,instrumented,open-same-preload8,PASS,430.0,1189.5,637.8
+screenshot,Apple Container,408 files preloaded at 3453c20,4096,instrumented,open-same-preload8,PASS,354.5,1612.2,988.9
+screenshot,Apple Container,408 files preloaded at 3453c20,4096,instrumented,open-same-preload9,PASS,325.9,1615.5,992.1
+screenshot,Kykeon/Solo5,408 files preloaded at 3453c20,4096,instrumented,open-same-preload9,PASS,431.6,1192.3,640.6

@@ -82,3 +82,16 @@ The compact build passed three of three screenshot trials at 2,224 MiB. At 2,208
 Two follow-up changes were tested and discarded. Moving bulk file copies to the tender gave median screenshot times of 453.6 ms versus 453.0 ms for the release and raised peak footprint to 798 MiB. Lowering the threshold for file-backed ELF segments to 256 KiB gave 457.9 ms versus 452.3 ms. Disabling X11 MIT-SHM in a separate preloaded Linux control gave 258.3 ms versus 261.0 ms with it enabled across seven runs each.
 
 Five diagnostic launches timestamped the first white or background-colored probe pixel and the final verified readback. These landmarks occurred at 222 and 433 ms on Kykeon, and 136 and 241 ms on preloaded Linux. A white probe pixel can appear before the calculator paints. A separate three-run guest profile measured a median 24 ms in the private-page snapshot routine across all forks before verification.
+
+## Pathname lookup during browser launch
+
+Revision `3453c20` checks for a socket while opening the resolved filesystem node. Previously, creating the X11 socket triggered an extra pathname lookup for subsequent opens. In 15 alternating screenshot trials per build, the previous median was 491.4 ms and the new median was 472.2 ms (3.9% faster). Three additional instrumented runs per build gave 639.8 and 640.6 MiB respectively. The runtime suite also checks the errors returned when opening a socket through a symlink, with exclusive creation, or as a directory.
+
+| Workload | Kykeon time / peak host footprint | Fresh Linux time / peak host footprint | Preloaded Linux time / peak host footprint |
+|---|---:|---:|---:|
+| Xvfb screenshot | 472.9 ms / 638.9 MiB | 714.5 ms / 685.7 MiB | 349.0 ms / 990.6 MiB |
+| Headless DOM | 380.2 ms / 563.6 MiB | 823.5 ms / 685.8 MiB | 426.0 ms / 981.9 MiB |
+
+All 54 launches passed at one vCPU and 4 GiB per guest. The screenshot on Kykeon took 35.5% longer than on preloaded Linux. A second control ran the same static reader on both guests before starting the timer. Each read the same 408 files in the same order (573,242,567 bytes) and launched a fresh browser. Across seven trials per platform the screenshot took 427.9 ms on Kykeon and 334.0 ms on Linux, a 28.1% gap. Preloading reduced the gap but left most of it unexplained.
+
+A diagnostic probe waited for the calculator's background color before copying the full frame. Across five launches, that color first appeared around 409 ms on Kykeon and 243 ms on preloaded Linux. The final read took about 6 ms and 1 ms respectively. Varying the guest scheduler quantum across four settings gave the lowest median at the existing default. The remaining gap is primarily before the calculator becomes visible.
