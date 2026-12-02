@@ -101,14 +101,17 @@ module Browser_unix = struct
       if e.file.fl land 0x800 <> 0 then ret (Option.value (take ()) ~default:(-11))
       else Lwt.map (function `Ok fd -> fd | _ -> -4) (wait_until th take)
 
-  (* A nonblocking stream can accept only the free bytes in its pipe.
-     X11 retries large writes, so gathering the entire iovec before testing
-     capacity can copy the same megabytes on every retry. *)
+  (* Keep the pipe's writable threshold for poll and epoll. Once writable,
+     accept up to 208 KiB of queued data so X11 can send a large image in
+     fewer calls. Copy only the accepted prefix of the vector. *)
+  let stream_write_limit = 208 * 1024
+
   let writev th tx =
     let a = reg th in
     let count = a 2 in
     if count < 0 || count > 1024 then ret (-22) else
-    let room = max 0 (Kernel_policy.pipe_capacity - Buffer.length tx.pbuf) in
+    let queued = Buffer.length tx.pbuf in
+    let room = if queued >= Kernel_policy.pipe_capacity then 0 else stream_write_limit - queued in
     let rec gather i total copied chunks =
       if i = count then
         if copied = 0 && total > 0 then ret (-11)
