@@ -841,7 +841,7 @@ int main(int argc, char **argv) {
     CHECK(writer >= 0 && connect(writer, (void *)&addr, sizeof(addr)) == 0);
     int reader = accept(next, NULL, NULL);
     CHECK(reader >= 0);
-    static char payload[256 * 1024], received[sizeof(payload)];
+    static char payload[2 * 1024 * 1024 + 32768], received[sizeof(payload)];
     for (size_t i = 0; i < sizeof(payload); ++i) payload[i] = (char)(i % 251);
     struct iovec vec[] = {{"X", 1}, {payload, sizeof(payload)}};
     ssize_t sent = writev(writer, vec, 2);
@@ -849,7 +849,7 @@ int main(int argc, char **argv) {
     CHECK(writev(writer, vec, 2) == -1 && errno == EAGAIN);
     CHECK(read(reader, received, 1) == 1);
     CHECK(writev(writer, vec, 2) == -1 && errno == EAGAIN);
-    CHECK(read(reader, received + 1, sizeof(received) - 1) == sent - 1);
+    CHECK(recv(reader, received + 1, sizeof(received) - 1, 0) == sent - 1);
     CHECK(received[0] == 'X' && memcmp(received + 1, payload, sent - 1) == 0);
     struct iovec tail = {payload + sent - 1, sizeof(payload) + 1 - sent};
     CHECK(writev(writer, &tail, 1) == (ssize_t)tail.iov_len);

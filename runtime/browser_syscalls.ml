@@ -102,9 +102,9 @@ module Browser_unix = struct
       else Lwt.map (function `Ok fd -> fd | _ -> -4) (wait_until th take)
 
   (* Keep the pipe's writable threshold for poll and epoll. Once writable,
-     accept up to 208 KiB of queued data so X11 can send a large image in
+     accept up to 2 MiB of queued data so X11 can send a large image in
      fewer calls. Copy only the accepted prefix of the vector. *)
-  let stream_write_limit = 208 * 1024
+  let stream_write_limit = 2 * 1024 * 1024
 
   let writev th tx =
     let a = reg th in
@@ -179,6 +179,14 @@ module Browser_unix = struct
                 end
             | 209 -> fallback th nr
             | _ when e.peer = None -> ret (-107)
+            | 63 | 207 ->
+              (match fd.obj.k with
+               | Sockpair s when Buffer.length s.rx.pbuf >= 512 * 1024 ->
+                 (* Release a large backing allocation once the receive drains it. *)
+                 Lwt.map (fun count ->
+                   if count > 0 && Buffer.length s.rx.pbuf = 0 then Buffer.reset s.rx.pbuf;
+                   count) (fallback th nr)
+               | _ -> fallback th nr)
             | 66 when fd.obj.fl land 0x800 <> 0 ->
               (match fd.obj.k with
                | Sockpair s when s.tx.readers > 0 -> writev th s.tx
