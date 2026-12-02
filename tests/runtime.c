@@ -315,6 +315,34 @@ static int pid_namespace_init(void *arg) {
     return sendmsg(sock, &msg, 0) == 1 ? 0 : 3;
 }
 
+/* A peek across different vector boundaries must leave the queued bytes intact. */
+static void check_packet_vectors(int kind) {
+    int sv[2];
+    CHECK(socketpair(AF_UNIX, kind, 0, sv) == 0);
+    char input[8193], output[sizeof(input) + 2];
+    for (size_t i = 0; i < sizeof(input); ++i)
+        input[i] = (char)(i * 37);
+    struct iovec send[] = {{NULL, 0}, {input, 4093}, {input + 4093, 4100}};
+    struct msghdr message = {.msg_iov = send, .msg_iovlen = 3};
+    CHECK(sendmsg(sv[0], &message, 0) == sizeof(input));
+    struct iovec receive[] = {{output + 1, 4101}, {NULL, 0}, {output + 4102, 4092}};
+    message.msg_iov = receive;
+    memset(output, 'G', sizeof(output));
+    CHECK(recvmsg(sv[1], &message, MSG_PEEK) == sizeof(input));
+    CHECK(output[0] == 'G' && output[sizeof(output)-1] == 'G');
+    CHECK(memcmp(output + 1, input, sizeof(input)) == 0);
+    if (kind == SOCK_STREAM) {
+        CHECK(read(sv[1], output, 17) == 17 && memcmp(output, input, 17) == 0);
+        CHECK(read(sv[1], output, sizeof(input)) == sizeof(input) - 17);
+        CHECK(memcmp(output, input + 17, sizeof(input) - 17) == 0);
+    } else {
+        CHECK(read(sv[1], output, sizeof(input)) == sizeof(input));
+        CHECK(memcmp(output, input, sizeof(input)) == 0);
+    }
+    close(sv[0]);
+    close(sv[1]);
+}
+
 static void check_descriptor_packet(int kind) {
     int sv[2], fds[2], received = -1;
     CHECK(socketpair(AF_UNIX, kind, 0, sv) == 0 && pipe(fds) == 0);
@@ -741,6 +769,8 @@ int main(int argc, char **argv) {
     check_private_pages();
     check_packet_credentials();
     check_pid_namespace();
+    check_packet_vectors(SOCK_SEQPACKET);
+    check_packet_vectors(SOCK_STREAM);
     check_descriptor_packet(SOCK_SEQPACKET);
     check_descriptor_packet(SOCK_STREAM);
     check_frame_reuse();
