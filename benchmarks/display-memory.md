@@ -158,3 +158,16 @@ Two startup controls used the same Chromium settings and Xvfb configuration on e
 | Supply the compiled default XKB keymap | 447.5 → 444.4 ms, 640.6 → 642.4 MiB | 254.6 → 248.9 ms, 991.2 → 989.0 MiB |
 
 The spare-renderer setting saved 21 ms on Kykeon, but preloaded Linux also benefited and the relative gap persisted. Subsequent navigations were outside this test. For the keyboard control, both X servers requested the same 314-byte source. The captured Linux and Kykeon binaries differed in some bytes but decoded to identical XKB definitions. A verification run on each platform checked the compiled map against its cached counterpart before measuring the cached case. Both controls retained full-frame pixel verification.
+
+## Compiler and allocator controls
+
+An isolated build of the Solo5 cross-compiler used OCaml 5.5.2 and the same Kykeon source and Solo5 toolchain packages as the release, with `--enable-flambda` added to the compiler configuration. The guest retained the release's `-inline 9` setting. Both the classic and Flambda guests verified the same screenshot. The Flambda build also passed the syscall, static exec and PIE exec tests with bounded archive mappings.
+
+| Guest compiler | Median screenshot time | Median peak host footprint | Linked guest image |
+|---|---:|---:|---:|
+| Classic release | 461.4 ms | 643.1 MiB | 52,910,864 bytes |
+| Flambda | 464.9 ms | 628.5 MiB | 49,161,472 bytes |
+
+The table uses eleven interleaved launches per compiler and three separate footprint launches. The contemporaneous Apple Container medians were 332.5 ms / 992.0 MiB with preloaded files and 701.9 ms / 684.7 MiB in fresh VMs. Flambda reduced footprint by 14.6 MiB without improving screenshot time. Compiling Kykeon's `lx` library with Flambda `-O3` in a separate fifteen-launch comparison took 488.6 ms against 478.6 ms for classic, with peak footprints of 648.3 and 639.8 MiB. These measurements retain the classic release compiler.
+
+An allocator variant that reused unchanged free-list tails during coalescing gave 449.2 ms versus 451.3 ms for the release, with peak footprints of 644.1 and 637.8 MiB. This tradeoff did not justify changing the release allocator.
