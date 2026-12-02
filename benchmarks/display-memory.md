@@ -97,3 +97,21 @@ All 54 launches passed at one vCPU and 4 GiB per guest. The screenshot on Kykeon
 A diagnostic probe waited for the calculator's background color before copying the full frame. Across five launches, that color first appeared around 409 ms on Kykeon and 243 ms on preloaded Linux. The final read took about 6 ms and 1 ms respectively. Varying the guest scheduler quantum across four settings gave the lowest median at the existing default. The remaining gap is primarily before the calculator becomes visible.
 
 Five further diagnostic runs per guest timestamped the start of navigation (`performance.timeOrigin`) and the end of the calculator's canvas drawing commands (`performance.now()`). On Kykeon the median time from launching Xvfb to navigation was 212.5 ms, followed by 165.2 ms from navigation to issuing the draw commands and 78.7 ms from there to verified pixels. On preloaded Linux the corresponding medians were 130.2, 80.9 and 53.4 ms. These are independent phase medians. The middle phase includes renderer startup, scheduling and document loading. The measurements do not isolate JavaScript execution time. An eight-run comparison with Chromium's top-chrome WebUI preload disabled gave 480.6 ms versus 466.8 ms on Kykeon and 272.3 ms versus 271.9 ms on preloaded Linux. Both release configurations retain the default browser behavior.
+
+## CPU, memory and process startup controls
+
+A native glibc probe saw one available CPU in each 4 GiB VM. Kykeon's base `sysinfo` reported 3 GiB, while Linux reported 3.86 GiB. Inside sandboxed Chromium, five page loads per platform instead returned `[2, 32]` for `[navigator.hardwareConcurrency, navigator.deviceMemory]` on Kykeon and `[1, 4]` on Linux. The web API values describe what the renderer exposed to the page. Peak host footprint was measured independently.
+
+In a diagnostic build, answering the renderer namespace's current-thread affinity and memory queries changed the web API readings. Across eleven alternating screenshot launches per configuration, the release took 482.5 ms, the CPU-only change took 477.5 ms, and reporting one CPU and 4 GiB took 476.2 ms. The latter two changes used diagnostic kernels. Supplying a one-CPU topology under `/sys` in the guest archive also failed to improve screenshot latency.
+
+The same [arm64 Linux probe](startup-costs.c) ran in six fresh guests per platform at one vCPU and 4 GiB. Build with `zig cc -target aarch64-linux-gnu.2.28 -O2 -pthread benchmarks/startup-costs.c -o startup-costs` and launch the binary inside each guest with glibc. Each measurement below is the median total for the indicated operation count. Both executables returned the same arithmetic checksum and exited cleanly.
+
+| Operation | Kykeon | Apple Container |
+|---|---:|---:|
+| 8 million dependent integer updates at process start | 14.86 ms | 10.73 ms |
+| 20,000 raw `getpid` system calls | 10.31 ms | 2.26 ms |
+| First write to each of 8,192 anonymous pages | 2.61 ms | 5.23 ms |
+| 8 sequential forks and waits with 32 MiB touched in the parent | 11.32 ms | 1.97 ms |
+| 64 sequential pthread creations and joins | 0.51 ms | 0.23 ms |
+
+A separate control repeated the arithmetic loop 40 times in each guest. By the eleventh loop the medians over four launches were 10.70 ms on Kykeon and 10.66 ms on Linux. Warming each guest with 24 loops before launching the browser still gave screenshot medians of 435.7 ms on Kykeon and 335.9 ms on preloaded Linux. The warm-up itself cost another 267 and 256 ms respectively. These controls distinguish transient CPU speed from process and syscall overhead. The microbenchmark timings cannot be added together to predict browser startup.
