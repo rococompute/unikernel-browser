@@ -274,6 +274,34 @@ Definition run_capability (arg : word -> word) (local_tid kernel_tid : unit -> w
     e <- Native.Call_callback effective_of ns ;; p <- Native.Call_callback permitted_of ns ;;
     Native.Return (Some (e,p)) end) ;;
   cap_program ops (capability nr hdr data caps)).
+Definition identity_value ns uid :=
+  id <- Native.Call_callback (if uid : bool then uid_of else gid_of) ns ;;
+  display <- native_value display_id ;; Native.Return (display id).
+Definition read_identity ns uid := Native.Export (identity_value ns uid).
+Definition write_identity (arg : word -> word) ns uid := Native.Export (
+  id <- identity_value ns uid ;; write <- native_value write32 ;;
+  _ <- Native.Invoke (fun _ => write (arg 0%uint63) id) Native.Return ;;
+  _ <- Native.Invoke (fun _ => write (arg 1%uint63) id) Native.Return ;;
+  _ <- Native.Invoke (fun _ => write (arg 2%uint63) id) Native.Return ;; Native.Return 0%uint63).
+Definition lock_privileges ns := Native.Export (
+  _ <- Native.Call_callback set_locked (ns,true) ;; Native.Return 0%uint63).
+Definition read_privileges ns := Native.Export (
+  flag <- Native.Call_callback locked ns ;; Native.Return (if flag then 1%uint63 else 0%uint63)).
+Definition unshare_user ns (threads : unit -> word) (pid_admin : unit -> bool)
+    (attach : namespace -> unit) := Native.Export (
+  uid <- Native.Call_callback uid_of ns ;; gid <- Native.Call_callback gid_of ns ;;
+  match uid,gid with Some u,Some g =>
+    depth <- Native.Call_callback depth_of ns ;;
+    if lt depth 32%uint63 && eq (threads tt) 1%uint63 then
+      denied <- Native.Call_callback denied_of ns ;; fs <- Native.Call_callback fs_of ns ;;
+      admin <- Native.Invoke pid_admin Native.Return ;;
+      identity <- Native.Call_callback new_file (33060%uint63,"") ;;
+      fresh <- native_value new_namespace ;;
+      nested <- Native.Invoke (fun _ => fresh fs admin (add depth 1%uint63) u g denied identity) Native.Return ;;
+      flag <- Native.Call_callback locked ns ;; _ <- Native.Call_callback set_locked (nested,flag) ;;
+      _ <- Native.Invoke (fun _ => attach nested) Native.Return ;; Native.Return 0%uint63
+    else Native.Return (sub 0%uint63 1%uint63)
+  | _,_ => Native.Return (sub 0%uint63 1%uint63) end).
 Definition newline := String (ascii_of_nat 10) EmptyString.
 Definition control_contents (number : word -> string) key inside outside deny :=
   match key with
@@ -458,7 +486,7 @@ Definition member_route ops nr :=
   else if eq nr 56%uint63 then OpenMemberFile
   else if eq nr 79%uint63 then if held_descriptor ops tt then StatDescriptor else MemberBase
   else if one_of nr [63;64]%uint63 then ControlIO else denied.
-Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, run_capability, @wait_attempt, delegates, control_file_io, mmap_action_for, shared_file_access, protection_for, entry_route, member_route).
+Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, run_capability, @wait_attempt, delegates, control_file_io, read_identity, write_identity, lock_privileges, read_privileges, unshare_user, mmap_action_for, shared_file_access, protection_for, entry_route, member_route).
 
 Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; first_ready_child_selected; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
   Invariants "unaligned_mapping_rejected; path_descriptor_cannot_back_shared_write; rooted_exec_denied; unknown_prctl_denied"

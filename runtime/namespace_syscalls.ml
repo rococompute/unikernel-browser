@@ -278,8 +278,8 @@ module Browser_credentials = struct
                if result = 0 then (ns.permitted <- 0; ns.effective <- 0);
                result) (do_execve th full argv env))
          | _ -> ret (-13))
-      | LockPrivileges -> ns.no_new_privs <- true; ret 0
-      | ReadPrivileges -> ret (Bool.to_int ns.no_new_privs)
+      | LockPrivileges -> ret (Browser_namespace.lock_privileges ns)
+      | ReadPrivileges -> ret (Browser_namespace.read_privileges ns)
       | JoinThread -> Browser_threads.join_thread reg thread_id fallback th nr
       | MaskedPoll -> Browser_threads.masked_poll reg set_reg deliver_pending fallback th nr
       | ThreadSignal -> Browser_threads.thread_signal reg set_reg thread_id fallback th
@@ -330,17 +330,10 @@ module Browser_credentials = struct
             (fun () -> owns_mapping th addr len) th.proc addr len (fun () -> a 2 = 3) with
           | Some rc -> ret rc
           | None -> fallback th nr)
-      | GetIdentity uid -> ret (visible (if uid then ns.uid else ns.gid))
-      | WriteIdentity uid ->
-        let id = visible (if uid then ns.uid else ns.gid) in
-        for i = 0 to 2 do Guest.set_u32 (a i) id done; ret 0
-      | UnshareUser ->
-        (match ns.uid, ns.gid with
-         | Some u, Some g when ns.depth < 32 && threads th.proc = 1 ->
-           let nested = fresh ~fs:ns.fs ~pid_admin:((ids th.proc).space <> None) (ns.depth + 1) u g ns.deny_groups in
-           nested.no_new_privs <- ns.no_new_privs;
-           attach th.proc nested; ret 0
-         | _ -> ret (-1))
+      | GetIdentity uid -> ret (Browser_namespace.read_identity ns uid)
+      | WriteIdentity uid -> ret (Browser_namespace.write_identity a ns uid)
+      | UnshareUser -> ret (Browser_namespace.unshare_user ns (fun () -> threads th.proc)
+          (fun () -> (ids th.proc).space <> None) (attach th.proc))
       | OpenMemberFile ->
         let name = Lazy.force normalized and flags = a 2 in
         if !trace then Logs.info (fun m -> m "userns[%d] open %S" th.tid name);

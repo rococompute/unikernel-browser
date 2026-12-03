@@ -151,6 +151,11 @@ static int namespace_child(void *inherited_fd) {
     if (write_control("/proc/self/uid_map", "42 1000 1") != 9) return 6;
     if (write_control("/proc/self/uid_map", "0 1000 1") >= 0 || errno != EPERM) return 7;
     if (getuid() != 42 || getgid() != 43) return 8;
+    uid_t ruid, euid, suid;
+    gid_t rgid, egid, sgid;
+    if (getresuid(&ruid, &euid, &suid) || ruid != 42 || euid != 42 || suid != 42 ||
+        getresgid(&rgid, &egid, &sgid) || rgid != 43 || egid != 43 || sgid != 43)
+        return 62;
     if (!control_equals("/proc/self/uid_map", "42 1000 1\n") ||
         !control_equals("/proc/self/gid_map", "43 1000 1\n") ||
         !control_equals("/proc/self/setgroups", "deny\n")) return 61;
