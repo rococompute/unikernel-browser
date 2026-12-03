@@ -733,3 +733,14 @@ The combined variant met the 1% target in this comparison. All three buffer vari
 In an independent repeat, yielding newly created guest threads only when other work was queued gave screenshot medians of 356.15 ms for the prototype, 371.55 ms for the release and 360.25 ms for Apple. DOM took 367.55, 361.45 and 361.00 ms respectively. The repeated screenshot improvement was 15.40 ms. The prototype exceeded the DOM target by 2.94 ms and used peak footprints of 617.5 and 529.7 MiB against 989.5 and 960.0 MiB on Apple. All 162 launches and the six guest runtime checks passed. The CSV prefix is `spawnrepeat-`.
 
 Across 24 screenshot and 12 DOM diagnostics, the runtime timed each uninterrupted guest entry, including file faults that the native pager handled before returning to the scheduler. With other work already queued in Lwt at entry, median time above a 250 µs allowance summed to 0.94 ms per screenshot and 0.01 ms per DOM run. The longest such entry per launch had medians of 0.75 and 0.26 ms. This measurement excludes work becoming ready during an entry and time in the OCaml syscall handler after it returns.
+
+### Direct scheduler comparisons
+
+Revision `61e96c6` applies the conditional yield at guest thread startup. Two independent comparisons tested the candidate directly against preloaded Apple, with balanced, randomized platform order within each workload. The second comparison ran DOM first. Each platform contributed 48 timings and four separate peak-footprint measurements per workload in each batch. All 416 launches passed under `spawndirect-` and `spawnreverse-`.
+
+| Batch | Screenshot, Kykeon / Apple (ms) | DOM, Kykeon / Apple (ms) | Screenshot peak, Kykeon / Apple (MiB) | DOM peak, Kykeon / Apple (MiB) |
+|---|---:|---:|---:|---:|
+| Screenshot first | 359.40 / 366.35 | 364.20 / 363.10 | 623.4 / 990.0 | 530.5 / 960.7 |
+| DOM first | 370.60 / 359.70 | 364.75 / 361.35 | 620.5 / 989.6 | 531.5 / 960.6 |
+
+Across these and the two earlier scheduler comparisons, the median within-batch difference was 0.62% faster for screenshots and 0.62% slower for DOM. Peak footprints were 37.16% and 44.74% lower, respectively. Pooling all 144 timings per platform per workload gave 362.35 versus 363.25 ms for screenshots and 364.65 versus 362.95 ms for DOM. Two of the four batches independently met both timing thresholds.
