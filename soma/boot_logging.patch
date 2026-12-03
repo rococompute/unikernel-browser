@@ -1,0 +1,24 @@
+--- a/boot_outer_logging_native.definition
++++ b/boot_outer_logging_native.definition
+@@ -41,7 +41,7 @@
+   "Fun.id" With "--jj-init %s: jj exited %d: %s" After 1.
+ OCaml Native External Callback report_ready : cb ready_format unit -> unit := "Logs.info".
+ OCaml Native External Callback print_ready : ready_format -> string -> timestamp -> unit :=
+-  "Fun.id" With "jj repository at %s (%.2fs)" After 1.
++  "Fun.id" With "jj repository at %s (%.4fs)" After 1.
+ OCaml Native External Callback report_summary : cb summary_format unit -> unit := "Logs.info".
+ OCaml Native External Callback print_summary : summary_format -> word -> word -> word -> word -> word -> word -> unit :=
+   "Fun.id" With "rootfs: %d entries, %d MiB; guest memory %#x-%#x (%d MiB free); unikernel ends at %#x" After 1.
+@@ -50,10 +50,10 @@
+   "Fun.id" With "exec %s" After 1.
+ OCaml Native External Callback report_exit : cb exit_format unit -> unit := "Logs.info".
+ OCaml Native External Callback print_exit : exit_format -> word -> timestamp -> word -> unit :=
+-  "Fun.id" With "agent exited with status %d after %.2fs and %d system calls" After 1.
++  "Fun.id" With "agent exited with status %d after %.4fs and %d system calls" After 1.
+ OCaml Native External Callback report_timeout : cb timeout_format unit -> unit := "Logs.info".
+ OCaml Native External Callback print_timeout : timeout_format -> timestamp -> word -> unit :=
+-  "Fun.id" With "timeout after %.2fs and %d system calls" After 1.
++  "Fun.id" With "timeout after %.4fs and %d system calls" After 1.
+ OCaml Native External Callback report_checkpoint : cb text_format unit -> unit := "Logs.err".
+ OCaml Native External Callback print_checkpoint : text_format -> string -> unit :=
+   "Fun.id" With "workspace checkpoint failed: %s" After 1.

@@ -1,9 +1,0 @@
---- a/boot_outer_logging.ml
-+++ b/boot_outer_logging.ml
-@@ -367,5 +367,5 @@
- (* native boot_outer_logging_native.print_exit *)
- let soma_native_626f6f745f6f757465725f6c6f6767696e675f6e6174697665_7072696e745f65786974 : ((Soma_callable_30ff0cfe2e6c1e7e90379b3c1ff3b068d3df6da08b6f90244ddb622b4d2cea84.t) * ((Uint63.t) * ((float) * (Uint63.t)))) -> (unit) =
--  fun (a0, (a1, (a2, a3))) -> Fun.id a0 "agent exited with status %d after %.2fs and %d system calls" a1 a2 a3
-+  fun (a0, (a1, (a2, a3))) -> Fun.id a0 "agent exited with status %d after %.4fs and %d system calls" a1 a2 a3
- 
- (* native boot_outer_logging_native.report_unknown *)
