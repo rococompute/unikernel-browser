@@ -5,3 +5,9 @@ Proof. reflexivity. Qed.
 Theorem window_below_low : forall addr lo hi, PrimInt63.lesb lo addr = false ->
   in_window addr lo hi = false.
 Proof. intros. unfold in_window. now rewrite H. Qed.
+
+Theorem unmapped_first_frame : forall frame owned p start len writable,
+  frame start = None ->
+  protect_range frame owned p start len writable =
+    Native.Export (Native.Return (if owned tt then None else Some (PrimInt63.sub 0 12))).
+Proof. intros. unfold protect_range. now rewrite H. Qed.

@@ -52,5 +52,52 @@ Definition private_frame (snapshot : proc -> bool) (fetch : proc -> word -> word
           else Native.Return None end end
     | _, _ => Native.Return None end
   else Native.Return None).
-Definition main := (demand_page,private_frame).
-Verification Properties "window_excludes_upper_edge; page_alignment" Invariants "window_below_low" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+Definition rounded len := page_base (PrimInt63.add len 4095).
+Definition page_at start i := PrimInt63.add start (PrimInt63.mul i 4096).
+Definition frame_or_zero (frame : word -> option word) page :=
+  match frame page with Some f => f | None => 0 end.
+Definition collect_pages (selected : Native.table word unit) start stop count
+    (eligible : word -> bool) (table : Native.table word word) :=
+  size <- raw page_count ;;
+  if PrimInt63.ltsb count (size table) then
+    Native.Loop (fun i => if PrimInt63.ltsb i count then
+      let page := page_at start i in
+      _ <- (if eligible page then exists_ <- Native.Table_mem table page ;;
+        if exists_ then Native.Table_replace selected page tt else Native.Return tt
+        else Native.Return tt) ;;
+      Native.Return (Native.Continue (PrimInt63.add i 1))
+    else Native.Return (Native.Finish tt)) 0
+  else
+    visit <- Native.New_callback2 (fun _ page _ =>
+      if in_window page start stop && eligible page then Native.Table_replace selected page tt
+      else Native.Return tt) ;;
+    iter <- raw iter_pages ;; Native.tail_invoke (fun _ => iter visit table).
+Definition apply_protection root frames writable :=
+  set <- raw protect ;; ok <-! set root frames (writable tt) ;;
+  Native.Return (if ok then 0 else PrimInt63.sub 0 13).
+Definition protect_resident (frame : word -> option word) p start len writable := Native.Export (
+  state <- get process_view p ;; root <- get root_of state ;;
+  h <- get high_of state ;; unwrap <- raw require_high ;; space <- get high_state (unwrap h) ;;
+  selected <- @Native.New_table word unit 16 ;;
+  let stop := PrimInt63.add start (rounded len) in
+  let count := PrimInt63.divs (PrimInt63.sub stop start) 4096 in
+  let collect := collect_pages selected start stop count in
+  local <- get resident space ;; _ <- collect (fun _ => true) local ;;
+  inherited <- get parent space ;;
+  _ <- (match inherited with None => Native.Return tt | Some t =>
+    allowed <- raw inherit ;; collect (allowed root) t end) ;;
+  fold <- raw fold_frames ;;
+  items <-! fold (fun page _ rest => (page,frame_or_zero frame page) :: rest) selected [] ;;
+  frames <- Native.Vector_of_list items ;; apply_protection root frames writable).
+Definition protect_range (frame : word -> option word) (owned : unit -> bool) p start len writable :=
+  Native.Export (match frame start with
+    | None => Native.Return (if owned tt then None else Some (PrimInt63.sub 0 12))
+    | Some first =>
+      init <- raw init_frames ;;
+      frames <-! init (PrimInt63.divs (rounded len) 4096) (fun i =>
+        let page := page_at start i in
+        (page, if PrimInt63.eqb i 0 then first else frame_or_zero frame page)) ;;
+      state <- get process_view p ;; root <- get root_of state ;;
+      rc <- apply_protection root frames writable ;; Native.Return (Some rc) end).
+Definition main := (demand_page,private_frame,protect_resident,protect_range).
+Verification Properties "window_excludes_upper_edge; page_alignment" Invariants "window_below_low; unmapped_first_frame" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

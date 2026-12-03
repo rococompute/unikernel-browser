@@ -428,40 +428,14 @@ module Browser_credentials = struct
         | BaseProtection -> fallback th nr
         | DenyProtection -> ret (-1)
         | ResidentFrames ->
-        let start = a 0 and stop = a 0 + Mem.round_up (a 1) in
-        let state = th.proc.process_state in
-        let high = (Option.get state.Process.proc_hvm).high_state in
-        let pages = Hashtbl.create 16 in
-        (* Small mprotect ranges are common in Chromium. Walk the smaller of
-           the requested range and the resident table, including inherited pages. *)
-        let count = (stop-start)/4096 in
-        let collect eligible table =
-          if count < Hashtbl.length table then
-            for i = 0 to count-1 do
-              let page = start+i*4096 in
-              if eligible page && Hashtbl.mem table page then Hashtbl.replace pages page ()
-            done
-          else Hashtbl.iter (fun page _ ->
-            if page >= start && page < stop && eligible page then Hashtbl.replace pages page ()) table in
-        collect (fun _ -> true) high.Memory.space_pages;
-        Option.iter (collect (Guest_abi_bindings.Guest_abi_native.may_inherit state.Process.proc_space))
-          high.Memory.space_parent_pages;
-        let frames = Hashtbl.fold (fun page () rest ->
-          (page, Option.value ~default:0 (private_frame th.proc page)) :: rest) pages [] in
-        ret (if protect_private_pages state.Process.proc_space (Array.of_list frames) (a 2 = 3)
-             then 0 else -13)
+          ret (Browser_frames.protect_resident (private_frame th.proc) th.proc
+            (a 0) (a 1) (fun () -> a 2 = 3))
         | PrivateFrames ->
-        let addr, len = a 0, a 1 in
-        (match private_frame th.proc addr with
-         | None when owns_mapping th addr len -> fallback th nr
-         | None -> ret (-12)
-         | Some first ->
-           let frames = Array.init (Mem.round_up len / 4096) (fun i ->
-             let page = addr + 4096*i in
-             page, (if i = 0 then first else Option.value ~default:0 (private_frame th.proc page))) in
-           ret (if protect_private_pages th.proc.process_state.Process.proc_space frames (a 2 = 3)
-                then 0 else -13))
-        )
+          let addr, len = a 0, a 1 in
+          match Browser_frames.protect_range (private_frame th.proc)
+            (fun () -> owns_mapping th addr len) th.proc addr len (fun () -> a 2 = 3) with
+          | Some rc -> ret rc
+          | None -> fallback th nr)
       | GetIdentity uid -> ret (visible (if uid then ns.uid else ns.gid))
       | WriteIdentity uid ->
         let id = visible (if uid then ns.uid else ns.gid) in
