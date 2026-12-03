@@ -99,8 +99,30 @@ static uintptr_t pending_code_start, pending_code_end;
 
 static void sync_snapshot_code(void)
 {
-    if (!pending_code_end) return;
-    __builtin___clear_cache((char *)pending_code_start, (char *)pending_code_end);
+    uintptr_t start = pending_code_start, end = pending_code_end;
+    if (!end) return;
+
+    /* Only this vCPU can execute the new snapshots. For large contiguous
+     * copies, invalidate its instruction cache once. Small ranges retain
+     * the compiler's line-by-line synchronization. */
+    if (end - start < 128 * 1024) {
+        __builtin___clear_cache((char *)start, (char *)end);
+    } else {
+        uint64_t ctr;
+        __asm__ volatile ("mrs %0, ctr_el0" : "=r"(ctr));
+        /* CTR_EL0.IDC and DIC describe which cache operations the hardware
+         * requires for data written as instructions. Keep the barrier between
+         * cleaning data to the point of unification and invalidating code. */
+        if (!(ctr & (UINT64_C(1) << 28))) {
+            uintptr_t line = 4UL << ((ctr >> 16) & 15);
+            for (uintptr_t p = start & ~(line - 1); p < end; p += line)
+                __asm__ volatile ("dc cvau, %0" :: "r"(p) : "memory");
+        }
+        __asm__ volatile ("dsb ish" ::: "memory");
+        if (!(ctr & (UINT64_C(1) << 29)))
+            __asm__ volatile ("ic iallu\n dsb ish" ::: "memory");
+        __asm__ volatile ("isb" ::: "memory");
+    }
     pending_code_end = 0;
 }
 
