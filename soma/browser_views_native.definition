@@ -14,4 +14,4 @@ OCaml Native External Value sort_ranges : ((word * word) -> (word * word) -> wor
 OCaml Native Constructor vfs_error : word -> exception_value := "Vfs.Err" 1.
 OCaml Native External Value map_page : word -> word -> word -> bool -> bool := "Browser_abi_bindings.Browser_abi_native.map_shared_page".
 OCaml Native External Value unmap : word -> word -> unit := "Guest.space_unmap".
-OCaml Native External Value file_page : reference (Native.callback proc (Native.callback word (option word))) := "Kernel_shared_maps.file_page".
+OCaml Native External Value file_page : reference (Native.callback proc (Native.callback word (option word))) := "Browser_page_lookup.file_page".

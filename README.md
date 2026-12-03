@@ -1,6 +1,6 @@
 # unikernel-browser
 
-Boot the Linux arm64 build of ungoogled Chromium in a Solo5/HVT guest on Apple Silicon. The project packages the browser, its runtime libraries, and a local page into a root disk. The browser kernel relinks the prepared Kykeon sources with guest-local syscall support in [runtime/browser_syscalls.ml](runtime/browser_syscalls.ml). No model account or web connection is needed to run the fixture.
+Boot the Linux arm64 build of ungoogled Chromium in a Solo5/HVT guest on Apple Silicon. The project packages the browser, its runtime libraries, and a local page into a root disk. The browser kernel relinks the prepared Kykeon sources with guest-local syscall support in [soma/browser_syscall.soma](soma/browser_syscall.soma). No model account or web connection is needed to run the fixture.
 
 ## Build and run
 

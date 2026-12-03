@@ -1,0 +1,2 @@
+Theorem uninstalled_lookup_defers : forall p address, absent p address = None.
+Proof. reflexivity. Qed.

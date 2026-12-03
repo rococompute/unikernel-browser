@@ -1,0 +1,28 @@
+--- a/kernel_shared_maps.soma
++++ b/kernel_shared_maps.soma
+@@ -73,0 +74,3 @@
++Definition resolve (lookup : proc -> word -> option word) (base : proc -> word -> word) p address :=
++  match lookup p address with Some frame => frame | None => base p address end.
++
+@@ -81 +84,3 @@
+-    Native.Return (fun p address => perform effects (page (high (state p)) (space (state p)) address))).
++    slot <- raw file_pages ;; current <- raw read_pages ;;
++    let base := fun p address => perform effects (page (high (state p)) (space (state p)) address) in
++    Native.Return (fun p address => resolve (current slot) base p address)).
+@@ -86 +91 @@
+-  Invariants ""
++  Invariants "file_frame_takes_precedence"
+--- a/kernel_shared_maps_native.definition
++++ b/kernel_shared_maps_native.definition
+@@ -47,0 +48,4 @@
++
++Local Abbreviation file_lookup := (proc -> word -> option word).
++OCaml Native External Value file_pages : reference file_lookup := "Browser_page_lookup.file_page".
++OCaml Native External Value read_pages : reference file_lookup -> file_lookup := "Stdlib.(!)".
+--- a/kernel_shared_maps.exp
++++ b/kernel_shared_maps.exp
+@@ -6,0 +7,4 @@
++
++Theorem file_frame_takes_precedence : forall lookup base p address frame,
++  lookup p address = Some frame -> resolve lookup base p address = frame.
++Proof. intros. unfold resolve. now rewrite H. Qed.

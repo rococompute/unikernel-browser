@@ -24,7 +24,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     subprocess.run(["rsync", "-a", "--delete", "--exclude=/_build", "--exclude=/dist",
                     "--exclude=/.extract", "--exclude=/.receipts", f"{source}/", f"{tree}/"], check=True)
-    for name in ("el0.patch", "private-frames.patch", "file-view-translation.patch", "user-cache.patch", "runnable-timers.patch", "idle-epoll.patch", "event-collection.patch", "filesystem-paths.patch", "event-actions.patch", "memory-actions.patch", "memory-pieces.patch", "allocator-cut.patch",
+    for name in ("el0.patch", "private-frames.patch", "user-cache.patch", "runnable-timers.patch", "idle-epoll.patch", "event-collection.patch", "filesystem-paths.patch", "event-actions.patch", "memory-actions.patch", "memory-pieces.patch", "allocator-cut.patch",
                  "vdso.patch", "page-pieces.patch", "low-snapshots.patch", "frame-initialization.patch", "fork-ranges.patch", "hvt-block-read.patch", "user-memory-zero.patch", "disk-fault.patch", "guest-asid.patch", "ocaml-inline.patch", "elf-segment-reader.patch", "guest-read.patch"):
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime" / name)],
                        cwd=tree, check=True)
@@ -33,7 +33,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))
-    policies = ("browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_vm", "browser_range_index", "browser_memory", "browser_data_views", "browser_data_calls", "browser_segment", "browser_loader", "browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_userns", "browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall", "browser_guest_read", "browser_disk")
+    policies = ("browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_vm", "browser_page_lookup", "browser_range_index", "browser_memory", "browser_data_views", "browser_data_calls", "browser_segment", "browser_loader", "browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_userns", "browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall", "browser_guest_read", "browser_disk")
     # Derive the browser scheduler from Kykeon's checked action interpreter.
     scheduler = build / "scheduler-source"
     scheduler.mkdir(exist_ok=True)
@@ -86,6 +86,20 @@ with (build / "kykeon-build.lock").open("a") as lock:
     for suffix, destination in (("assembly", "ml"), ("assembly-interface", "mli")):
         shutil.copy2(extracted / f"guest_layout.{suffix}", tree / f"lx/guest_layout.{destination}")
     shutil.copy2(extracted / "guest_layout_bindings.ml", tree / "lx")
+    # Allow the browser file reader to supply a frame before the ordinary page lookup.
+    for filename in ("kernel_shared_maps.soma", "kernel_shared_maps.exp", "kernel_shared_maps_native.definition",
+                     "kernel_objects_native.definition", "kernel_proc_layout_native.definition"):
+        shutil.copy2(source.parent / "soma" / filename, scheduler / filename)
+    subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
+                    str(project / "soma/file_page_lookup.patch")], cwd=scheduler, check=True)
+    shared_maps = scheduler / "kernel_shared_maps.soma"
+    extracted = build / "kernel_shared_maps"
+    subprocess.run([*opam, soma, "verify", shared_maps], check=True)
+    subprocess.run([*opam, soma, "extract", shared_maps, "-o", extracted], check=True,
+                   env={**os.environ, "SOMA_OCAML_BINDINGS_MODULE": "Kernel_shared_maps_bindings"})
+    for suffix in ("ml", "mli"):
+        shutil.copy2(extracted / f"prog.{suffix}", tree / f"lx/kernel_shared_maps.{suffix}")
+    shutil.copy2(extracted / "kernel_shared_maps_bindings.ml", tree / "lx")
     compiled = ["browser_scheduler_bindings"]
     for name in policies:
         policy = project / "soma" / f"{name}.soma"
@@ -111,7 +125,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
             products = {}
         elif name in ("browser_segment", "browser_loader", "browser_data_views", "browser_data_calls", "browser_memory", "browser_userns", "browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall"):
             products = {}  # These assemblies use the live kernel services below.
-        elif name in ("browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_range_index"):
+        elif name in ("browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_range_index", "browser_page_lookup"):
             products = {name + ".assembly": name + ".ml"}
         elif name == "browser_abi":
             products = {bindings + ".ml": bindings + ".ml"}

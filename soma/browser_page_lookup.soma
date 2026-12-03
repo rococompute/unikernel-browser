@@ -1,0 +1,9 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import browser_frames_native.
+Definition absent (_ : proc) (_ : PrimInt63.int) := @None PrimInt63.int.
+Definition slot := Native.Export (Native.New_reference absent).
+Definition main := slot.
+OCaml Native Assembly slot As "file_page".
+Verification Properties "" Invariants "uninstalled_lookup_defers"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
