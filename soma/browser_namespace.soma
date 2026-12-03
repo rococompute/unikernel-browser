@@ -1,0 +1,49 @@
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import ListNotations.
+
+Definition word := PrimInt63.int.
+Definition eq := PrimInt63.eqb.
+Definition le := PrimInt63.lesb.
+Definition lt := PrimInt63.ltsb.
+Definition mask := PrimInt63.land.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition complement x := PrimInt63.lxor x 9223372036854775807%uint63.
+Definition aligned x := eq (mask x 4095%uint63) 0%uint63.
+Definition rounded x := mask (add x 4095%uint63) (complement 4095%uint63).
+
+Fixpoint advance (cursor stop : word) (ranges : list (word * word)) :=
+  match ranges with
+  | [] => cursor
+  | (base, len) :: rest =>
+    let edge := add base len in
+    let next := if le base cursor && lt cursor edge then edge else cursor in
+    if le stop next then stop else advance next stop rest
+  end.
+
+Definition owns_mapping (sort_by_base : list (word * word) -> list (word * word)) low limit address size ranges :=
+  if lt address low || negb (aligned address) || le size 0%uint63 ||
+     lt limit address || lt (sub limit address) size then false else
+  let stop := add address (rounded size) in
+  let cursor := advance address stop ranges in
+  le stop cursor || (lt address cursor && le stop (advance cursor stop (sort_by_base ranges))).
+
+Definition map_permitted already_mapped effective capability gid deny_groups :=
+  negb already_mapped && negb (eq (mask effective capability) 0%uint63) &&
+  (negb gid || deny_groups).
+
+Definition capset_permitted effective permitted available :=
+  eq (mask permitted (complement available)) 0%uint63 &&
+  eq (mask effective (complement permitted)) 0%uint63.
+
+Definition wait_status status :=
+  let signal := mask status 127%uint63 in
+  if eq signal 0%uint63 then (1%uint63, PrimInt63.lsr status 8%uint63)
+  else (2%uint63, signal).
+
+Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status).
+
+Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial"
+  Invariants "unaligned_mapping_rejected"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

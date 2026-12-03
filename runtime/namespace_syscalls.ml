@@ -31,7 +31,8 @@ module Browser_credentials = struct
   let install_map ns key text =
     let mapping, parent, capability =
       if key = Uid then ns.uid, ns.parent_uid, setuid else ns.gid, ns.parent_gid, setgid in
-    if mapping <> None || ns.effective land capability = 0 || (key = Gid && not ns.deny_groups)
+    if not (Browser_namespace.map_permitted (mapping <> None) ns.effective capability
+              (key = Gid) ns.deny_groups)
     then -1 else
     let words = String.split_on_char ' ' (String.trim text) |> List.filter ((<>) "") in
     let decimal s = s <> "" && String.for_all (fun c -> c >= '0' && c <= '9') s in
@@ -81,7 +82,7 @@ module Browser_credentials = struct
         "userns[%d] capset effective=%#x permitted=%#x available=%#x"
         th.tid e p available);
       if Guest.peek (data + 8) 16 <> String.make 16 '\000' ||
-         p land (lnot available) <> 0 || e land (lnot p) <> 0 then -1
+         not (Browser_namespace.capset_permitted e p available) then -1
       else (Option.iter (fun ns -> ns.effective <- e; ns.permitted <- p) member; 0)
 
   let fd_for th path flags kind =
@@ -102,19 +103,9 @@ module Browser_credentials = struct
         (match state.Process.proc_hvm with
          | None -> [] | Some h -> Kernel_memory.reservations h.high_state)
       else !Mem.hi, state.Process.proc_maps in
-    if address < Mem.lo || address land 4095 <> 0 || size <= 0 ||
-       address > limit || size > limit - address then false else
-    let stop = address + Mem.round_up size in
-    let rec advance cursor = function
-      | [] -> cursor
-      | (base,len)::rest ->
-        let next = if base <= cursor then max cursor (base + len) else cursor in
-        if next >= stop then stop else advance next rest in
-    (* A stalled first pass means no range covers the first page. Only a
-       partially covered request can need an ordered pass over adjacent ranges. *)
-    let cursor = advance address mappings in
-    cursor >= stop || (cursor > address &&
-      advance cursor (List.sort (fun (a,_) (b,_) -> Int.compare a b) mappings) >= stop)
+    Browser_namespace.owns_mapping
+      (List.sort (fun (a,_) (b,_) -> Int.compare a b))
+      Mem.lo limit address size mappings
 
   (* A held proc directory is a capability. After chroot, allow only the
      operations used to audit the caller's own descriptors through that fd.
@@ -284,13 +275,13 @@ module Browser_credentials = struct
       match List.find_opt (fun c -> c.process_state.Process.proc_status <> None) children with
       | Some child ->
         let status = Option.get child.process_state.Process.proc_status in
-        let signal = status land 127 in
+        let code, child_status = Browser_namespace.wait_status status in
         Guest.memset buf 0 128;
         Guest.set_u32 buf 17;
-        Guest.set_u32 (buf+8) (if signal = 0 then 1 else 2);
+        Guest.set_u32 (buf+8) code;
         Guest.set_u32 (buf+16) (pid_for th.proc (ids child));
         Guest.set_u32 (buf+20) (visible (Option.get (lookup th.proc)).uid);
-        Guest.set_u32 (buf+24) (if signal = 0 then status lsr 8 else signal);
+        Guest.set_u32 (buf+24) child_status;
         child.process_state <- Process.with_reaped child.process_state true;
         Some 0
       | None when children = [] -> Some (-10)
