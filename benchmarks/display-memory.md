@@ -614,3 +614,18 @@ In the repeat, prototype peak footprints were 621.0 and 524.8 MiB against 990.5 
 Eighteen completed comparisons from `leafcheck-` through `anonrepeat-` ran the same release kernel and preloaded Apple control. Each platform contributed 384 timing runs per workload. Taking the median across the 18 within-batch percentage differences puts Kykeon 1.14% slower for the screenshot and 4.46% slower for DOM. Seven batches met the 1% timing target for the screenshot, three for DOM, and one for both. Pooling all runs puts the screenshot's 90th percentile at 614.6 ms for Kykeon and 431.1 ms for Apple. The corresponding DOM values were 459.8 and 437.8 ms.
 
 Of the 384 release screenshots, 85 exceeded 500 ms. The median was 610.8 ms in those runs and 402.9 ms in the other 299. Every run logged four renderer OOM-score adjustment attempts and ten D-Bus object-proxy errors before the verified frame. Relative to the first Chromium error, the last renderer adjustment came at 151.9 versus 150.1 ms, and the last D-Bus object-proxy error at 237.7 versus 235.1 ms, in the slower and faster groups. Those intervals differed by less than 3 ms between groups despite a 207.9 ms difference in median frame time. These timestamps cover the logged interval, excluding both browser work before the first error and presentation after the last.
+
+### Page permissions and virtual address reservations
+
+Two interleaved comparisons each ran 24 timing and four separate peak-footprint trials per workload and case. Both used the same release kernel. All 448 launches passed.
+
+| Guest change | Screenshot median (ms) | Headless DOM median (ms) |
+|---|---:|---:|
+| First comparison, release / preloaded Apple | 352.1 / 338.5 | 341.8 / 351.8 |
+| Read both permission flags in one lookup | 348.1 | 343.3 |
+| Also cache the most recent disjoint permission span | 350.8 | 334.7 |
+| Second comparison, release / preloaded Apple | 352.0 / 338.7 | 344.5 / 348.8 |
+| Cache the most recent successful reservation lookup | 368.5 | 343.9 |
+| Combine reservation and permission caches | 352.4 | 345.8 |
+
+The reservation cache cost 16.5 ms on the screenshot. Combining the caches also gave no startup improvement across both workloads. The permission cache alone merits an independent repeat. In its first comparison the guest peaked at 623.8 MiB for the screenshot and 530.3 MiB for DOM versus 990.5 and 959.9 MiB for Apple.
