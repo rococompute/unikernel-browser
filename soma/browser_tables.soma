@@ -1,12 +1,30 @@
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List.
+Import ListNotations.
 Import browser_tables_native.
 Local Abbreviation word := PrimInt63.int.
 Definition before inclusive key n := if inclusive : bool then PrimInt63.lesb n key else PrimInt63.ltsb n key.
 Definition preceding inclusive key (tree : address_map span) := Native.Export (
   Native.Bind (Native.Call_callback (last span) tt) (fun find => Native.Return (option_map snd (find (before inclusive key) tree)))).
-Definition main := @preceding.
-OCaml Native Static Assembly main As "Checked" With [Value "preceding" := preceding].
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Definition ordered (items : address_map span) := Native.Export (
+  entries <- get bindings tt ;; Native.Return (map snd (entries items))).
+Definition sort (items : list span) := Native.Export (
+  field <- get (borrow span word) tt ;; cmp <- get compare tt ;; order <- get stable_sort tt ;;
+  Native.Return (order (fun a b => cmp (field start a) (field start b)) items)).
+Definition starting_between lo hi (items : address_map span) (before : list span) := Native.Export (
+  seek <- get from_address tt ;; next <- get uncons tt ;;
+  Native.Loop (fun state => let '(seq,acc) := state in
+    match next seq with
+    | Some ((key,s),rest) => if PrimInt63.ltsb key hi
+      then Native.Return (Native.Continue (rest,s::acc))
+      else Native.Return (Native.Finish (rev_append acc []))
+    | None => Native.Return (Native.Finish (rev_append acc [])) end) (seek lo items,before)).
+Definition main := (preceding,ordered,sort,starting_between).
+OCaml Native Static Assembly main As "Checked" With [Value "preceding" := preceding; Value "ordered" := ordered; Value "sort" := sort; Value "starting_between" := starting_between].
 OCaml Native Lexical Scope main.
 OCaml Native Lexical Environment main Prefix []
   Modules [Module "Objects" := "Ephemeron.K1.Make" Apply ["Browser_object_key"];

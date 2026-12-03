@@ -10,15 +10,11 @@ module Browser_data = struct
   module Address = Browser_tables.Address
   type spans = span Address.t Browser_spans.spans
 
-  let sort = List.stable_sort (fun a b -> Int.compare a.lo b.lo)
-  let ordered tree = List.map snd (Address.bindings tree)
+  let sort = Browser_tables.sort
+  let ordered = Browser_tables.ordered
   let prior = Browser_tables.preceding false
   let at_or_before = Browser_tables.preceding true
-  let starting_between lo hi tree before =
-    let rec collect acc seq = match seq () with
-      | Seq.Cons ((start,s), rest) when start < hi -> collect (s::acc) rest
-      | _ -> List.rev acc in
-    collect before (Address.to_seq_from lo tree)
+  let starting_between = Browser_tables.starting_between
   let of_list = Browser_spans.of_list Address.empty Address.add sort
   let overlaps = Browser_spans.overlaps prior starting_between
   let add_span = Browser_spans.add_span Address.empty Address.add ordered sort prior
