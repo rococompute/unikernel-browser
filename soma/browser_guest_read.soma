@@ -1,0 +1,29 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import browser_guest_read_native.
+Local Open Scope uint63_scope.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Inductive piece := Empty | Whole | Split (first : bool).
+Definition classify count offset length :=
+  if PrimInt63.eqb length 0 then Empty else if PrimInt63.eqb length count then Whole else Split (PrimInt63.eqb offset 0).
+Definition driver := Native.Export (
+  read <- get direct tt ;; walk <- get pieces tt ;; alloc <- get allocate tt ;; text <- get freeze tt ;; bytes_of <- get as_bytes tt ;;
+  copy <- Native.New_callback4 (fun _ addr out pos size => get copy_bytes (addr,(out,(pos,size)))) ;;
+  peek <- Native.New_callback2 (fun _ addr count =>
+    result <- Native.New_reference ""%string ;;
+    visit <- Native.lexical_callback3 (fun physical offset length =>
+      match classify count offset length with Empty => Native.Return tt
+      | Whole => s <- Native.Invoke (fun _ => read physical length) Native.Return ;; Native.Write_reference result s
+      | Split first =>
+        _ <- (if first then s <- Native.Invoke (fun _ => text (alloc count)) Native.Return ;;
+              Native.Write_reference result s else Native.Return tt) ;;
+        out <- Native.Read_reference result ;; get copy_bytes (physical,(bytes_of out,(offset,length))) end) ;;
+    _ <- Native.Invoke (fun _ => walk addr count visit) Native.Return ;; Native.Read_reference result) ;;
+  Native.Return (read,(copy,peek))).
+Definition main := driver.
+OCaml Native Assembly driver As "(read_span, (read_into_bytes, peek))".
+Verification Properties "empty_piece_skips_read" Invariants "split_piece_starts_buffer_at_offset_zero"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

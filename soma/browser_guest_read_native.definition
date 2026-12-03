@@ -1,0 +1,11 @@
+From Soma Require Import Native Handles.
+From Stdlib Require Import Strings.String.
+From Corelib Require Import PrimInt63.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type bytes := "Bytes.t".
+OCaml Native Primitive copy_bytes : word -> bytes -> word -> word -> unit := "browser_peek_into".
+OCaml Native External Value direct : word -> word -> string := "raw_peek".
+OCaml Native External Value pieces : word -> word -> Native.callback word (Native.callback word (Native.callback word unit)) -> unit := "pieces".
+OCaml Native External Value allocate : word -> bytes := "Bytes.create".
+OCaml Native External Value freeze : bytes -> string := "Bytes.unsafe_to_string".
+OCaml Native External Value as_bytes : string -> bytes := "Bytes.unsafe_of_string".

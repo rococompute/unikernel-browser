@@ -33,7 +33,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))
-    policies = ("browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_disk")
+    policies = ("browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_guest_read", "browser_disk")
     # Derive the browser scheduler from Kykeon's checked action interpreter.
     scheduler = build / "scheduler-source"
     scheduler.mkdir(exist_ok=True)
@@ -69,6 +69,11 @@ with (build / "kykeon-build.lock").open("a") as lock:
             if text.count(anchor) != 1:
                 sys.exit("Kykeon block publication changed")
             blk.write_text(text.replace(anchor, (extracted / "browser_disk.assembly").read_text() + "\n" + anchor))
+            products = {}
+        elif name == "browser_guest_read":
+            guest = tree / "lx/guest.ml"
+            with guest.open("a") as module:
+                module.write("\n" + (extracted / "browser_guest_read.assembly").read_text())
             products = {}
         elif name == "browser_abi":
             products = {bindings + ".ml": bindings + ".ml"}

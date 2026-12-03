@@ -1,0 +1,6 @@
+Theorem empty_piece_skips_read : forall count offset, classify count offset 0 = Empty.
+Proof. reflexivity. Qed.
+Theorem split_piece_starts_buffer_at_offset_zero : forall count length,
+  PrimInt63.eqb length 0 = false -> PrimInt63.eqb length count = false ->
+  classify count 0 length = Split true.
+Proof. intros. unfold classify. now rewrite H, H0. Qed.
