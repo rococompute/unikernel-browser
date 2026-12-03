@@ -10,29 +10,7 @@ module Browser_unix = struct
   let bind e p = Browser_stream.bind e p.process_state.Process.proc_cwd
     (fun () -> p.process_state.Process.proc_umask)
 
-  let connect client cwd path =
-    if client.peer <> None then -106
-    else if client.backlog <> None then -22
-    else let node, _ = Vfs.resolve ~cwd path in
-      match List.find_opt (fun server -> match server.address with
-        | Some (n, _) -> n == node && server.backlog <> None | None -> false) !endpoints with
-      | None -> -111
-      | Some server when Queue.length server.pending >= Option.get server.backlog -> -11
-      | Some server ->
-        (* Existing dup/fork aliases share the client object and pipes. *)
-        let tx = pipe 1 and rx = pipe 1 in
-        tx.writers <- client.file.refs;
-        rx.readers <- client.file.refs;
-        client.file.k <- Sockpair { rx; tx; creator_pid = server.owner };
-        client.peer <- Some (name server);
-        let accepted = mkobj (Sockpair { rx = tx; tx = rx; creator_pid = client.owner }) in
-        let peer = remember accepted server.owner in
-        peer.address <- server.address;
-        peer.peer <- Some (name client);
-        Queue.push accepted server.pending;
-        (match server.file.k with Sockpair s ->
-          Buffer.add_char s.rx.pbuf 'x'; s.rx.pgen <- s.rx.pgen + 1 | _ -> assert false);
-        notify (); 0
+  let connect = Browser_stream.connect endpoints (fun k -> mkobj k) notify
 
   let accept th e addr lenp flags =
     if e.backlog = None || flags land (lnot 0x80800) <> 0 then ret (-22)

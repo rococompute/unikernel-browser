@@ -34,7 +34,39 @@ Definition bind e cwd (umask : unit -> word) path := Native.Export (
     if taken then Native.Return (PrimInt63.sub 0 98) else
       mask <- Native.Invoke umask Native.Return ;; n <- get new_file (socket_mode mask,"") ;;
       add <- get link tt ;; _ <-! add dir leaf n ;; _ <- get write_address (e,Some (n,path)) ;; Native.Return 0 end).
-Definition main := (name,remember,collect,bind).
+Definition advance pipe := gen <- get generation pipe ;; get publish_generation (pipe, PrimInt63.add gen 1).
+Fixpoint find_listener (same : node -> node -> bool) n items :=
+  match items with [] => Native.Return None | e::rest =>
+    addr <- get address_of e ;; match addr with
+    | Some (bound,_) => if same bound n then capacity <- get backlog_of e ;;
+        match capacity with Some cap => Native.Return (Some (e,cap)) | None => find_listener same n rest end
+      else find_listener same n rest
+    | None => find_listener same n rest end end.
+Definition connect endpoints (allocate : kind -> obj) (notify : unit -> unit) client cwd path := Native.Export (
+  peer <- get peer_of client ;; match peer with Some _ => Native.Return (PrimInt63.sub 0 106) | None =>
+  backlog <- get backlog_of client ;; match backlog with Some _ => Native.Return (PrimInt63.sub 0 22) | None =>
+    found <- get resolve (cwd,path) ;; items <- Native.Read_reference endpoints ;; same <- get same_node tt ;;
+    listener <- find_listener same (fst found) items ;;
+    match listener with None => Native.Return (PrimInt63.sub 0 111) | Some (server,cap) =>
+      pending <- get pending_of server ;; size <- get queue_size tt ;; queued <-! size pending ;;
+      if PrimInt63.lesb cap queued then Native.Return (PrimInt63.sub 0 11) else
+        new_pipe <- get make_pipe tt ;; tx <-! new_pipe 128 1 1 0 ;; rx <-! new_pipe 128 1 1 0 ;;
+        (* Duplicated and inherited descriptors already share the client object. *)
+        file <- get file_of client ;; refs <- get references file ;;
+        _ <- get write_writers (tx,refs) ;; _ <- get write_readers (rx,refs) ;;
+        server_pid <- get owner_of server ;; build <- get pair tt ;;
+        client_kind <- get build (rx,(tx,server_pid)) ;; _ <- get change_kind (file,client_kind) ;;
+        server_addr <- get address_of server ;; _ <- get write_peer (client,Some (endpoint_name server_addr)) ;;
+        client_pid <- get owner_of client ;; accepted_kind <- get build (tx,(rx,client_pid)) ;;
+        accepted <-! allocate accepted_kind ;; other <- remember_endpoint endpoints accepted server_pid ;;
+        _ <- get write_address (other,server_addr) ;; client_addr <- get address_of client ;;
+        _ <- get write_peer (other,Some (endpoint_name client_addr)) ;;
+        push <- get enqueue tt ;; _ <-! push accepted pending ;;
+        server_file <- get file_of server ;; k <- get kind_of server_file ;; pipe <- get receive_pipe k ;;
+        required <- get (require browser_stream_native.pipe) tt ;; let signal := required pipe in
+        buf <- get buffer_of signal ;; append <- get signal_byte tt ;; _ <-! append buf "x" ;;
+        _ <- advance signal ;; _ <- Native.Invoke notify Native.Return ;; Native.Return 0 end end end).
+Definition main := (name,remember,collect,bind,connect).
 OCaml Native Public Modules main With [Module "Layout" := browser_stream_native.endpoint].
 Verification Properties "unbound_name_is_empty" Invariants "bound_name_keeps_original_path"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

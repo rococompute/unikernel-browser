@@ -23,3 +23,25 @@ OCaml Native External Callback parent : forall (cwd:string), string -> node * st
 OCaml Native External Value entries : node -> Native.table string node := "Vfs.entries".
 OCaml Native External Callback new_file : forall (mode:word), string -> node := "Vfs.new_file".
 OCaml Native External Value link : node -> string -> node -> unit := "Vfs.add".
+OCaml Native External Type kind := "Kernel_objects.Layout.okind".
+OCaml Native External Type pipe := "Kernel_objects.Layout.pipe".
+OCaml Native Get kind_of : obj -> kind := "k".
+OCaml Native Set change_kind : obj -> kind -> unit := "k".
+OCaml Native Get owner_of : endpoint -> word := "owner".
+OCaml Native Get peer_of : endpoint -> option string := "peer".
+OCaml Native Set write_peer : endpoint -> option string -> unit := "peer".
+OCaml Native Get backlog_of : endpoint -> option word := "backlog".
+OCaml Native External Callback resolve : forall (cwd:string), string -> node * string := "Vfs.resolve".
+OCaml Native External Value same_node : node -> node -> bool := "Stdlib.(==)".
+OCaml Native External Value queue_size : queue obj -> word := "Queue.length".
+OCaml Native External Value enqueue : obj -> queue obj -> unit := "Queue.push".
+OCaml Native External Value make_pipe : word -> word -> word -> word -> pipe := "Kernel_network_storage.make_pipe_storage".
+OCaml Native External Value pair : Native.callback (pipe * (pipe * word)) kind := "Kernel_network_effects.make_pair".
+OCaml Native Set write_writers : pipe -> word -> unit := "writers".
+OCaml Native Set write_readers : pipe -> word -> unit := "readers".
+OCaml Native Get buffer_of : pipe -> Native.text_buffer := "pbuf".
+OCaml Native Get generation : pipe -> word := "pgen".
+OCaml Native Set publish_generation : pipe -> word -> unit := "pgen".
+OCaml Native External Value signal_byte : Native.text_buffer -> string -> unit := "Buffer.add_string".
+OCaml Native External Value require : forall (A : Type), option A -> A := "Option.get".
+OCaml Native Inline Get receive_pipe : kind -> option pipe := "Kernel_objects.Layout.Sockpair" "rx".
