@@ -525,3 +525,17 @@ A namespace fork first transfers the deferred ELF segments into the child's addr
 Each batch ran all 24 launch orders of the previous kernel, revised kernel, an earlier prototype, and preloaded Apple once per workload. Each configuration then ran four separate footprint trials per workload. The first batch met the 1% startup target for both workloads. The repeat missed it for both. Compared with the previous kernel, the revised kernel saved 20.1 ms on the screenshot and 5.2 ms on DOM in the first batch. It took 2.2 ms and 0.5 ms longer respectively in the repeat.
 
 The CSV includes the initial prototype trials under `completeseg-` and `segrepeat-`, and the two batches above under `segentry-` and `segconfirm-`. In the latter two batches `candidate` checks at range entry and `prior` also checks within each scan. All 810 launches passed the workload checks.
+
+### Archive copying and bulk page metadata
+
+Sampling the committed fork-range kernel at 750 µs intervals across 12 launches per workload put 736 of 6,008 screenshot samples and 605 of 4,936 DOM samples in the guest copy routine. Copies from a file buffer into guest memory accounted for 460 and 412 of those samples, respectively. The intervals end at the verified frame or the emitted DOM.
+
+A prototype sent large copies from the mapped archive through the existing HVT block-read operation so the host could fill the same physical destination. All 224 launches completed. With a 1 MiB threshold, the screenshot took 425.5 ms against 415.4 ms on the release. Headless DOM took 424.4 ms on both. Peak VM-process footprint rose from 636.1 to 758.6 MiB for the screenshot and from 533.4 to 647.7 MiB for DOM. Lowering the threshold to 64 KiB raised the peaks further, to 789.5 and 704.9 MiB. These experiments used the standard archive, tender and browser arguments.
+
+| Guest runtime experiment | Screenshot, experiment / release | Headless DOM, experiment / release | Timing rounds per configuration |
+|---|---:|---:|---:|
+| Check eight inherited file-page descriptors together | 407.3 / 427.4 ms | 417.3 / 420.0 ms | 18 |
+| Fill archive origin entries a band at a time | 410.9 / 419.5 ms | 433.9 / 440.6 ms | 24 |
+| Skip zeroing page tables immediately overwritten in full | 440.5 / 419.5 ms | 443.3 / 440.6 ms | 24 |
+
+The two 24-round guest experiments shared a batch. Preloaded Apple took 408.5 ms for the screenshot and 418.8 ms for DOM. Separate footprint rounds gave 615.8 and 534.0 MiB for the band fill, compared with 626.4 and 533.6 MiB for the release. The CSV records the eight-descriptor comparison under `leafcheck-`, the band and page-table comparisons under `bulkfill-`, and the host-copy comparison under `hostarchive-`.
