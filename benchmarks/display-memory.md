@@ -448,3 +448,18 @@ An experimental AArch64 routine compares all 4 KiB of two pages in 128-byte grou
 Each three-way trial used 20 timings and three separate physical footprint measurements per cell. The assembly version finished the screenshot faster than the release in 14 of 20 paired rounds. The C intrinsics version did so in seven of 20. All 396 launches across the sweep and two trials passed. The CSV tags are `snapvector-`, `snapverify-`, and `neonverify-`. Both implementations remain experimental.
 
 Eight instrumented screenshot launches also measured time spent inside the host's user-memory zero handler between starting Xvfb and verifying the frame. The medians were 885.5 calls, 545.7 MiB requested and 2.69 ms inside the handler per launch. The measurement excludes VM exits and the cost of touching discarded pages later.
+
+### Guest memory clearing and context switches
+
+A free-range allocator that visits contiguous runs without building intermediate lists matched the original allocator on every queried allocation address and free-range decision during a checked screenshot and headless launch. Its timing medians in a separate 138-launch comparison were 363.5 ms for the screenshot and 353.4 ms for DOM, versus 355.2 and 352.4 ms for the release. A context-switch experiment skipped writes to FPCR and FPSR when the saved values already matched. Parent and child processes preserved distinct rounding modes and status flags across 200 pipe round trips. The browser comparison gave 392.9 and 358.6 ms versus 360.7 and 360.8 ms for its release control.
+
+The release asks the host to zero guest buffers of 64 KiB or larger. In a 90-launch sweep, raising that threshold to 256 KiB moved the screenshot median from 404.2 to 399.7 ms and DOM from 356.5 to 350.8 ms. Larger requests still went to the host and smaller requests used the existing guest memset. A subsequent comparison ran all 24 launch orders of four configurations once per workload, followed by four separate footprint rounds. All 224 launches passed.
+
+| Configuration | Screenshot | Peak footprint | Headless DOM | Peak footprint |
+|---|---:|---:|---:|---:|
+| Kykeon release | 359.6 ms | 622.5 MiB | 357.6 ms | 557.7 MiB |
+| Kykeon, 256 KiB threshold | 353.5 ms | 610.8 MiB | 357.5 ms | 558.3 MiB |
+| Kykeon, threshold plus assembly page comparison and conditional FP register writes | 361.4 ms | 641.2 MiB | 354.3 ms | 558.1 MiB |
+| Apple Container, preloaded | 337.2 ms | 990.0 MiB | 345.7 ms | 960.6 MiB |
+
+The threshold alone improved the screenshot median by 6.1 ms in the balanced comparison. Its DOM median was within 0.1 ms of the release. The source data are under `firstrun-`, `fpstate-`, `zerosize-`, and `comborun-`.
