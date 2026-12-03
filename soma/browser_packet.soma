@@ -52,7 +52,7 @@ Definition eq := PrimInt63.eqb.
 Definition minimum a b := if lt a b then a else b.
 Definition signal p (notify : unit -> unit) :=
   n <- get generation p ;; _ <- get publish_generation (p,add n 1) ;; Native.tail_invoke notify.
-Definition try_send watched lookup (hold : obj -> unit) notify ch tx pkt total := Native.Export (
+Definition try_send watched lookup (hold : obj -> unit) notify ch tx pkt total : Native.program (option word) :=
   n <- get readers tx ;; if eq n 0 then Native.Return (Some (sub 0 32)) else
     used <- get queued_bytes ch ;; q <- get messages ch ;; size <- get queue_size tt ;;
     if lt 212992 (add used total) || PrimInt63.lesb 1024 (size q) then Native.Return None else
@@ -65,14 +65,14 @@ Definition try_send watched lookup (hold : obj -> unit) notify ch tx pkt total :
       else Native.Return tt) ;;
       push <- get enqueue tt ;; _ <-! push pkt q ;; _ <- get set_bytes (ch,add used total) ;;
       buf <- get buffer_of tx ;; append <- get append_byte tt ;; _ <-! append buf "p" ;;
-      _ <- signal tx notify ;; Native.Return (Some total)).
+      _ <- signal tx notify ;; Native.Return (Some total).
 Fixpoint copy_out (put : word -> bytes -> word -> word -> unit) data offset size pos ranges :=
   match ranges with [] => Native.Return pos | (addr,n)::rest =>
     let count := minimum n (sub size pos) in
     _ <- (if lt 0 count then Native.tail_invoke (fun _ => put addr data (add offset pos) count)
           else Native.Return tt) ;;
     copy_out put data offset size (add pos count) rest end.
-Definition try_receive (close : obj -> unit) notify (pid_for : pid -> word) ids install ep rx nr msg flags ctrl capacity ranges := Native.Export (
+Definition try_receive (close : obj -> unit) notify (pid_for : pid -> word) ids install ep rx nr msg flags ctrl capacity ranges : Native.program (option word) :=
   ch <- get receiver ep ;; q <- get messages ch ;; peek <- get front tt ;; found <-! peek q ;;
   match found with None => n <- get writers rx ;; if eq n 0 then
     _ <- (if eq nr 212 then finish <- get finish_message tt ;; Native.tail_invoke (fun _ => finish msg)
@@ -92,8 +92,51 @@ Definition try_receive (close : obj -> unit) notify (pid_for : pid -> word) ids 
       used <- get queued_bytes ch ;; _ <- get set_bytes (ch,sub used consumed) ;;
       buf <- get buffer_of rx ;; count <- get queue_size tt ;; shorten <- get truncate tt ;;
       _ <-! shorten buf (count q) ;; signal rx notify else Native.Return tt) ;;
-    Native.Return (Some (if negb stream && negb (eq (PrimInt63.land flags 32) 0) then size else copied)) end).
-Definition main := (channel_new,sweep,try_send,try_receive).
+    Native.Return (Some (if negb stream && negb (eq (PrimInt63.land flags 32) 0) then size else copied)) end.
+Definition checked {A : Type} (value : Native.result A word) : Native.program A :=
+  match value with Native.Ok v => Native.Return v | Native.Error n => ex <- get vfs_error n ;; Native.Throw ex end.
+Fixpoint gather (pieces : word -> word -> (word -> word -> word -> unit) -> unit)
+    (read : word -> bytes -> word -> word -> unit) (out : bytes) total pos ranges :=
+  match ranges with [] => Native.Return tt | (addr,n)::rest =>
+    let count := minimum n (sub total pos) in
+    _ <- (if lt 0 count then Native.tail_invoke (fun _ => pieces addr count
+      (fun physical offset len => read physical out (add pos offset) len)) else Native.Return tt) ;;
+    gather pieces read out total (add pos count) rest end.
+Definition payload ranges total :=
+  if eq total 0 then Native.Return "" else match ranges with
+  | [(addr,_)] => read <- get peek tt ;; Native.tail_invoke (fun _ => read addr total)
+  | _ => alloc <- get create_bytes tt ;; out <-! alloc total ;; split <- get pieces tt ;; read <- get read_piece tt ;;
+    _ <- gather split read out total 0 ranges ;; text <- get string_of_bytes tt ;; Native.Return (text out) end.
+Local Abbreviation wait_fn := (Native.callback unit (option word) -> promise (reply word)).
+Definition await_ready (wait : wait_fn) file flags (attempt : unit -> Native.program (option word)) :=
+  mode <- get file_flags file ;;
+  if negb (eq (PrimInt63.land flags 64) 0) || negb (eq (PrimInt63.land mode 2048) 0)
+  then rc <- attempt tt ;; Native.Promise_return (match rc with None => sub 0 11 | Some n => n end)
+  else poll <- Native.New_callback (fun _ => attempt) ;; inspect <- get classify tt ;;
+    Native.Promise_map (fun _ => wait poll) (fun rc => Native.Export (Native.Return (
+      match inspect rc with Native.Ok n => n | Native.Error _ => sub 0 4 end))).
+Definition one_of n := existsb (eq n).
+Definition io watched lookup hold close notify (fd_for : word -> option fd) (current : unit -> pid)
+    pid_for ids install wait (arg : word -> word) nr file ep rx tx := Native.Export (
+  let msg := arg 1 in let header := one_of nr [211;212] in
+  let flags := if header then arg 2 else if one_of nr [206;207] then arg 3 else 0 in
+  word_at <- get read64 tt ;; read_vec <- get vectors tt ;;
+  ranges <- (if header then
+    (* Both iovec fields are read before the vectors are decoded. *)
+    count <-! word_at (add msg 24) ;; ptr <-! word_at (add msg 16) ;; checked (read_vec ptr count)
+    else if one_of nr [65;66] then checked (read_vec msg (arg 2)) else Native.Return [(msg,arg 2)]) ;;
+  length <- get vector_length tt ;; size <- checked (length 0 ranges) ;; stream <- get stream_of ep ;;
+  if stream && eq size 0 then Native.Promise_return 0 else if one_of nr [64;66;206;211] then
+    if negb stream && lt 212992 size then Native.Promise_return (sub 0 90) else
+      let size := minimum size 212992 in body <- payload ranges size ;;
+      rights <- (if eq nr 211 then read <- get read_rights tt ;; field <- get (borrow fd obj) tt ;;
+        checked (read (fun n => option_map (field object_of) (fd_for n)) msg) else Native.Return []) ;;
+      id <- Native.Invoke current Native.Return ;; make <- get packet_with tt ;; pkt <-! make body 0 id rights ;;
+      await_ready wait file flags (fun _ => ch <- get transmitter ep ;; try_send watched lookup hold notify ch tx pkt size)
+  else control <- (if eq nr 212 then capacity <-! word_at (add msg 40) ;; addr <-! word_at (add msg 32) ;;
+         Native.Return (addr,capacity) else Native.Return (0,0)) ;;
+    await_ready wait file flags (fun _ => try_receive close notify pid_for ids install ep rx nr msg flags (fst control) (snd control) ranges)).
+Definition main := (channel_new,sweep,io).
 OCaml Native Public Modules main With [Module "Layout" := browser_packet_native.endpoint].
 Verification Properties "empty_message_has_no_rights" Invariants "descriptor_is_tracked"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

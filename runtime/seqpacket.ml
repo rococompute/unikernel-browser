@@ -29,58 +29,14 @@ module Browser_packets = struct
   let in_flight : (channel * pipe) list ref = ref []
   let sweep () = Browser_packet.sweep in_flight obj_close
 
-  let checked = function Ok value -> value | Error n -> raise (Vfs.Err n)
-  let read_rights th msg =
-    checked (Browser_unix_io.read_rights (fun fd ->
-      Option.map (fun entry -> entry.obj) (get_fd th.proc fd)) msg)
-
-  let vectors ptr n = checked (Browser_unix_io.read_vectors ptr n)
-  let length ranges = checked (Browser_unix_io.vector_length 0 ranges)
-
-  let payload ranges total =
-    match ranges with
-    | _ when total = 0 -> ""
-    | [addr, _] -> Guest.peek addr total
-    | _ ->
-      let out = Bytes.create total in
-      ignore (List.fold_left (fun offset (addr, len) ->
-        let count = min len (total - offset) in
-        if count > 0 then Guest.pieces addr count (fun physical pos length ->
-          Guest.read_into_bytes physical out (offset + pos) length);
-        offset + count) 0 ranges);
-      Bytes.unsafe_to_string out
-
-  let io th nr file ep rx tx =
-    let a = reg th in
-    let msg = a 1 in
-    let send = List.mem nr [64; 66; 206; 211] in
-    let flags = match nr with 211 | 212 -> a 2 | 206 | 207 -> a 3 | _ -> 0 in
-    let ranges = match nr with
-      | 211 | 212 -> vectors (Guest.get_u64 (msg + 16)) (Guest.get_u64 (msg + 24))
-      | 65 | 66 -> vectors msg (a 2)
-      | _ -> [msg, a 2] in
-    let total = length ranges in
-    let wait attempt =
-      if flags land 0x40 <> 0 || file.fl land 0x800 <> 0 then
-        ret (Option.value (attempt ()) ~default:(-11))
-      else Lwt.map (function `Ok n -> n | _ -> -4) (wait_until th attempt) in
-    if ep.stream && total = 0 then ret 0 else if send then begin
-      if not ep.stream && total > 212992 then ret (-90)
-      else let total = min total 212992 in
-        let bytes = payload ranges total in
-        let rights = if nr = 211 then read_rights th msg else [] in
-        let packet = { bytes; offset=0; pid = Browser_userns.ids th.proc; rights } in
-        wait (fun () -> Browser_packet.try_send in_flight (Endpoints.find_opt endpoints)
-          obj_open notify ep.tx tx packet total)
-    end else
-      let ctrl, capacity = if nr = 212 then
-          Guest.get_u64 (msg + 32), Guest.get_u64 (msg + 40) else 0, 0 in
-      let ids () = match Browser_userns.lookup th.proc with
-        | None -> 1000, 1000
-        | Some ns -> Browser_userns.visible ns.uid, Browser_userns.visible ns.gid in
-      wait (fun () -> Browser_packet.try_receive obj_close notify (Browser_userns.pid_for th.proc)
-        ids (fun obj cloexec -> obj_open obj; install_fd ~cloexec th.proc obj)
-        ep rx nr msg flags ctrl capacity ranges)
+  let io th =
+    let ids () = match Browser_userns.lookup th.proc with
+      | None -> 1000, 1000
+      | Some ns -> Browser_userns.visible ns.uid, Browser_userns.visible ns.gid in
+    Browser_packet.io in_flight (Endpoints.find_opt endpoints) obj_open obj_close notify
+      (get_fd th.proc) (fun () -> Browser_userns.ids th.proc) (Browser_userns.pid_for th.proc)
+      ids (fun obj cloexec -> obj_open obj; install_fd ~cloexec th.proc obj)
+      (wait_until th) (reg th)
 
   let handle fallback th nr =
     let a = reg th in
