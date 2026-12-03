@@ -65,21 +65,17 @@ module Browser_credentials = struct
   let capability th member nr =
     let a = reg th in
     let hdr = a 0 and data = a 1 in
-    if Guest.get_u32 hdr <> 0x20080522 then
-      (Guest.set_u32 hdr 0x20080522; -22)
-    else if Guest.get_u32 (hdr + 4) <> 0 && Guest.get_u32 (hdr + 4) <> thread_id th then -1
-    else if nr = 90 then begin
-      Guest.memset data 0 24;
-      Option.iter (fun ns -> Guest.set_u32 data ns.effective; Guest.set_u32 (data + 4) ns.permitted) member; 0
-    end else
-      let e = Guest.get_u32 data and p = Guest.get_u32 (data + 4) in
-      let available = match member with None -> 0 | Some ns -> ns.permitted in
-      if !trace then Logs.info (fun m -> m
-        "userns[%d] capset effective=%#x permitted=%#x available=%#x"
-        th.tid e p available);
-      if Guest.peek (data + 8) 16 <> String.make 16 '\000' ||
-         not (Browser_namespace.capset_permitted e p available) then -1
-      else (Option.iter (fun ns -> ns.effective <- e; ns.permitted <- p) member; 0)
+    let ops = Browser_namespace.{
+      cap_read = Guest.get_u32; cap_write = Guest.set_u32;
+      cap_zero = (fun addr size -> Guest.memset addr 0 size);
+      cap_thread = (fun () -> thread_id th);
+      cap_trace = (fun e p available -> if !trace then Logs.info (fun m -> m
+        "userns[%d] capset effective=%#x permitted=%#x available=%#x" th.tid e p available));
+      cap_tail_zero = (fun addr -> Guest.peek addr 16 = String.make 16 '\000');
+      cap_install = (fun e p -> Option.iter (fun ns -> ns.effective <- e; ns.permitted <- p) member)
+    } in
+    Browser_namespace.run_capability ops nr hdr data
+      (Option.map (fun ns -> ns.effective,ns.permitted) member)
 
   let fd_for th path flags kind =
     let f = mkobj ~fl:(flags land 3) kind in

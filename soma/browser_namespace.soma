@@ -1,3 +1,4 @@
+From Soma Require Import Native.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Open Scope string_scope.
@@ -103,8 +104,67 @@ Definition snapshot_plan low high window_low window_high start size :=
   SplitRun start (if lt start window_low then window_low else start)
     (if lt window_high stop then window_high else stop) stop.
 
-Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan).
+(* Guest memory actions stay ordered so a fault precedes any later writes. *)
+Inductive cap_action :=
+| CapResult (value : word)
+| CapRead (address : word) (next : word -> cap_action)
+| CapWrite (address value : word) (next : cap_action)
+| CapZero (address size : word) (next : cap_action)
+| CapThread (next : word -> cap_action)
+| CapTrace (effective permitted available : word) (next : cap_action)
+| CapTailZero (address : word) (next : bool -> cap_action)
+| CapInstall (effective permitted : word).
 
-Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id"
+Definition cap_data nr data (member : option (word * word)) :=
+  if eq nr 90%uint63 then
+    CapZero data 24%uint63 (match member with
+      | None => CapResult 0%uint63
+      | Some (e,p) => CapWrite data e (CapWrite (add data 4%uint63) p (CapResult 0%uint63)) end)
+  else CapRead data (fun e => CapRead (add data 4%uint63) (fun p =>
+    let available := match member with Some (_,v) => v | None => 0%uint63 end in
+    CapTrace e p available (CapTailZero (add data 8%uint63) (fun clean =>
+      if clean && capset_permitted e p available then CapInstall e p
+      else CapResult (sub 0%uint63 1%uint63))))).
+
+Definition capability nr hdr data member :=
+  CapRead hdr (fun version =>
+    if eq version 537396514%uint63 then
+      CapRead (add hdr 4%uint63) (fun pid =>
+        if eq pid 0%uint63 then cap_data nr data member else
+        CapRead (add hdr 4%uint63) (fun target =>
+          CapThread (fun tid => if eq target tid then cap_data nr data member
+            else CapResult (sub 0%uint63 1%uint63))))
+    else CapWrite hdr 537396514%uint63 (CapResult (sub 0%uint63 22%uint63))).
+
+Record cap_operations := CapOperations {
+  cap_read : word -> word;
+  cap_write : word -> word -> unit;
+  cap_zero : word -> word -> unit;
+  cap_thread : unit -> word;
+  cap_trace : word -> word -> word -> unit;
+  cap_tail_zero : word -> bool;
+  cap_install : word -> word -> unit
+}.
+Fixpoint cap_program ops action : Native.program word := match action with
+  | CapResult value => Native.Return value
+  | CapRead addr next => Native.Invoke (fun _ => cap_read ops addr)
+      (fun value => cap_program ops (next value))
+  | CapWrite addr value next => Native.Invoke (fun _ => cap_write ops addr value)
+      (fun _ => cap_program ops next)
+  | CapZero addr size next => Native.Invoke (fun _ => cap_zero ops addr size)
+      (fun _ => cap_program ops next)
+  | CapThread next => Native.Invoke (cap_thread ops) (fun tid => cap_program ops (next tid))
+  | CapTrace e p available next => Native.Invoke (fun _ => cap_trace ops e p available)
+      (fun _ => cap_program ops next)
+  | CapTailZero addr next => Native.Invoke (fun _ => cap_tail_zero ops addr)
+      (fun clean => cap_program ops (next clean))
+  | CapInstall e p => Native.Invoke (fun _ => cap_install ops e p) (fun _ => Native.Return 0%uint63)
+  end.
+Definition run_capability ops nr hdr data member :=
+  Native.Export (cap_program ops (capability nr hdr data member)).
+
+Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan, run_capability).
+
+Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header"
   Invariants "unaligned_mapping_rejected; empty_snapshot_skipped"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
