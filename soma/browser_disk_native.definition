@@ -1,0 +1,9 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type big_buffer := "Cstruct.buffer".
+OCaml Native Primitive load_buffer : word -> word -> big_buffer := "browser_disk_buffer".
+OCaml Native Primitive remember_read : word -> word -> word -> unit := "browser_remember_read" Noalloc.
+OCaml Native Primitive root_view : word -> option big_buffer := "browser_root_view".
+OCaml Native Primitive root_has_extents : unit -> bool := "browser_root_has_extents" Noalloc.
+OCaml Native Primitive root_chunk : word -> option big_buffer := "browser_root_chunk".

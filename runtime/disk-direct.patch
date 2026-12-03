@@ -1,43 +1,11 @@
 --- a/lx/blk.ml
 +++ b/lx/blk.ml
-@@ -162,4 +162,92 @@
+@@ -161,3 +161,35 @@
+     ((Obj.magic policy_guest), (Obj.magic ()))), (fun run -> Soma_effect.bind
      ((Soma_effect.call_callback ((Obj.magic policy_native), (Obj.magic ()))),
      (fun ops -> Soma_effect.return (Obj.magic run ops))))))
 +
-+external load_buffer : int -> int -> Cstruct.buffer = "browser_disk_buffer"
-+
-+let identity_destination addr len =
-+  addr >= Mem.lo && addr < !Mem.hi && len <= !Mem.hi - addr &&
-+  match Guest.current_space () with
-+  | None -> true
-+  | Some sp ->
-+    let outside lo hi = hi <= lo || addr >= hi || addr + len <= lo in
-+    outside sp.Guest.lo sp.Guest.hi && outside sp.Guest.cow_lo sp.Guest.cow_hi
-+
-+let read_cached : t -> int -> int -> int -> unit Lwt.t = read_into_guest
-+
-+let read_into_guest disk offset len addr =
-+  if len < 256 * 1024 || offset < 0 || offset > disk.size - len ||
-+     disk.sector <= 0 || disk.sector > len / 2 || not (identity_destination addr len)
-+  then read_cached disk offset len addr
-+  else
-+    (* Cache the two partial sectors; the page translation is the identity
-+       throughout the middle, so the driver can fill the destination directly. *)
-+    let prefix = (disk.sector - offset mod disk.sector) mod disk.sector in
-+    let bulk = (len - prefix) / disk.sector * disk.sector in
-+    let tail = len - prefix - bulk in
-+    let buffer = Cstruct.of_bigarray ~off:prefix ~len:bulk (load_buffer addr len) in
-+    let edge start count =
-+      if count = 0 then Lwt.return_unit
-+      else read_cached disk (offset + start) count (addr + start) in
-+    Lwt.bind (edge 0 prefix) (fun () ->
-+      Lwt.bind (disk.read_sectors ((offset + prefix) / disk.sector) buffer) (fun () ->
-+        edge (len - tail) tail))
-+
-+external remember_read : int -> int -> int -> unit = "browser_remember_read" [@@noalloc]
-+external root_view : int -> Cstruct.buffer option = "browser_root_view"
-+
-+external root_has_extents : unit -> bool = "browser_root_has_extents" [@@noalloc]
++open Browser_disk_bindings.Browser_disk_native
 +
 +let root_block = ref None
 +let root_archive = ref None
@@ -47,52 +15,27 @@
 +  root_archive := Option.map (fun buffer -> disk, Cstruct.of_bigarray buffer) (root_view size);
 +  disk
 +
-+let subview disk offset len =
-+  match !root_archive with
-+  | Some (root, view) when disk == root && offset >= 0 && len > 0 && len <= disk.size &&
-+                           offset <= disk.size - len -> Some (Cstruct.sub view offset len)
-+  | _ -> None
-+
-+external root_chunk : int -> Cstruct.buffer option = "browser_root_chunk"
-+
-+(* Consume each borrowed slice synchronously before requesting the next. *)
-+let rec read_chunks offset len consume pos =
-+  if pos = len then true else
-+    match root_chunk (offset + pos) with
-+    | None -> false
-+    | Some buffer ->
-+      let n = min (len - pos) (Bigarray.Array1.dim buffer) in
-+      consume pos (Cstruct.of_bigarray ~len:n buffer);
-+      read_chunks offset len consume (pos + n)
-+
-+let on_root disk offset len =
-+  (match !root_block with Some root -> root == disk | None -> false) &&
-+  len > 0 && offset >= 0 && len <= disk.size && offset <= disk.size - len
-+
-+let read_guest_blocks = read_into_guest
-+let read_into_guest disk offset len addr =
-+  let finish () =
-+    if len >= 4096 && identity_destination addr len then remember_read addr offset len;
-+    Lwt.return_unit in
-+  match subview disk offset len with
-+  | Some view -> Guest.poke_cstruct addr view; finish ()
-+  | None when on_root disk offset len &&
-+      read_chunks offset len (fun pos view -> Guest.poke_cstruct (addr + pos) view) 0 -> finish ()
-+  | None -> read_guest_blocks disk offset len addr
-+
-+let read_string_blocks = read_string
-+let read_string disk offset len =
-+  match subview disk offset len with
-+  | Some view -> Lwt.return (Cstruct.to_string view)
-+  | None when on_root disk offset len ->
-+    let bytes = Bytes.create len in
-+    if read_chunks offset len (fun pos view ->
-+        Cstruct.blit_to_bytes view 0 bytes pos (Cstruct.length view)) 0
-+    then Lwt.return (Bytes.unsafe_to_string bytes)
-+    else read_string_blocks disk offset len
-+  | None -> read_string_blocks disk offset len
-
- (** val soma_main :
++let browser_reads : (t,Cstruct.buffer,Cstruct.t,bytes) Browser_disk.operations = {
++  size = (fun d -> d.size); sector = (fun d -> d.sector);
++  identity_destination = (fun addr len ->
++    Browser_disk.identity addr len Mem.lo !Mem.hi (fun () ->
++      Option.map (fun sp -> (sp.Guest.lo,sp.hi),(sp.cow_lo,sp.cow_hi)) (Guest.current_space ())));
++  subview = (fun disk offset len -> match !root_archive with
++    | Some (root,view) when disk == root && Browser_disk.available offset len disk.size ->
++      Some (Cstruct.sub view offset len)
++    | _ -> None);
++  windowed = (fun disk -> match !root_block with Some root -> root == disk | None -> false);
++  chunk = root_chunk; dimension = Bigarray.Array1.dim;
++  slice = (fun buffer off len -> Cstruct.of_bigarray ~off ~len buffer);
++  destination = load_buffer; remember = remember_read; poke = Guest.poke_cstruct;
++  read_sectors = (fun disk -> disk.read_sectors);
++  cached_guest = read_into_guest; cached_string = read_string;
++  text = (fun v -> Cstruct.to_string v); create_bytes = Bytes.create;
++  blit = (fun view bytes pos -> Cstruct.blit_to_bytes view 0 bytes pos (Cstruct.length view));
++  finish_bytes = Bytes.unsafe_to_string
++}
++let read_into_guest = Browser_disk.read_guest browser_reads
++let read_string = Browser_disk.read_string browser_reads
 --- a/boot_outer_setup.ml
 +++ b/boot_outer_setup.ml
 @@ -226,5 +226,5 @@

@@ -1,0 +1,99 @@
+(** Direct and cached block reads for the browser root archive. A window from
+    root_chunk is borrowed until the next chunk request. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool Strings.String.
+
+Import browser_disk_native.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition lt := PrimInt63.ltsb.
+Definition le := PrimInt63.lesb.
+Definition eq := PrimInt63.eqb.
+Definition outside addr len lo hi := le hi lo || le hi addr || le (add addr len) lo.
+Definition identity addr len low high (space : unit -> option ((word * word) * (word * word))) :=
+  le low addr && lt addr high && le len (sub high addr) &&
+  match space tt with None => true | Some ((lo,hi),(cow_lo,cow_hi)) =>
+    outside addr len lo hi && outside addr len cow_lo cow_hi end.
+Definition available offset len size :=
+  le 0 offset && lt 0 len && le len size && le offset (sub size len).
+Record sectors := Sectors { prefix : word; bulk : word; tail : word }.
+Definition direct_plan offset len size sector (is_identity : unit -> bool) :=
+  if lt len 262144 || lt offset 0 || lt (sub size len) offset || le sector 0 ||
+     lt (PrimInt63.divs len 2) sector || negb (is_identity tt) then None else
+  let head := PrimInt63.mods (sub sector (PrimInt63.mods offset sector)) sector in
+  let middle := PrimInt63.mul (PrimInt63.divs (sub len head) sector) sector in
+  Some (Sectors head middle (sub (sub len head) middle)).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Section Reader.
+Context {D B V T : Type}.
+Record operations := Operations {
+  size : D -> word; sector : D -> word;
+  identity_destination : word -> word -> bool;
+  subview : D -> word -> word -> option V;
+  windowed : D -> bool;
+  chunk : word -> option B;
+  dimension : B -> word;
+  slice : B -> word -> word -> V;
+  destination : word -> word -> B;
+  remember : word -> word -> word -> unit;
+  poke : word -> V -> unit;
+  read_sectors : D -> word -> V -> promise unit;
+  cached_guest : D -> word -> word -> word -> promise unit;
+  cached_string : D -> word -> word -> promise string;
+  text : V -> string;
+  create_bytes : word -> T;
+  blit : V -> T -> word -> unit;
+  finish_bytes : T -> string
+}.
+Definition chunks ops offset len (consume : word -> V -> unit) :=
+  Native.Loop (fun pos => if eq pos len then Native.Return (Native.Finish true) else
+    result <-! chunk ops (add offset pos) ;;
+    match result with None => Native.Return (Native.Finish false) | Some buf =>
+      let remain := sub len pos in let length := dimension ops buf in
+      let n := if lt remain length then remain else length in
+      _ <-! consume pos (slice ops buf 0 n) ;; Native.Return (Native.Continue (add pos n)) end) 0.
+Definition ordinary ops d offset len addr :=
+  let s := sector ops d in
+  match direct_plan offset len (size ops d) s (fun _ => identity_destination ops addr len) with
+  | None => Native.Invoke (fun _ => cached_guest ops d offset len addr) Native.Return
+  | Some plan =>
+    buf <-! destination ops addr len ;;
+    view <-! slice ops buf (prefix plan) (bulk plan) ;;
+    let edge := fun start count => if eq count 0 then Native.Promise_unit else
+      Native.Invoke (fun _ => cached_guest ops d (add offset start) count (add addr start)) Native.Return in
+    Native.Promise_bind_entry (fun _ => Native.Export (edge 0 (prefix plan))) (fun _ => Native.Export (
+      Native.Promise_bind (fun _ => read_sectors ops d (PrimInt63.divs (add offset (prefix plan)) s) view)
+        (fun _ => Native.Export (edge (sub len (tail plan)) (tail plan)))))
+  end.
+Definition finish_guest ops addr offset len :=
+  if le 4096 len && identity_destination ops addr len then
+    _ <-! remember ops addr offset len ;; Native.Promise_unit else Native.Promise_unit.
+Definition read_guest ops d offset len addr := Native.Export (
+  view <-! subview ops d offset len ;;
+  match view with
+  | Some v => _ <-! poke ops addr v ;; finish_guest ops addr offset len
+  | None =>
+    if windowed ops d && available offset len (size ops d) then
+      ok <- chunks ops offset len (fun pos v => poke ops (add addr pos) v) ;;
+      if ok then finish_guest ops addr offset len else ordinary ops d offset len addr
+    else ordinary ops d offset len addr end).
+Definition read_string ops d offset len := Native.Export (
+  let cached := fun _ : unit => Native.Invoke (fun _ => cached_string ops d offset len) Native.Return in
+  view <-! subview ops d offset len ;;
+  match view with
+  | Some v => Native.Promise_return (text ops v)
+  | None => if windowed ops d && available offset len (size ops d) then
+      bytes <-! create_bytes ops len ;;
+      ok <- chunks ops offset len (fun pos v => blit ops v bytes pos) ;;
+      if ok then Native.Promise_return (finish_bytes ops bytes) else cached tt
+    else cached tt end).
+End Reader.
+Definition main := (identity,available,direct_plan,@read_guest,@read_string,load_buffer,remember_read,root_view,root_has_extents,root_chunk).
+Verification Properties "unaligned_read_keeps_both_edges"
+  Invariants "empty_archive_range_rejected" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

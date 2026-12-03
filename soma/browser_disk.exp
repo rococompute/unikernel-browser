@@ -1,0 +1,6 @@
+Theorem unaligned_read_keeps_both_edges :
+  direct_plan 1 262144 524288 4096 (fun _ => true) = Some (Sectors 4095 258048 1).
+Proof. reflexivity. Qed.
+Theorem empty_archive_range_rejected : forall offset size,
+  available offset 0 size = false.
+Proof. intros. unfold available. destruct (le 0 offset); reflexivity. Qed.
