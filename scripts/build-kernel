@@ -33,7 +33,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))
-    policies = ("browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_guest_read", "browser_disk")
+    policies = ("browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_packet_runtime", "browser_guest_read", "browser_disk")
     # Derive the browser scheduler from Kykeon's checked action interpreter.
     scheduler = build / "scheduler-source"
     scheduler.mkdir(exist_ok=True)
@@ -88,6 +88,8 @@ with (build / "kykeon-build.lock").open("a") as lock:
             with guest.open("a") as module:
                 module.write("\n" + (extracted / "browser_guest_read.assembly").read_text())
             products = {}
+        elif name == "browser_packet_runtime":
+            products = {}  # Its assembly uses the live kernel namespace and descriptor tables below.
         elif name == "browser_abi":
             products = {bindings + ".ml": bindings + ".ml"}
         elif name in ("browser_identity", "browser_stream", "browser_packet"):
@@ -147,7 +149,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     if text.count(creation) != 1:
         sys.exit("Kykeon process factory changed; check namespace inheritance")
     membership = (project / "runtime/user_namespace.ml").read_text()
-    packets = (project / "runtime/seqpacket.ml").read_text()
+    packets = (build / "browser_packet_runtime/browser_packet_runtime.assembly").read_text()
     credentials = (project / "runtime/namespace_syscalls.ml").read_text()
     cow = "fun a0 -> make_cow_child"
     if text.count(cow) != 1:

@@ -1,0 +1,3 @@
+Theorem host_credentials_are_unmapped : forall visible fields,
+  credentials visible fields None = (1000%uint63,1000%uint63).
+Proof. reflexivity. Qed.

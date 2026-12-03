@@ -20,7 +20,7 @@ let browser_syscall th number =
   else if number = 279 && reg th 1 land (lnot 1) <> 0 then ret (-22)
   (* eventfd2 accepts EFD_SEMAPHORE, NONBLOCK, and CLOEXEC. *)
   else if number = 19 && reg th 1 land (lnot 0x80801) <> 0 then ret (-22)
-  else Browser_packets.handle (Browser_unix.handle kykeon_syscall) th number
+  else browser_packet_handle (Browser_unix.handle kykeon_syscall) th number
 
 let syscall th number =
   try
@@ -33,7 +33,7 @@ let syscall th number =
         (readonly limit_output || readonly (limit_output + 15)) then ret (-14)
       else Browser_data.handle (Browser_credentials.handle browser_syscall) th number in
     let result = match number with
-      | 24 | 57 | 93 | 94 | 221 | 436 -> Lwt.map (fun rc -> Browser_packets.sweep (); rc) result
+      | 24 | 57 | 93 | 94 | 221 | 436 -> Lwt.map (fun rc -> browser_packet_sweep (); rc) result
       | _ -> result in
     if not !trace || number <> 212 then result else
     let msg = reg th 1 in

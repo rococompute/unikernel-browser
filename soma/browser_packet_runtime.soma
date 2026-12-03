@@ -1,0 +1,34 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+Import browser_packet_runtime_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Definition credentials (visible : option word -> word) (fields : Native.callback namespace (option word) -> namespace -> option word) (member : option namespace) :=
+  match member with None => (1000%uint63,1000%uint63) | Some ns => (visible (fields uid ns),visible (fields gid ns)) end.
+Definition driver := Native.Export (
+  allocate <- get new_table tt ;; table <- Native.Invoke (fun _ => allocate 16%uint63) Native.Return ;;
+  array <- get new_cache tt ;; recent <- Native.Invoke (fun _ => array 128%uint63 None) Native.Return ;;
+  watched <- Native.New_reference (@nil (channel * pipe)) ;; find <- get lookup tt ;; put <- get register tt ;;
+  hold <- get open_obj tt ;; close <- get close_obj tt ;; changed <- get notify tt ;;
+  run <- get sweep tt ;; dispatch <- get handle tt ;; transfer <- get io tt ;; descriptors <- get fd_for tt ;;
+  identify <- get ids tt ;; translate <- get pid_for tt ;; lookup_ns <- get membership tt ;; show <- get display_id tt ;;
+  fields <- get (borrow namespace (option word)) tt ;; install <- get (borrow (bool * (proc * obj)) word) tt ;;
+  poll <- get (borrow (thread * Native.callback unit (option word)) _) tt ;; arg <- get regs tt ;;
+  cleanup <- Native.New_callback (fun _ (_ : unit) => Native.tail_invoke (fun _ => run watched close)) ;;
+  serve <- Native.lexical_callback3 (fun (fallback : thread -> word -> promise word) th nr =>
+    p <- get owner th ;; push <- Native.New_callback2 (fun _ o cloexec =>
+      _ <- Native.Invoke (fun _ => hold o) Native.Return ;; Native.Return (install install_fd (cloexec,(p,o)))) ;;
+    as_fn <- get (borrow obj _) tt ;; flag_fn <- get (borrow bool word) tt ;;
+    let send := transfer watched (find table) hold close changed (descriptors p) (fun _ => identify p)
+      (translate p) (fun _ => credentials show fields (lookup_ns p))
+      (fun o flag => flag_fn (as_fn push o) flag) (fun attempt => poll wait (th,attempt)) (arg th) in
+    Native.tail_invoke (fun _ => dispatch recent (find table) (put table) (descriptors p) send
+      (fun _ => fallback th nr) (arg th) nr)) ;;
+  Native.Return (cleanup,serve)).
+Definition main := driver.
+OCaml Native Assembly driver As "(browser_packet_sweep, browser_packet_handle)".
+Verification Properties "" Invariants "host_credentials_are_unmapped"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

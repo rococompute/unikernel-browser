@@ -1,0 +1,43 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type obj := "Kernel_objects.Layout.obj".
+OCaml Native External Type fd := "Kernel_objects.Layout.fd".
+OCaml Native External Type pipe := "Kernel_objects.Layout.pipe".
+OCaml Native External Type proc := "Kernel_proc_layout.Layout.proc".
+OCaml Native External Type thread := "Kernel_proc_layout.Layout.thread".
+OCaml Native External Type endpoint := "Browser_packet.Layout.endpoint".
+OCaml Native External Type channel := "Browser_packet.Layout.channel".
+OCaml Native External Type namespace := "Browser_identity.Layout.ns".
+OCaml Native External Type pid := "Browser_identity.Layout.pid".
+OCaml Native External Type cell (K : Type; V : Type) := "Ephemeron.K1.t".
+OCaml Native External Type weak_table (V : Type) := "Browser_credentials.Handles.t".
+OCaml Native External Type reply (V : Type) := "Kernel_process_calls.reply".
+Local Abbreviation watched := (reference (list (channel * pipe))).
+Local Abbreviation cache := (Native.vector (option (cell obj endpoint))).
+Local Abbreviation result := (promise word).
+Local Abbreviation transfer := (word -> obj -> endpoint -> pipe -> pipe -> result).
+Local Abbreviation waiter := (Native.callback unit (option word) -> promise (reply word)).
+OCaml Native External Value new_table : word -> weak_table endpoint := "Browser_credentials.Handles.create".
+OCaml Native External Value lookup : weak_table endpoint -> obj -> option endpoint := "Browser_credentials.Handles.find_opt".
+OCaml Native External Value register : weak_table endpoint -> obj -> endpoint -> unit := "Browser_credentials.Handles.replace".
+OCaml Native External Value new_cache : word -> option (cell obj endpoint) -> cache := "Array.make".
+OCaml Native External Value open_obj : obj -> unit := "obj_open".
+OCaml Native External Value close_obj : obj -> unit := "obj_close".
+OCaml Native External Value notify : unit -> unit := "notify".
+OCaml Native External Value fd_for : proc -> word -> option fd := "get_fd".
+OCaml Native External Value ids : proc -> pid := "Browser_userns.ids".
+OCaml Native External Value pid_for : proc -> pid -> word := "Browser_userns.pid_for".
+OCaml Native External Value membership : proc -> option namespace := "Browser_userns.lookup".
+OCaml Native External Value display_id : option word -> word := "Browser_userns.visible".
+OCaml Native Get uid : namespace -> option word := "uid".
+OCaml Native Get gid : namespace -> option word := "gid".
+OCaml Native Get owner : thread -> proc := "proc".
+OCaml Native External Callback install_fd : forall (cloexec:bool), proc -> obj -> word := "install_fd".
+OCaml Native External Callback wait : thread -> Native.callback unit (option word) -> promise (reply word) := "wait_until".
+OCaml Native External Value regs : thread -> word -> word := "reg".
+OCaml Native External Value sweep : watched -> (obj -> unit) -> unit := "Browser_packet.sweep".
+OCaml Native External Value io : watched -> (obj -> option endpoint) -> (obj -> unit) -> (obj -> unit) -> (unit -> unit) -> (word -> option fd) -> (unit -> pid) -> (pid -> word) -> (unit -> word * word) -> (obj -> bool -> word) -> waiter -> (word -> word) -> transfer := "Browser_packet.io".
+OCaml Native External Value handle : cache -> (obj -> option endpoint) -> (obj -> endpoint -> unit) -> (word -> option fd) -> transfer -> (unit -> result) -> (word -> word) -> word -> result := "Browser_packet.handle".
+OCaml Native External Value borrow : forall (A B : Type), Native.callback A B -> A -> B := "Fun.id".
