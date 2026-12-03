@@ -144,6 +144,14 @@ static int namespace_child(void *inherited_fd) {
     if (shared == MAP_FAILED || shared[0] != 6) return 56;
     shared[1] = 7;
     if (getuid() != 65534 || getgid() != 65534) return 1;
+    struct stat ns_meta, by_fd, tasks;
+    int user_ns = open("/proc/self/ns/user", O_RDONLY);
+    if (user_ns < 0 || fstat(user_ns, &by_fd) ||
+        fstatat(AT_FDCWD, "/proc/self/ns/user", &ns_meta, 0) ||
+        ns_meta.st_ino != by_fd.st_ino || ns_meta.st_mode != by_fd.st_mode ||
+        ns_meta.st_nlink != 1 || close(user_ns)) return 63;
+    if (fstatat(AT_FDCWD, "/proc/self/task", &tasks, 0) ||
+        tasks.st_mode != (S_IFDIR | 0555) || tasks.st_nlink != 3) return 64;
     if (write_control("/proc/self/uid_map", "42 0 1") >= 0 || errno != EPERM) return 2;
     if (write_control("/proc/self/gid_map", "43 1000 1") >= 0 || errno != EPERM) return 3;
     if (write_control("/proc/self/setgroups", "deny") != 4) return 4;

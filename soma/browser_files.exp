@@ -4,3 +4,8 @@ Theorem other_directory_is_unprivileged : forall name,
   String.eqb name "/proc" = false -> String.eqb name "/proc/self/fd" = false ->
   is_proc_dir name = false.
 Proof. intros. unfold is_proc_dir. now rewrite H,H0. Qed.
+
+Theorem executable_mode_bits :
+  (can_execute 0x81ed, can_execute 0x89ed, can_execute 0x85ed, can_execute 0x81a4) =
+  (true,false,false,false).
+Proof. reflexivity. Qed.

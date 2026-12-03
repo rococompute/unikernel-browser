@@ -113,6 +113,9 @@ module Browser_credentials = struct
     let held_fd_dir () = Browser_files.held_fd_dir (get_fd th.proc) (s32 (a 0)) in
     let cow_allowed () = Clone.cow_allowed (clone_effects.Clone.cow_state th.proc) in
     let rooted = match member with Some ns -> ns.fs.root <> None | None -> false in
+    let stat_fd canonical = Browser_files.stat_fd (get_fd th.proc)
+      (fun fd -> with_reg th 0 fd (fun () -> with_reg th 1 (a 2) (fun () -> fallback th 80)))
+      (fun () -> fallback th nr) canonical in
     match Browser_namespace.entry_route nr a (member <> None) rooted (!Mem.hi - Mem.lo)
             (fun () -> Lazy.force raw) (fun () -> Lazy.force normalized) (fun () -> Lazy.force proc_fd)
             Filename.dirname held_fd_dir cow_allowed (fun () -> Guest.cstring (a 0) = "/proc/self/exe")
@@ -127,13 +130,7 @@ module Browser_credentials = struct
       let root = Option.get (Option.get member).fs.root in
       ret (snd (fd_for th "/" (a 2) (Dirh (root, ref None))))
     | OpenFdDir -> open_fd_directory th (a 2)
-    | StatFdEntry ->
-      let name = Lazy.force raw in
-      (match int_of_string_opt name with
-       | Some fd when fd >= 0 && string_of_int fd = name ->
-         if get_fd th.proc fd = None then ret (-2)
-         else with_reg th 0 fd (fun () -> with_reg th 1 (a 2) (fun () -> fallback th 80))
-       | _ -> fallback th nr)
+    | StatFdEntry -> stat_fd true (Lazy.force raw)
     | HostStack -> ret (Browser_data.reserve_high th.proc (a 1))
     | HostFork -> fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4)
     | FreshNamespace new_pid ->
@@ -146,22 +143,8 @@ module Browser_credentials = struct
         | RootGroups -> Lazy.force root_groups
         | PidNode -> (match (ids th.proc).space with Some space -> space.node | None -> Lazy.force boot_pid_ns)
         | UserNode -> (match member with Some ns -> ns.identity | None -> Lazy.force initial) in
-      (match nr with
-       | 48 -> ret (if a 2 land 3 = 0 then 0 else -13)
-       | 56 when a 2 land 3 = 0 -> ret (snd (fd_for th name (a 2) (Reg node)))
-       | 56 -> ret (-13)
-       | _ ->
-         let buf = a 2 in
-         Guest.memset buf 0 128;
-         Guest.set_u64 (buf + 8) node.ino;
-         Guest.set_u32 (buf + 16) node.mode;
-         Guest.set_u32 (buf + 20) 1;
-         Guest.set_u64 (buf + 48) (Vfs.size node); ret 0)
-    | StatTask ->
-        let buf = a 2 in
-        Guest.memset buf 0 128;
-        Guest.set_u32 (buf + 16) 0o40555;
-        Guest.set_u32 (buf + 20) (2 + threads th.proc); ret 0
+      ret (Browser_files.inspect_node (fd_for th) nr name node a)
+    | StatTask -> ret (Browser_files.stat_task (a 2) (fun () -> threads th.proc))
     | Capabilities -> ret (Browser_namespace.run_capability a (fun () -> thread_id th)
         (fun () -> th.tid) trace Logs.info member nr)
     | SharedHostFile ->
@@ -237,21 +220,8 @@ module Browser_credentials = struct
              (with_reg th 0 global (fun () -> fallback th nr)))
       | SetRoot ->
         ns.fs.root <- Some (Browser_files.empty_directory ()); ret 0
-      | ExecImage ->
-        (* Re-exec preserves the process object and its namespace restrictions.
-           Use only ordinary ELF images; Kykeon shell builtins execute in EL1. *)
-        let argv = Guest.cstring_array (a 1) and env = Guest.cstring_array (a 2) in
-        let node, full = Vfs.resolve ~cwd:th.proc.process_state.Process.proc_cwd
-            (Guest.cstring (a 0)) in
-        (match node.kind with
-         | Vfs.File _ when node.mode land 0o6000 = 0 &&
-                            node.mode land 0o111 <> 0 ->
-           Lwt.bind (Elf.head node 4) (fun header ->
-             if header <> "\127ELF" then ret (-8) else
-             Lwt.map (fun result ->
-               if result = 0 then (ns.permitted <- 0; ns.effective <- 0);
-               result) (do_execve th full argv env))
-         | _ -> ret (-13))
+      | ExecImage -> Browser_files.exec_image a (fun () -> th.proc.process_state.Process.proc_cwd)
+          (do_execve th) ns
       | LockPrivileges -> ret (Browser_namespace.lock_privileges ns)
       | ReadPrivileges -> ret (Browser_namespace.read_privileges ns)
       | JoinThread -> Browser_threads.join_thread reg thread_id fallback th nr
@@ -330,11 +300,7 @@ module Browser_credentials = struct
               ret (snd (fd_for th name flags (Reg node)))
             | _ -> ret (-2))
          | Missing -> ret (-2))
-      | StatDescriptor ->
-        (match int_of_string_opt (Filename.basename (Lazy.force normalized)) with
-         | Some fd when get_fd th.proc fd <> None ->
-           with_reg th 0 fd (fun () -> with_reg th 1 (a 2) (fun () -> fallback th 80))
-         | _ -> ret (-2))
+      | StatDescriptor -> stat_fd false (Lazy.force normalized)
       | ControlIO ->
         (match get_fd th.proc (a 0) with None -> ret (-9) | Some fd ->
           match Handles.find_opt controls fd.obj with

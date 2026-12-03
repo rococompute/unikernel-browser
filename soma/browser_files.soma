@@ -65,6 +65,53 @@ Definition fd_directory (install : string -> word -> kind -> obj * word)
     Native.tail_invoke (fun _ => add node text child)) ;;
   iter <- get iterate tt ;; table <-! entries tt ;; _ <-! iter visit table ;;
   Native.Return (snd result)).
-Definition main := (path,proc_fd_path,held_fd_dir,readable,fd_for,fd_directory,empty_directory).
-Verification Properties "held_proc_directories" Invariants "other_directory_is_unprivileged"
+Definition add := PrimInt63.add.
+Definition error n := PrimInt63.sub 0 n.
+Definition inspect_node (install : string -> word -> kind -> obj * word) nr name node (arg : word -> word) :=
+  Native.Export (if eq nr 48 then Native.Return (if eq (access (arg 2)) 0 then 0 else error 13)
+    else if eq nr 56 then
+      if eq (access (arg 2)) 0 then k <- get regular_kind node ;;
+        opened <-! install name (arg 2) k ;; Native.Return (snd opened)
+      else Native.Return (error 13)
+    else let buf := arg 2 in
+      clear <- get clear_bytes tt ;; w32 <- get write32 tt ;; w64 <- get write64 tt ;;
+      _ <-! clear buf 0 128 ;; ino <- get inode node ;; _ <-! w64 (add buf 8) ino ;;
+      mode <- get mode_of node ;; _ <-! w32 (add buf 16) mode ;; _ <-! w32 (add buf 20) 1 ;;
+      size <- get size_of tt ;; _ <-! w64 (add buf 48) (size node) ;; Native.Return 0).
+Definition stat_task buf (threads : unit -> word) := Native.Export (
+  clear <- get clear_bytes tt ;; write <- get write32 tt ;;
+  _ <-! clear buf 0 128 ;; _ <-! write (add buf 16) 16749 ;;
+  _ <-! write (add buf 20) (add 2 (threads tt)) ;; Native.Return 0).
+Definition stat_fd (lookup : word -> option fd) (stat : word -> promise word)
+    (fallback : unit -> promise word) canonical name := Native.Export (
+  parse <- get parse_fd tt ;; base <- get basename tt ;;
+  parsed <-! parse (if canonical : bool then name else base name) ;;
+  let missing := Native.Promise_return (error 2) in
+  let invalid := fun _ : unit => if canonical then Native.tail_invoke fallback else missing in
+  match parsed with None => invalid tt | Some fd =>
+    let serve := fun _ : unit => match lookup fd with None => missing
+      | Some _ => Native.tail_invoke (fun _ => stat fd) end in
+    if canonical then if PrimInt63.ltsb fd 0 then invalid tt else
+      digits <- Native.Word_decimal fd ;; if String.eqb digits name then serve tt else invalid tt
+    else serve tt end).
+Definition elf_magic := String (ascii_of_nat 127) "ELF".
+Definition can_execute mode := eq (PrimInt63.land mode 3072) 0 &&
+  negb (eq (PrimInt63.land mode 73) 0).
+Definition exec_image (arg : word -> word) (cwd : unit -> string)
+    (exec : string -> list string -> list string -> promise word) ns := Native.Export (
+  argv <- get args_at (arg 1) ;; env <- get args_at (arg 2) ;; name <- get path_at (arg 0) ;;
+  found <- get resolve (cwd tt,name) ;; let '(node,full) := found in
+  k <- get node_type node ;; is_file <- get ordinary k ;;
+  if is_file then mode <- get mode_of node ;;
+    if can_execute mode then first <- get head tt ;;
+      Native.Promise_bind (fun _ => first node 4) (fun header => Native.Export (
+        if String.eqb header elf_magic then
+          Native.Promise_map (fun _ => exec full argv env) (fun rc => Native.Export (
+            if eq rc 0 then _ <- get set_permitted (ns,0) ;; _ <- get set_effective (ns,0) ;;
+              Native.Return rc else Native.Return rc))
+        else Native.Promise_return (error 8)))
+    else Native.Promise_return (error 13)
+  else Native.Promise_return (error 13)).
+Definition main := (path,proc_fd_path,held_fd_dir,readable,fd_for,fd_directory,empty_directory,inspect_node,stat_task,stat_fd,exec_image).
+Verification Properties "held_proc_directories; executable_mode_bits" Invariants "other_directory_is_unprivileged"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
