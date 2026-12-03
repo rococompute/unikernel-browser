@@ -1,0 +1,38 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import browser_credentials_native browser_userns_native browser_memory_native.
+Local Open Scope uint63_scope.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Definition state_for (lookup : proc -> option limits) (init : unit -> limits)
+    (insert : proc -> limits -> unit) p := (
+  state <-! lookup p ;; match state with Some value => Native.Return value | None =>
+    value <- Native.Invoke init Native.Return ;; _ <-! insert p value ;; Native.Return value end).
+Definition spawn (create : option proc -> proc) (state : proc -> limits) (creator : unit -> option proc)
+    (same : proc -> proc -> bool) (inherit : bool -> limits -> limits) (save : proc -> limits -> unit) parent :=
+  (child <-! create parent ;; match parent with None => Native.Return child | Some owner =>
+    old <-! state owner ;; shared <- Native.Invoke creator Native.Return ;;
+    new <-! inherit (match shared with Some p => same p owner | None => false end) old ;;
+    _ <-! save child new ;; Native.Return child end).
+Definition services := Native.Export (
+  new_table <- get (new_members limits) tt ;; table <-! new_table 16 ;;
+  find <- get (find limits) tt ;; let lookup := find table in
+  insert <- get insert_state tt ;; save <- get (replace limits) tt ;;
+  index <- get index_of tt ;; init <- get new_state tt ;;
+  lookup_cb <- Native.New_callback (fun _ p => state_for lookup (fun _ => init (index nil)) (insert table) p) ;;
+  access <- get (borrow proc limits) tt ;; let state := access lookup_cb in
+  key <- get new_sharing tt ;; sharing <- Native.Invoke key Native.Return ;; read <- get read_sharing tt ;;
+  base <- get create tt ;; invoke <- get (borrow _ _) tt ;; same <- get same tt ;; inherit <- get inherit_state tt ;;
+  spawn_cb <- Native.New_callback (fun _ parent => spawn (fun p => invoke call (base,(p,tt))) state
+    (fun _ => read sharing) same inherit (save table) parent) ;;
+  new_child <- get (borrow (option proc) proc) tt ;;
+  make <- get labelled (fun parent (_ : unit) => new_child spawn_cb parent) ;;
+  fields <- get (borrow limits vm) tt ;; views <- get (borrow vm (list view)) tt ;; install <- get install_lookup tt ;;
+  _ <-! install (fun p => option_map (fun s => views items (fields space s)) (lookup p)) ;;
+  Native.Return (state,sharing,make)).
+Definition main := services.
+OCaml Native Assembly services As "((browser_memory_state,browser_memory_sharing),new_proc)".
+Verification Properties "" Invariants "" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

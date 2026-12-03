@@ -1,0 +1,23 @@
+From Corelib Require Import PrimInt63.
+From Soma Require Import Native Handles.
+Import browser_vm_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation tree := (addresses span).
+Local Abbreviation ranges := (index tree).
+Local Abbreviation add := (word -> span -> tree -> tree).
+Local Abbreviation order := (list span -> list span).
+Local Abbreviation search := (word -> tree -> option span).
+Local Abbreviation scan := (word -> word -> tree -> list span -> list span).
+OCaml Native External Value empty : tree := "Browser_tables.Address.empty".
+OCaml Native External Value insert : add := "Browser_tables.Address.add".
+OCaml Native External Value remove : word -> tree -> tree := "Browser_tables.Address.remove".
+OCaml Native External Value ordered : tree -> list span := "Browser_tables.ordered".
+OCaml Native External Value sorted : order := "Browser_tables.sort".
+OCaml Native External Value preceding : bool -> search := "Browser_tables.preceding".
+OCaml Native External Value between : scan := "Browser_tables.starting_between".
+OCaml Native External Value build : tree -> add -> order -> list span -> ranges := "Browser_spans.of_list".
+OCaml Native External Value overlapping : search -> scan -> ranges -> word -> word -> list span := "Browser_spans.overlaps".
+OCaml Native External Value extend : tree -> add -> (tree -> list span) -> order -> search -> span -> ranges -> ranges := "Browser_spans.add_span".
+OCaml Native External Value includes : search -> ranges -> word -> (span -> bool) -> bool := "Browser_spans.matches".
+OCaml Native External Value split : tree -> add -> (word -> tree -> tree) -> order -> search -> scan ->
+  ranges -> word -> word -> (span -> list span) -> ranges := "Browser_spans.cut".

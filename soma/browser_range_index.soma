@@ -1,0 +1,15 @@
+From Soma Require Import Native Handles.
+Import browser_vm_native browser_range_index_native.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Definition operations := Native.Export (
+  zero <- get empty tt ;; put <- get insert tt ;; del <- get remove tt ;;
+  items <- get ordered tt ;; order <- get sorted tt ;; previous <- get preceding tt ;; scan <- get between tt ;;
+  build <- get build tt ;; overlaps <- get overlapping tt ;; add <- get extend tt ;;
+  matches <- get includes tt ;; cut <- get split tt ;;
+  Native.Return (build zero put order, overlaps (previous false) scan, add zero put items order (previous false),
+    matches (previous true), cut zero put del order (previous false) scan)).
+Definition main := operations.
+OCaml Native Assembly operations As "((((of_list,overlaps),add_span),matches),cut)".
+Verification Properties "" Invariants "" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

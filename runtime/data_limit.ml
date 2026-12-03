@@ -2,47 +2,13 @@
    mappings. Keep uncharged private ranges too: mprotect can turn them into
    data mappings without another mmap. File-backed MAP_PRIVATE counts. *)
 module Browser_data = struct
-  open Browser_abi_bindings.Browser_abi_native
-  let ret = Lwt.return
-  module Members = Browser_tables.Members
   open Browser_spans
-  type view = Browser_views.view
-  module Address = Browser_tables.Address
-  type spans = span Address.t Browser_spans.spans
-
-  let sort = Browser_tables.sort
-  let ordered = Browser_tables.ordered
-  let prior = Browser_tables.preceding false
-  let at_or_before = Browser_tables.preceding true
-  let starting_between = Browser_tables.starting_between
-  let of_list = Browser_spans.of_list Address.empty Address.add sort
-  let overlaps = Browser_spans.overlaps prior starting_between
-  let add_span = Browser_spans.add_span Address.empty Address.add ordered sort prior
-  let matches = Browser_spans.matches at_or_before
-
+  open Browser_range_index
   open Browser_vm.Layout
-  let table = Members.create 16
-  let get p = match Members.find_opt table p with
-    | Some state -> state
-    | None ->
-      let state = Browser_vm.initial (of_list []) in
-      Members.add table p state; state
-  let sharing = Lwt.new_key ()
-  let child ?parent () =
-    let p = new_proc ?parent () in
-    Option.iter (fun owner ->
-      let state = get owner in
-      let shared = match Lwt.get sharing with Some creator -> creator == owner | None -> false in
-      Members.replace table p (Browser_vm.inherit_state shared state)) parent;
-    p
-
-  let cut = Browser_spans.cut Address.empty Address.add Address.remove sort prior starting_between
+  let get = browser_memory_state
   let writable p addr = matches (get p).vm.spans addr (fun s -> s.charged)
   let readonly p addr = matches (get p).vm.spans addr (fun s -> s.readonly)
   let stack_guard p addr = matches (get p).vm.spans addr (fun s -> s.stack_guard)
-  let () = Browser_views.install_lookup
-    (fun p -> Option.map (fun state -> state.vm.views) (Members.find_opt table p))
-
   let reserve_high = Browser_views.reserve_high ensure_hvm
   let vm_for p = (get p).vm
   let views vm = vm.views
@@ -90,8 +56,6 @@ module Browser_data = struct
   let handle fallback th nr = match Browser_limits.syscall nr (reg th) with
     | LimitCall -> limit_call th nr
     | Mapping -> mapping fallback th nr
-    | SharedClone -> Lwt.with_value sharing (Some th.proc) (fun () -> fallback th nr)
+    | SharedClone -> Lwt.with_value browser_memory_sharing (Some th.proc) (fun () -> fallback th nr)
     | Base -> fallback th nr
 end
-
-let new_proc = Browser_data.child

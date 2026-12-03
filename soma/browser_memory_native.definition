@@ -1,0 +1,21 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import browser_credentials_native browser_userns_native.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type limits := "Browser_vm.Layout.limits".
+OCaml Native External Type vm := "Browser_vm.Layout.vm".
+OCaml Native External Type view := "Browser_views.view".
+OCaml Native External Type span := "Browser_spans.span".
+OCaml Native External Type addresses (A : Type) := "Browser_tables.Address.t".
+OCaml Native External Type index (A : Type) := "Browser_spans.spans".
+Local Abbreviation ranges := (index (addresses span)).
+OCaml Native External Value index_of : list span -> ranges := "Browser_range_index.of_list".
+OCaml Native External Value new_state : ranges -> limits := "Browser_vm.initial".
+OCaml Native External Value inherit_state : bool -> limits -> limits := "Browser_vm.inherit_state".
+OCaml Native External Value insert_state : members limits -> proc -> limits -> unit := "Browser_tables.Members.add".
+OCaml Native External Value same : proc -> proc -> bool := "Stdlib.(==)".
+OCaml Native External Value new_sharing : unit -> key proc := "Lwt.new_key".
+OCaml Native External Value read_sharing : key proc -> option proc := "Lwt.get".
+OCaml Native Get space : limits -> vm := "vm".
+OCaml Native Get items : vm -> list view := "views".
+OCaml Native External Value install_lookup : (proc -> option (list view)) -> unit := "Browser_views.install_lookup".
