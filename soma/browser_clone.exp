@@ -1,0 +1,6 @@
+Theorem other_fault_rethrown : forall failed exit_child global processes parent child ex,
+  recover_snapshot failed exit_child global processes parent child false ex = Native.Throw ex.
+Proof. reflexivity. Qed.
+Theorem unsnapshotted_view_unchanged : forall e saved p, saved p = false ->
+  view_of e saved p = (read <- get cow_view e ;; v <-! read p ;; Native.Return v).
+Proof. intros. unfold view_of. now rewrite H. Qed.

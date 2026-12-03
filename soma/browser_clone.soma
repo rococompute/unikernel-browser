@@ -1,0 +1,59 @@
+(** Namespace-specific overrides for Kykeon's clone driver. Snapshot failures
+    retire the child before the caller observes ENOMEM. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool.
+Import browser_frames_native browser_clone_native.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation ops := (effects proc thread context (promise unit) (wakeup unit)).
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Definition view_of e (saved : proc -> bool) p :=
+  read <- get cow_view e ;; v <-! read p ;;
+  if saved p then low <- get cow_low (v,0) ;; high <- get cow_high (low,0) ;;
+    get borrowed (high,false) else Native.Return v.
+Definition start e th flags stack ptid tls ctid :=
+  run <- get launch tt ;; stack_reg <- get sp tt ;; thread_reg <- get tls_reg tt ;;
+  Native.tail_invoke (fun _ => run e stack_reg thread_reg th flags stack ptid tls ctid).
+Definition recover_snapshot (failed : proc -> proc -> unit) (exit_child : proc -> word -> unit)
+    (global : proc -> word) (processes : Native.table word proc) parent child guest ex : Native.program bool :=
+  if guest : bool then _ <-! failed parent child ;; _ <-! exit_child child 9 ;;
+    id <-! global child ;; _ <- Native.Table_remove processes id ;;
+    errno <- get vfs_error 12 ;; Native.Throw errno
+  else Native.Throw ex.
+Definition snapshot_child e (snapshot : proc -> proc -> unit) (remember : proc -> unit)
+    failed exit_child global processes parent child :=
+  Native.Protect (
+    copy <- get clone_pages e ;; ok <-! copy parent child ;;
+    if ok then _ <-! snapshot parent child ;; _ <-! remember child ;; Native.Return true
+    else ex <- get fault tt ;; Native.Throw ex) (fun ex =>
+    guest <- get is_guest_fault ex ;;
+    recover_snapshot failed exit_child global processes parent child guest ex).
+Definition fork {H : Type} (e : ops) (ensure : proc -> H) (saved : proc -> bool)
+    (local global : proc -> word) snapshot remember (denied : thread -> cow -> unit) failed
+    exit_child processes th flags stack ptid tls ctid := Native.Export (
+  parent <- get owner th ;; _ <-! ensure parent ;;
+  current <- get owner th ;; v <- view_of e saved current ;; check <- get allowed tt ;;
+  if check v then
+    view <- Native.New_callback (fun _ => view_of e saved) ;;
+    write <- Native.lexical_callback3 (fun child addr (_ : word) =>
+      f <- get child_write e ;; Native.tail_invoke (fun _ => f child addr (local child))) ;;
+    copy <- Native.New_callback2 (fun _ => snapshot_child e snapshot remember failed exit_child global processes) ;;
+    a <- get with_view (e,view) ;; b <- get with_write (a,write) ;; c <- get with_pages (b,copy) ;;
+    start c th flags stack ptid tls ctid
+  else _ <-! denied th v ;; Native.Promise_return (PrimInt63.sub 0 12)).
+Definition launch_thread e space (remember : thread -> word -> unit) (tid : thread -> word)
+    th flags stack ptid tls ctid := Native.Export (
+  make <- Native.lexical_callback3 (fun p id ctx => create <- get new_thread e ;;
+    child <-! create p id ctx ;; n <- get next_id space ;; _ <-! remember child n ;;
+    latest <- get next_id space ;; _ <- get advance_id (space,PrimInt63.add latest 1) ;;
+    Native.Return child) ;;
+  a <- get with_new_thread (e,make) ;; b <- get with_id (a,tid) ;;
+  start b th flags stack ptid tls ctid).
+Definition main := (@fork,launch_thread).
+Verification Properties "other_fault_rethrown" Invariants "unsnapshotted_view_unchanged"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

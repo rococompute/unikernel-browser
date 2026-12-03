@@ -1,0 +1,31 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import browser_frames_native.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type context := "Guest.ctx".
+OCaml Native External Type cow := "Kernel_clone.cow_view".
+OCaml Native External Type effects (P : Type; T : Type; C : Type; Q : Type; W : Type) := "Kernel_clone.effects".
+Local Abbreviation ops := (effects proc thread context (promise unit) (wakeup unit)).
+Local Abbreviation cb := Native.callback.
+OCaml Native Get owner : thread -> proc := "proc".
+OCaml Native Get cow_view : ops -> (proc -> cow) := "cow_state".
+OCaml Native Get clone_pages : ops -> (proc -> proc -> bool) := "make_cow".
+OCaml Native Get child_write : ops -> (proc -> word -> word -> unit) := "write_child32".
+OCaml Native Copy cow_low : cow -> word -> cow := "clone_cow_low".
+OCaml Native Copy cow_high : cow -> word -> cow := "clone_cow_high".
+OCaml Native Copy borrowed : cow -> bool -> cow := "clone_borrowed_pages".
+OCaml Native Copy with_view : ops -> cb proc cow -> ops := "cow_state".
+OCaml Native Copy with_pages : ops -> cb proc (cb proc bool) -> ops := "make_cow".
+OCaml Native Copy with_write : ops -> cb proc (cb word (cb word unit)) -> ops := "write_child32".
+OCaml Native Tag is_guest_fault : exception_value -> bool := "Guest.Fault" 0.
+OCaml Native Constructor vfs_error : word -> exception_value := "Vfs.Err" 1.
+OCaml Native External Value allowed : cow -> bool := "Kernel_clone.cow_allowed".
+OCaml Native External Value launch : ops -> word -> word -> thread -> word -> word -> word -> word -> word -> promise word := "Kernel_clone.launch".
+OCaml Native External Value sp : word := "Guest.r_sp".
+OCaml Native External Value tls_reg : word := "Guest.r_tpidr".
+OCaml Native External Type pid_space := "Browser_identity.Layout.pid_space".
+OCaml Native Get next_id : pid_space -> word := "next".
+OCaml Native Set advance_id : pid_space -> word -> unit := "next".
+OCaml Native Get new_thread : ops -> (proc -> option word -> context -> thread) := "new_thread".
+OCaml Native Copy with_new_thread : ops -> cb proc (cb (option word) (cb context thread)) -> ops := "new_thread".
+OCaml Native Copy with_id : ops -> (thread -> word) -> ops := "thread_id".

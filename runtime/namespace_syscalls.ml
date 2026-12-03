@@ -45,37 +45,17 @@ module Browser_credentials = struct
   let snapshot_private_pages = Browser_frames.snapshot_private_pages
     (Members.mem snapshotted) hvm_page trace (fun p -> (ids p).global) Logs.info
 
-  let fork_in_namespace th flags stack ptid tls ctid =
-    (* Kykeon's fallback borrows the parent image until child exit or exec.
-       A reaper and its child must be able to rendezvous immediately. *)
-    ignore (ensure_hvm th.proc);
-    let cow_state p =
-      let v = clone_effects.Clone.cow_state p in
-      if Members.mem snapshotted p then
-        {v with Clone.clone_cow_low=0; clone_cow_high=0; clone_borrowed_pages=false}
-      else v in
-    let view = cow_state th.proc in
-    if not (Clone.cow_allowed view) then begin
-      if !trace then Logs.info (fun m -> m
-        "userns[%d] fork needs private memory: high=%b space=%d cow=%#x..%#x borrowed=%b"
-        th.tid view.clone_has_high view.clone_space view.clone_cow_low view.clone_cow_high
-        view.clone_borrowed_pages);
-      ret (-12)
-    end else
-      let ops = {clone_effects with Clone.cow_state;
-        Clone.write_child32 = (fun child addr _ ->
-          clone_effects.write_child32 child addr (ids child).local);
-        make_cow = (fun parent child ->
-          try
-            if not (clone_effects.make_cow parent child) then raise Guest.Fault;
-            snapshot_private_pages parent child; Members.replace snapshotted child (); true
-          with Guest.Fault ->
-            if !trace then Logs.info (fun m -> m
-              "fork snapshot failed: parent=%d child=%d free_frame_chunks=%d"
-              (ids parent).global (ids child).global (free_frame_chunks ()));
-            proc_exit child 9; Hashtbl.remove procs (ids child).global; raise (Vfs.Err 12))
-      } in
-      Clone.launch ops Guest.r_sp Guest.r_tpidr th flags stack ptid tls ctid
+  let fork_in_namespace = Browser_clone.fork clone_effects ensure_hvm (Members.mem snapshotted)
+    (fun p -> (ids p).local) (fun p -> (ids p).global) snapshot_private_pages
+    (fun child -> Members.replace snapshotted child ())
+    (fun th view -> if !trace then Logs.info (fun m -> m
+      "userns[%d] fork needs private memory: high=%b space=%d cow=%#x..%#x borrowed=%b"
+      th.tid view.Clone.clone_has_high view.clone_space view.clone_cow_low view.clone_cow_high
+      view.clone_borrowed_pages))
+    (fun parent child -> if !trace then Logs.info (fun m -> m
+      "fork snapshot failed: parent=%d child=%d free_frame_chunks=%d"
+      (ids parent).global (ids child).global (free_frame_chunks ())))
+    proc_exit procs
 
   let waitid_all th = Browser_wait.wait_all (wait_until th) procs
     (fun () -> (ids th.proc).global) (fun child -> pid_for th.proc (ids child))
@@ -175,13 +155,8 @@ module Browser_credentials = struct
       | MemberBase -> fallback th nr
       | LaunchThread ->
         let space = Option.get (ids th.proc).space in
-        let ops = {clone_effects with
-          Clone.new_thread = (fun p tid ctx ->
-            let child = clone_effects.new_thread p tid ctx in
-            Threads.add tids child space.next; space.next <- space.next+1; child);
-          thread_id
-        } in
-        Clone.launch ops Guest.r_sp Guest.r_tpidr th (a 0) (a 1) (a 2) (a 3) (a 4)
+        Browser_clone.launch_thread clone_effects space (Threads.add tids) thread_id
+          th (a 0) (a 1) (a 2) (a 3) (a 4)
       | LaunchProcess (new_pid, shared_fs) ->
         let fs = if shared_fs then ns.fs else {root=ns.fs.root} in
         Lwt.with_value pending (Some (th.proc, {ns with fs}, new_pid)) (fun () ->
