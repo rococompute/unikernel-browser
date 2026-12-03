@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>Browser compatibility</title>
+<style>body { font: 18px sans-serif; } iframe { width: 270px; height: 80px; }</style>
+<h1>Browser compatibility</h1>
+<canvas width="256" height="64"></canvas><iframe src="/frame.html"></iframe>
+<img src="/hold" width="1" height="1" alt="">
+<script src="/font.js"></script>
+<script>
+async function capture(check) {
+  try { return await check(); } catch (error) { return {error: String(error)}; }
+}
+async function main() {
+  const frame = document.querySelector('iframe');
+  const page = capture(() => measureFont(document.fonts, document.querySelector('canvas')));
+  const iframe = capture(async () => {
+    if (!frame.contentWindow.measureFrame) await new Promise(resolve => frame.addEventListener('load', resolve, {once:true}));
+    return frame.contentWindow.measureFrame();
+  });
+  const worker = capture(() => new Promise((resolve, reject) => {
+    const worker = new Worker('/worker.js');
+    worker.onmessage = e => { worker.terminate(); resolve(e.data); };
+    worker.onerror = e => { worker.terminate(); reject(new Error(e.message)); };
+  }));
+  const results = await Promise.all([page, iframe, worker]);
+  const report = {origin: location.origin, secureContext: isSecureContext,
+    screen: [screen.width, screen.height], viewport: [innerWidth, innerHeight],
+    outer: [outerWidth, outerHeight], dpr: devicePixelRatio,
+    page: results[0], iframe: results[1], worker: results[2]};
+  document.body.style.borderTop = '8px solid green';
+  await fetch('/report', {method: 'POST', body: JSON.stringify(report)});
+}
+main();
+</script>
