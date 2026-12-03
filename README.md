@@ -21,6 +21,8 @@ The launcher uses 4 KiB root-disk sectors and selects a smaller sector for older
 
 The [upstream arm64 portable release](https://ungoogled-software.github.io/ungoogled-chromium-binaries/releases/linux_portable/arm64/156.0.8078.79-1) is pinned to 156.0.8078.79-1. The fetcher checks the archive against the published SHA-256. The build stages the browser executable unmodified. System libraries come from Debian trixie at build time.
 
+The browser-specific guest logic lives in the `soma/` directory. The kernel build verifies those sources and the browser's overlays on Kykeon's Soma policies, then links their extracted OCaml. The C and AArch64 sources in `runtime/` provide the low-level guest primitives. Chromium itself comes from the pinned upstream C++ build.
+
 After changing the runtime, run `scripts/build-kernel` to relink just the HVT.
 It builds in a private copy under `_build/kykeon`. Run `scripts/test-runtime`
 with Zig on the host to cross-compile and boot a small Linux arm64 syscall

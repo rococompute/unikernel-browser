@@ -33,10 +33,27 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))
-    policies = ("browser_guest_access", "browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_vm", "browser_page_lookup", "browser_segment_reader", "browser_fork_ranges", "browser_range_index", "browser_memory", "browser_data_views", "browser_data_calls", "browser_segment", "browser_loader", "browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_userns", "browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall", "browser_guest_read", "browser_disk")
+    policies = (
+        "browser_guest_access", "browser_object_key", "browser_process_key", "browser_thread_key",
+        "browser_tables", "browser_vm", "browser_page_lookup", "browser_segment_reader",
+        "browser_fork_ranges", "browser_range_index", "browser_memory", "browser_data_views",
+        "browser_data_calls", "browser_segment", "browser_loader", "browser_namespace",
+        "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity",
+        "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone",
+        "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io",
+        "browser_stream", "browser_packet", "browser_userns", "browser_ns_frames",
+        "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime",
+        "browser_syscall", "browser_guest_read", "browser_disk",
+    )
     # Derive the browser scheduler from Kykeon's checked action interpreter.
     scheduler = build / "scheduler-source"
     scheduler.mkdir(exist_ok=True)
+    def insert_assembly(original, marker, fragment):
+        if original.count(marker) != 1:
+            sys.exit(f"Expected a single kernel publication point matching {marker!r}")
+        position = original.index(marker)
+        return original[:position] + fragment + "\n" + original[position:]
+
     def stage(names, directory):
         for name in names:
             shutil.copy2(directory / name, scheduler / name)
@@ -156,9 +173,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     block = block_dir / "block.ml"
     block_source = block.read_text()
     read_entry = "let read x sector_start buffers ="
-    if block_source.count(read_entry) != 1:
-        sys.exit("Mirage block read entry point changed")
-    block.write_text(block_source.replace(read_entry, read_chunk + "\n" + read_entry))
+    block.write_text(insert_assembly(block_source, read_entry, read_chunk))
 
     stage(("kernel_events.soma", "kernel_events.exp", "kernel_ready.soma", "kernel_ready.exp",
            "process_wait_protocol.definition"), upstream)
@@ -175,9 +190,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     filesystem = tree / "lx/kernel_filesystem.ml"
     text = filesystem.read_text()
     after_paths = "(** val compare_range :"
-    if text.count(after_paths) != 1:
-        sys.exit("Kykeon filesystem path definitions changed")
-    filesystem.write_text(text.replace(after_paths, (extracted / "browser_path_parts.assembly").read_text() + "\n" + after_paths))
+    filesystem.write_text(insert_assembly(text, after_paths, (extracted / "browser_path_parts.assembly").read_text()))
 
     stage(("allocator.soma", "allocator.exp"), upstream)
     overlay("allocator_range.patch")
@@ -185,10 +198,8 @@ with (build / "kykeon-build.lock").open("a") as lock:
     extracted = extract(local / "browser_allocator_cut.soma", "browser_allocator_cut")
     text = (base / "prog.ml").read_text()
     after_cut = "(** val reverse :"
-    if text.count(after_cut) != 1:
-        sys.exit("Kykeon allocator cut publication changed")
     policy = tree / "lx/allocator_policy.ml"
-    policy.write_text(text.replace(after_cut, (extracted / "browser_allocator_cut.assembly").read_text() + "\n" + after_cut))
+    policy.write_text(insert_assembly(text, after_cut, (extracted / "browser_allocator_cut.assembly").read_text()))
     shutil.copy2(base / "prog.mli", policy.with_suffix(".mli"))
 
     stage(("guest_memory.soma", "guest_memory.exp"), upstream)
@@ -210,9 +221,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
         fields = shlex.split(entry)
         next_binding = successors.pop(fields[6])
         anchor = f"(** val {next_binding} :"
-        if text.count(anchor) != 1:
-            sys.exit(f"Kykeon guest memory publication changed before {next_binding}")
-        text = text.replace(anchor, (exports / fields[4]).read_text() + "\n" + anchor)
+        text = insert_assembly(text, anchor, (exports / fields[4]).read_text())
     if successors:
         sys.exit(f"Missing guest memory adapters: {', '.join(successors)}")
     (tree / "lx/guest_memory.ml").write_text(text)
@@ -228,9 +237,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
             anchor = "(** val soma_main :"
             if "val root_device :" not in (tree / "lx/blk.mli").read_text():
                 sys.exit("Regenerate Kykeon's Soma products with the root disk factory")
-            if text.count(anchor) != 1:
-                sys.exit("Kykeon block publication changed")
-            blk.write_text(text.replace(anchor, (extracted / "browser_disk.assembly").read_text() + "\n" + anchor))
+            blk.write_text(insert_assembly(text, anchor, (extracted / "browser_disk.assembly").read_text()))
             products = {}
         elif name == "browser_guest_read":
             guest = tree / "lx/guest.ml"
@@ -316,9 +323,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     }
     for alias, services in groups.items():
         previous = product("kernel_module_aliases_root", f"product_*_{alias}_rendered_*.ml")
-        if text.count(previous) != 1:
-            sys.exit(f"Kykeon kernel does not contain its published {alias} module aliases")
-        text = text.replace(previous, "\n".join([*(assembly(name) for name in services), previous]))
+        text = insert_assembly(text, previous, "\n".join(assembly(name) for name in services))
     kernel.write_text(text)
     # Align LOAD permissions for native 16 KiB stage-2 pages on Apple Silicon.
     # This only changes the browser kernel link, including on older tenders.
