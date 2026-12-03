@@ -10,6 +10,23 @@ module Browser_packets = struct
     let hash _ = 0
   end)
   let endpoints = Endpoints.create 16
+  (* Descriptor numbers select a cache slot. Match the live object itself so
+     dup, fork and descriptor reuse still select the registered endpoint. *)
+  let recent = Array.make 128 None
+  let endpoint fd obj =
+    let index = fd land 127 in
+    let cached = match recent.(index) with
+      | None -> None
+      | Some cell -> Ephemeron.K1.query cell obj in
+    match cached with
+    | Some _ -> cached
+    | None ->
+      match Endpoints.find_opt endpoints obj with
+      | None -> None
+      | Some ep as found ->
+        recent.(index) <- Some (Ephemeron.K1.make obj ep);
+        found
+
   let channel () = { packets = Queue.create (); bytes = 0; passcred = false }
   (* Hold one open reference per descriptor until its record is consumed.
      Watch only queues with in-flight rights so close/exit can discard them. *)
@@ -183,7 +200,7 @@ module Browser_packets = struct
     | 63 | 64 | 65 | 66 | 206 | 207 | 208 | 209 | 211 | 212 ->
       (match get_fd th.proc (a 0) with
        | Some { obj = ({ k = Sockpair sock; _ } as obj); _ } ->
-         (match Endpoints.find_opt endpoints obj with
+         (match endpoint (a 0) obj with
           | Some ep when nr = 208 || nr = 209 ->
             if a 1 <> 1 || a 2 <> 16 then fallback th nr
             else if nr = 208 then

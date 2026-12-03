@@ -324,6 +324,25 @@ static int pid_namespace_init(void *arg) {
 }
 
 /* A peek across different vector boundaries must leave the queued bytes intact. */
+static void check_endpoint_replacement(void) {
+    int a[2], b[2];
+    CHECK(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, a) == 0);
+    CHECK(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, b) == 0);
+    int alias = fcntl(a[0], F_DUPFD_CLOEXEC, 128);
+    CHECK(alias >= 128);
+    int collide = fcntl(b[0], F_DUPFD_CLOEXEC, alias + 128);
+    CHECK(collide == alias + 128);
+    CHECK(write(alias, "a", 1) == 1 && write(collide, "b", 1) == 1);
+    CHECK(dup2(b[0], alias) == alias);
+    CHECK(write(alias, "c", 1) == 1);
+    char c;
+    CHECK(recv(a[1], &c, 1, MSG_DONTWAIT) == 1 && c == 'a');
+    CHECK(recv(b[1], &c, 1, MSG_DONTWAIT) == 1 && c == 'b');
+    CHECK(recv(b[1], &c, 1, MSG_DONTWAIT) == 1 && c == 'c');
+    close(alias); close(collide);
+    close(a[0]); close(a[1]); close(b[0]); close(b[1]);
+}
+
 static void check_packet_vectors(int kind) {
     int sv[2];
     CHECK(socketpair(AF_UNIX, kind, 0, sv) == 0);
@@ -803,6 +822,7 @@ int main(int argc, char **argv) {
     check_private_pages();
     check_packet_credentials();
     check_pid_namespace();
+    check_endpoint_replacement();
     check_packet_vectors(SOCK_SEQPACKET);
     check_packet_vectors(SOCK_STREAM);
     check_descriptor_packet(SOCK_SEQPACKET);
