@@ -629,3 +629,13 @@ Two interleaved comparisons each ran 24 timing and four separate peak-footprint 
 | Combine reservation and permission caches | 352.4 | 345.8 |
 
 The reservation cache cost 16.5 ms on the screenshot. Combining the caches also gave no startup improvement across both workloads. The permission cache alone merits an independent repeat. In its first comparison the guest peaked at 623.8 MiB for the screenshot and 530.3 MiB for DOM versus 990.5 and 959.9 MiB for Apple.
+
+### Vectorized zero-page checks during fork
+
+Replacing the scalar zero-page check with four vector accumulators took 365.0 ms for the screenshot and 349.3 ms for DOM. Combining it with batched archive-page checks took 355.25 and 348.75 ms. The release took 363.8 and 350.8 ms. Preloaded Apple took 351.6 and 352.1 ms. Each median covers 24 timing runs. Over four separate footprint measurements per case, the combined prototype used 630.3 and 531.0 MiB against 990.8 and 960.2 MiB for Apple. All 224 launches passed under the CSV prefix `zeroframe-`. The combined prototype was 1.04% slower than Apple on screenshots and 0.95% faster on DOM in this comparison.
+
+### System calls during the screenshot delay
+
+Across 432 release screenshots from `leafcheck-` through `highres-`, 90 took over 500 ms. The guest reported a median of 44,749 system calls in these runs versus 34,902.5 in the other 342. Time between the frame measurement and guest completion differed by only 0.1 ms between the groups (2.3 and 2.2 ms).
+
+An earlier diagnostic recorded syscall counts in 25 ms intervals for 30 screenshots, five of which exceeded 500 ms. In successive 100 ms intervals from startup through 400 ms, Chromium made median counts of 3,948, 9,090, 8,674 and 8,928 calls in the faster group versus 3,948, 9,145, 8,498 and 8,599 in the slower group. In the next two intervals Chromium made 6,296 and 2,670 calls in the slower group. Together these measurements locate additional Chromium activity late in startup. They cannot determine whether that activity causes the frame delay.
