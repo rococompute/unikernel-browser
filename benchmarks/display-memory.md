@@ -582,3 +582,18 @@ An 8,192-slot cache remembered the last immutable frame produced from a writable
 Each comparison used 24 timings and four separate peak measurements per case and workload. Cache peaks in the repeat were 625.1 and 534.7 MiB, against 991.7 and 960.2 MiB on Apple. The initial screenshot speedup did not repeat. Expanding the cache to 65,536 slots in the first comparison gave 434.7 and 418.8 ms. Checking the sample before comparing the full page in the second gave 402.4 and 408.8 ms. Both experiments remain off the release. All 448 launches passed under the CSV prefixes `sourceframe-` and `sourcecheck-`.
 
 Two independent experiments each used 18 timings and three separate peak measurements per case and workload. Storing page descriptors inside their owning slab took 425.0 and 391.0 ms, against 406.2 and 383.9 ms for the release. Directly interpreting mapping actions took 387.4 and 389.1 ms, against 376.4 and 393.9 ms for the release. The CSV prefixes are `framemeta-` and `mapaction-`. All 252 launches passed.
+
+### Where fork snapshots spend time
+
+Three instrumented launches per workload classified individual snapshots by their backing. The table gives median page counts and elapsed time inside that part of the guest kernel. A page can be visited at more than one fork. The last two rows split time spent inside the interning routine for the preceding row and should not be added to it.
+
+| Snapshot operation | Screenshot pages | Screenshot time | DOM pages | DOM time |
+|---|---:|---:|---:|---:|
+| Match a writable page to its original archive bytes | 56,532 | 7.54 ms | 77,605 | 11.16 ms |
+| Supply a zero frame | 45,575 | 8.19 ms | 48,230 | 7.92 ms |
+| Acquire an existing nonzero read-only frame | 14,225 | 0.46 ms | 14,225 | 0.47 ms |
+| Intern private nonzero data and install its leaf | 22,589 | 10.23 ms | 32,768 | 15.71 ms |
+| ↳ Find identical data in an existing frame | 360 | 0.11 ms | 563 | 0.27 ms |
+| ↳ Allocate and populate a new immutable frame | 22,229 | 6.25 ms | 32,205 | 9.85 ms |
+
+One prototype reused page-table pointers across contiguous identity-mapped archive pages. Each page retained its own source-permission, byte-equality and destination-ownership checks. In 18 timing rounds it took 412.9 ms for the screenshot and 415.1 ms for DOM, versus 425.2 and 413.6 ms for the release. In a separate 24-round comparison the same prototype took 366.5 and 354.1 ms, the release took 368.2 and 359.9 ms, and preloaded Apple took 355.2 and 354.3 ms. The prototype's peaks were 636.5 and 534.3 MiB against 991.5 and 960.4 MiB on Apple. Replacing only its page comparison with a full-page SIMD reduction gave 362.6 and 362.8 ms. All 350 launches passed. The CSV prefixes are `forkarchive-` and `filewide-`.
