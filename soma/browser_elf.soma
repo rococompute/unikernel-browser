@@ -1,7 +1,7 @@
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import Bool.
 From Soma Require Import Native Handles.
-Import browser_frames_native browser_elf_native.
+Import browser_frames_native browser_views_native browser_elf_native.
 Local Open Scope uint63_scope.
 Definition word := PrimInt63.int.
 Definition le := PrimInt63.lesb.
@@ -41,5 +41,28 @@ Definition install_segment (ensure : proc -> high) (report : word -> unit) defer
           _ <- get publish (p, update st (Some g3)) ;; Native.Return (Some (lo,hi))
         else Native.Return None
       else Native.Return None end end).
-Definition main := install_segment.
+(* A failed text inheritance occurs after descriptors and an address space
+   have been cloned, and before the child becomes runnable. *)
+Definition retire_child (drop : proc -> unit) (close : obj -> unit) processes child : Native.program bool :=
+  _ <-! drop child ;; st <- get process_view child ;; fds <- get descriptors st ;;
+  visit <- Native.New_callback2 (fun _ (_ : word) fd =>
+    object <- get object_of fd ;; Native.tail_invoke (fun _ => close object)) ;;
+  iter <- get iterate tt ;; _ <-! iter visit fds ;; reset <- get clear tt ;; _ <-! reset fds ;;
+  id <- get pid st ;; _ <- Native.Table_remove processes id ;;
+  err <- get browser_views_native.vfs_error 12 ;; Native.Throw err.
+Definition copy_space (clone : proc -> proc -> bool) drop close processes parent child := Native.Export (
+  copied <-! clone parent child ;;
+  if copied then
+    owner <- get process_view parent ;; old <- get root_of owner ;;
+    st <- get process_view child ;; root <- get root_of st ;;
+    inherit <- get inherit_text tt ;; ok <-! inherit old root ;;
+    if ok then
+      fresh <- get process_view child ;; opt <- get high_of fresh ;;
+      match opt with None => Native.Return true | Some h =>
+        root <- get root_of fresh ;; space <- get high_state h ;;
+        ranges <- get browser_views_native.reservations space ;; table <- get fork_ranges tt ;;
+        _ <- Native.Table_replace table root ranges ;; Native.Return true end
+    else retire_child drop close processes child
+  else Native.Return false).
+Definition main := (install_segment, copy_space).
 Verification Properties "first_segment_keeps_translation" Invariants "gap_stops_at_second_segment" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

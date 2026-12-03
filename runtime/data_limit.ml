@@ -82,26 +82,9 @@ module Browser_data = struct
         (Browser_spans.disk_plan elf Mem.lo !Mem.hi bias off size headers h)
     | _ -> None
 
-  let discard_fork child =
-    (* The clone factory has copied descriptors and allocated an address
-       space, but has not scheduled the child or published a vfork waiter. *)
-    drop_space child;
-    let state = child.process_state in
-    Hashtbl.iter (fun _ fd -> obj_close fd.obj) state.Process.proc_fds;
-    Hashtbl.clear state.proc_fds;
-    Hashtbl.remove procs state.proc_pid;
-    raise (Vfs.Err 12)
-
   let copy_space ~parent child =
-    if not (make_cow_child ~parent child) then false
-    else if inherit_text parent.process_state.Process.proc_space child.process_state.Process.proc_space
-    then begin
-      let state = child.process_state in
-      Option.iter (fun high ->
-        Hashtbl.replace Guest_abi_bindings.Guest_abi_native.fork_ranges
-          state.Process.proc_space high.high_state.Memory.space_resv) state.Process.proc_hvm;
-      true
-    end else discard_fork child
+    Browser_elf.copy_space (fun owner fork -> make_cow_child ~parent:owner fork)
+      drop_space obj_close procs parent child
 
   let providers loader lookup stack claim =
     let load,setup = Kernel_exec_elf.providers loader lookup stack claim in
