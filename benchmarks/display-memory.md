@@ -431,3 +431,20 @@ Revision `7f1f89e` switches to a single local instruction-cache invalidation whe
 | Apple Container, fresh VM | 713.3 ms | 684.2 MiB | 746.7 ms | 658.3 MiB |
 
 Against preloaded Apple, the revised build took 4.7% longer for the screenshot and 4.5% longer for headless DOM. Peak footprint was 33.8% lower for the screenshot and 42.0% lower for DOM. The CSV includes the threshold sweep under `icache-`, the independent candidate comparison under `icinvalidate-`, and the final release comparison under `cachefinal-`.
+
+### Comparing immutable fork pages
+
+An experimental AArch64 routine compares all 4 KiB of two pages in 128-byte groups and returns on the first differing group. A native check flipped each of the 4,096 byte positions individually and detected every mismatch. The initial guest trial compared the existing implementation, the new comparison, a different sample hash, and both changes together. The separate hash change showed no consistent benefit.
+
+| Build | Screenshot | Headless DOM | Screenshot peak | DOM peak |
+|---|---:|---:|---:|---:|
+| Release in assembly trial | 404.7 ms | 375.9 ms | 625.4 MiB | 557.7 MiB |
+| Assembly comparison | 369.0 ms | 374.3 ms | 625.3 MiB | 557.9 MiB |
+| Preloaded Apple in assembly trial | 345.7 ms | 372.4 ms | 992.7 MiB | 960.0 MiB |
+| Release in intrinsics trial | 382.8 ms | 365.5 ms | 632.3 MiB | 556.5 MiB |
+| NEON intrinsics comparison | 404.8 ms | 366.2 ms | 662.8 MiB | 557.8 MiB |
+| Preloaded Apple in intrinsics trial | 366.8 ms | 345.7 ms | 989.5 MiB | 960.6 MiB |
+
+Each three-way trial used 20 timings and three separate physical footprint measurements per cell. The assembly version finished the screenshot faster than the release in 14 of 20 paired rounds. The C intrinsics version did so in seven of 20. All 396 launches across the sweep and two trials passed. The CSV tags are `snapvector-`, `snapverify-`, and `neonverify-`. Both implementations remain experimental.
+
+Eight instrumented screenshot launches also measured time spent inside the host's user-memory zero handler between starting Xvfb and verifying the frame. The medians were 885.5 calls, 545.7 MiB requested and 2.69 ms inside the handler per launch. The measurement excludes VM exits and the cost of touching discarded pages later.
