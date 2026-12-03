@@ -1,6 +1,8 @@
 # Chromium time and memory on Apple M4 Pro
 
-Across [four comparisons of the current kernel](#rebuilt-fork-optimization), the median within-batch difference from preloaded Apple Container was 4.81% slower for the verified screenshot and 1.61% slower for headless JavaScript. Peak VM-process footprint was 36.26% and 44.59% lower respectively. These comparisons used 90 timing runs and 13 separate footprint measurements per platform per workload.
+A [socket endpoint cache](#socketpair-endpoint-lookup) in revision `ee43b1c` met the 1% target for startup and peak memory on both workloads in one of its first two comparisons. The screenshot was 4.08% slower than preloaded Apple in the first and 0.45% slower in the second. Headless DOM was 1.39% slower in the first and 2.06% faster in the second.
+
+Across [four comparisons of the preceding fork optimization](#rebuilt-fork-optimization), the median within-batch difference from preloaded Apple Container was 4.81% slower for the verified screenshot and 1.61% slower for headless JavaScript. Peak VM-process footprint was 36.26% and 44.59% lower respectively. These comparisons used 90 timing runs and 13 separate footprint measurements per platform per workload.
 
 The [fork range comparison](#skipping-fork-ranges-with-complete-backing-records) measured screenshot startup 0.2% and 1.9% slower than preloaded Apple Container in two independent batches. Headless JavaScript took 0.4% and 2.3% longer. Median peak VM-process footprint was 35–36% lower for the screenshot and 44% lower for headless JavaScript.
 
@@ -676,3 +678,18 @@ The committed kernel and the previously tested prototype had identical bytes in 
 Each comparison used 24 interleaved timings and three separate footprint measurements per case and workload. On the repeat the new kernel peaked at 652.2 MiB for the screenshot and 527.4 MiB for DOM, versus 990.9 and 960.2 MiB on Apple. The two earlier prototype comparisons showed improvements over the previous kernel on both workloads. Those improvements did not reproduce in the two rebuild batch medians. Comparing new and previous runs within each of the 90 rounds across all four comparisons, the new kernel had a 3.4 ms lower median paired screenshot time and a 1.3 ms lower median paired DOM time. The performance advantage over the preceding kernel remains uncertain. All 324 rebuild launches passed under the CSV prefixes `bandrelease-` and `bandconfirm-`.
 
 A separate 224-launch experiment on the preceding kernel changed compiler flags only for Kykeon's C stubs. The existing flags took 365.45 and 344.90 ms for screenshot and DOM. Scheduling instructions for Apple M4 took 369.45 and 356.35 ms. Switching from `-O2` to `-O3` took 361.25 and 354.45 ms. Neither improved both workloads. The CSV prefix is `stubtune-`.
+
+### Socketpair endpoint lookup
+
+The packet handler uses a weak-key table keyed by live socket objects. Its constant hash makes lookups compare multiple keys. A 128-slot cache uses the file descriptor number to select a slot, then checks the live object identity before reusing a registered endpoint. Descriptor reuse, collisions and aliases fall through to the full table as needed. The cache retains weak keys and caches only successful lookups.
+
+| Comparison | Screenshot, cache / previous / Apple (ms) | Headless DOM, cache / previous / Apple (ms) |
+|---|---:|---:|
+| First, 18 timing rounds | 367.35 / 375.20 / 352.95 | 354.85 / 357.30 / 350.00 |
+| Independent repeat, 24 timing rounds | 356.75 / 387.80 / 355.15 | 359.45 / 366.35 / 367.00 |
+
+The cache peaked at 608.0 and 534.8 MiB in the first comparison, against 991.6 and 960.6 MiB on Apple. In the repeat it peaked at 626.85 and 534.25 MiB, against 990.85 and 960.25 MiB. A variant that also cached missing endpoints reduced key comparisons further, but took 364.55 and 359.60 ms in the repeat. All 350 launches passed under the prefixes `packetcache-` and `packetmiss-`. Both variants passed all three guest runtime probes with normal and forced block extents, including a test that replaces a live descriptor and sends distinct payloads through two colliding slot numbers.
+
+In three instrumented headless launches the positive cache hit on 3,978 of 4,212, 4,301 of 4,547 and 4,207 of 4,443 descriptor probes. Independent full-table lookups of those same objects required 95,181 to 113,115 key comparisons per launch. The corresponding screenshot launches had 3,260 to 3,665 unregistered endpoint probes apiece, limiting the positive cache's hit rate there.
+
+Separately, timing the full-page hash used after snapshot bucket promotion gave medians of 0.097 and 0.120 ms across three launches per workload. A 16-lane 32-bit digest reduced that to 0.059 and 0.076 ms. The measured saving was below 0.05 ms per launch. The release retains its existing hash.
