@@ -74,7 +74,7 @@ Definition ordinary ops d offset len addr :=
 Definition finish_guest ops addr offset len :=
   if le 4096 len && identity_destination ops addr len then
     _ <-! remember ops addr offset len ;; Native.Promise_unit else Native.Promise_unit.
-Definition read_guest ops d offset len addr := Native.Export (
+Definition read_guest ops d offset len addr : Native.program (promise unit) :=
   view <-! subview ops d offset len ;;
   match view with
   | Some v => _ <-! poke ops addr v ;; finish_guest ops addr offset len
@@ -82,8 +82,8 @@ Definition read_guest ops d offset len addr := Native.Export (
     if windowed ops d && available offset len (size ops d) then
       ok <- chunks ops offset len (fun pos v => poke ops (add addr pos) v) ;;
       if ok then finish_guest ops addr offset len else ordinary ops d offset len addr
-    else ordinary ops d offset len addr end).
-Definition read_string ops d offset len := Native.Export (
+    else ordinary ops d offset len addr end.
+Definition read_string ops d offset len : Native.program (promise string) :=
   let cached := fun _ : unit => Native.Invoke (fun _ => cached_string ops d offset len) Native.Return in
   view <-! subview ops d offset len ;;
   match view with
@@ -92,8 +92,55 @@ Definition read_string ops d offset len := Native.Export (
       bytes <-! create_bytes ops len ;;
       ok <- chunks ops offset len (fun pos v => blit ops v bytes pos) ;;
       if ok then Native.Promise_return (finish_bytes ops bytes) else cached tt
-    else cached tt end).
+    else cached tt end.
 End Reader.
-Definition main := (identity,available,direct_plan,@read_guest,@read_string,load_buffer,remember_read,root_view,root_has_extents,root_chunk).
+Local Notation "'raw' f" := (Native.Call_callback f tt) (at level 8).
+Unset Gradual Typing.
+Definition driver := Native.Export (
+  block_ref <- Native.New_reference (@None disk) ;;
+  archive_ref <- Native.New_reference (@None (disk * view)) ;;
+  get_archive <- raw (deref (option (disk * view))) ;;
+  get_root <- raw (deref (option disk)) ;;
+  get_high <- raw (deref word) ;; lo <- raw low ;; hi <- raw high ;;
+  get_space <- raw current ;; same <- raw same_disk ;;
+  extent <- raw (borrow unit bool) ;;
+  wrap <- raw (borrow big_buffer view) ;; part <- raw slice_view ;;
+  dimension_of <- raw big_length ;; write <- raw guest_poke ;;
+  as_text <- raw (borrow view string) ;; alloc <- raw new_bytes ;;
+  copy <- raw copy_bytes ;; size_of <- raw view_size ;; freeze <- raw bytes_text ;;
+  cached <- raw base_guest ;; strings <- raw base_string ;;
+  dsize <- raw get_size ;; dsector <- raw get_sector ;; gword <- raw (borrow space word) ;;
+  reader <- raw get_reader ;;
+  buffer_at <- raw (borrow (word * word) big_buffer) ;;
+  mark <- raw (borrow (word * (word * word)) unit) ;;
+  make_slice <- raw (borrow (word * (word * big_buffer)) view) ;;
+  get_buf <- raw (borrow word (option big_buffer)) ;;
+  new_disk <- raw (borrow (word * (word * (word -> view -> promise unit))) disk) ;;
+  let ops := @Operations disk big_buffer view bytes
+    dsize dsector
+    (fun addr len => identity addr len lo (get_high hi) (fun _ =>
+      option_map (fun sp => ((gword space_lo sp,gword space_hi sp),(gword cow_lo sp,gword cow_hi sp))) (get_space tt)))
+    (fun d off len => match get_archive archive_ref with
+      | Some (root,v) => if same d root && available off len (dsize d)
+        then Some (part v off len) else None | None => None end)
+    (fun d => match get_root block_ref with Some root => same root d | None => false end)
+    (get_buf root_chunk) dimension_of (fun buf off len => make_slice slice_big (off,(len,buf)))
+    (fun addr len => buffer_at load_buffer (addr,len))
+    (fun addr off len => mark remember_read (addr,(off,len))) write
+    reader cached strings (as_text view_text) alloc
+    (fun v b pos => copy v 0 b pos (size_of v)) freeze in
+  create <- Native.lexical_callback3 (fun sec sz read =>
+    d <-! new_disk base_create (sec,(sz,read)) ;;
+    _ <- Native.Write_reference block_ref (if extent root_has_extents tt then Some d else None) ;;
+    buf <- Native.Call_callback root_view sz ;;
+    _ <- Native.Write_reference archive_ref (option_map (fun b => (d,wrap full_view b)) buf) ;;
+    Native.Return d) ;;
+  root <- Native.Call_callback label_create create ;;
+  guest <- Native.New_callback4 (fun _ => read_guest ops) ;;
+  strings <- Native.lexical_callback3 (read_string ops) ;;
+  Native.Return (root,(guest,strings))).
+Definition main := driver.
+OCaml Native Assembly driver As "(root_device, (read_into_guest, read_string))".
+
 Verification Properties "unaligned_read_keeps_both_edges"
   Invariants "empty_archive_range_rejected" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

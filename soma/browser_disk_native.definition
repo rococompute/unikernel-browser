@@ -1,4 +1,5 @@
-From Soma Require Native.
+From Soma Require Import Native Handles.
+From Stdlib Require Import Strings.String.
 From Corelib Require Import PrimInt63.
 Local Abbreviation word := PrimInt63.int.
 OCaml Native External Type big_buffer := "Cstruct.buffer".
@@ -7,3 +8,38 @@ OCaml Native Primitive remember_read : word -> word -> word -> unit := "browser_
 OCaml Native Primitive root_view : word -> option big_buffer := "browser_root_view".
 OCaml Native Primitive root_has_extents : unit -> bool := "browser_root_has_extents" Noalloc.
 OCaml Native Primitive root_chunk : word -> option big_buffer := "browser_root_chunk".
+
+OCaml Native External Type disk := "Blk_policy.device".
+OCaml Native External Type view := "Cstruct.t".
+OCaml Native External Type space := "Guest.space".
+OCaml Native External Type bytes := "Bytes.t".
+OCaml Native External Value get_sector : disk -> word := "Blk_policy.device_sector".
+OCaml Native External Value get_size : disk -> word := "Blk_policy.device_size".
+OCaml Native External Value get_reader : disk -> (word -> view -> promise unit) := "Blk_policy.reader".
+OCaml Native Get space_lo : space -> word := "lo".
+OCaml Native Get space_hi : space -> word := "hi".
+OCaml Native Get cow_lo : space -> word := "cow_lo".
+OCaml Native Get cow_hi : space -> word := "cow_hi".
+OCaml Native External Value low : word := "Mem.lo".
+OCaml Native External Value high : reference word := "Mem.hi".
+OCaml Native External Value current : unit -> option space := "Guest.current_space".
+OCaml Native External Value same_disk : disk -> disk -> bool := "Stdlib.(==)".
+OCaml Native External Value big_length : big_buffer -> word := "Bigarray.Array1.dim".
+OCaml Native External Callback full_view : big_buffer -> view := "Cstruct.of_bigarray".
+OCaml Native External Callback slice_big : forall (off : word) (len : word), big_buffer -> view := "Cstruct.of_bigarray".
+OCaml Native External Value slice_view : view -> word -> word -> view := "Cstruct.sub".
+OCaml Native External Value guest_poke : word -> view -> unit := "Guest.poke_cstruct".
+OCaml Native External Value base_guest : disk -> word -> word -> word -> promise unit := "read_into_guest".
+OCaml Native External Value base_string : disk -> word -> word -> promise string := "read_string".
+OCaml Native External Callback view_text : view -> string := "Cstruct.to_string".
+OCaml Native External Value new_bytes : word -> bytes := "Bytes.create".
+OCaml Native External Value copy_bytes : view -> word -> bytes -> word -> word -> unit := "Cstruct.blit_to_bytes".
+OCaml Native External Value view_size : view -> word := "Cstruct.length".
+OCaml Native External Value bytes_text : bytes -> string := "Bytes.unsafe_to_string".
+OCaml Native External Callback base_create : forall (sector : word) (size : word), (word -> view -> promise unit) -> disk := "v".
+OCaml Native Callable factory := forall (sector : word) (size : word), (word -> view -> promise unit) -> disk.
+OCaml Native Wrap label_create :
+  Native.callback word (Native.callback word (Native.callback (word -> view -> promise unit) disk)) -> factory.
+
+OCaml Native External Value borrow : forall (A B : Type), Native.callback A B -> A -> B := "Fun.id".
+OCaml Native External Value deref : forall (A : Type), reference A -> A := "Stdlib.(!)".
