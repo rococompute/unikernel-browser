@@ -13,7 +13,7 @@ scripts/test linux
 scripts/test guest
 ```
 
-The build produces `_build/browser.hvt` (the browser kernel) and `_build/rootfs.tar` (the browser payload). Run `scripts/run` to boot headless Chromium directly or `scripts/run --trace` to see guest system calls.
+The build produces `_build/browser.hvt` (the browser kernel) and `_build/rootfs.tar` (the browser payload). Run `scripts/run` to boot headless Chromium directly or `scripts/run --trace` to see guest system calls. The headless DOM launcher disables the two address-bar popup features so Chromium can load the requested document without initializing those invisible views.
 
 On macOS, when the companion Solo5 checkout is present at `../solo5-mac/solo5`, the build also compiles its HVT tender into `_build/solo5-hvt`. Set `SOLO5_SOURCE` to use a different Solo5 checkout. Run `scripts/build-tender` to rebuild just the tender. The launcher prefers this local binary, falls back to the installed tender, and accepts an explicit path via `KYKEON_HVT`. On macOS the launcher requests a read-only view of the root archive. The tender reserves the view within the configured VM memory budget. The browser reads from it directly and can execute page-aligned ELF segments in place. When the whole archive cannot fit, the browser launcher enables a 4 MiB window. The tender maps aligned 64 KiB portions of the file on first access, and the guest uses ordinary block reads for pages outside that window. Older tenders retain their existing block-read fallback.
 
