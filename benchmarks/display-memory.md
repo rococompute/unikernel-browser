@@ -718,3 +718,18 @@ The conditional variant saved 16.25 ms on the screenshot and 1.00 ms on DOM rela
 ### Reusing memory for large X11 socket reads
 
 A prototype reused a 2 MiB scratch buffer when a scalar read could consume an entire queued pathname-stream payload of at least 512 KiB. Three instrumented screenshot runs used it eight or nine times each, moving 10,240,000–13,888,000 bytes. None of the three headless runs used it. In 18 interleaved timing runs per case the screenshot took 374.8 ms versus 385.8 ms for the release and 363.8 ms on Apple. DOM took 369.1, 366.6 and 365.95 ms respectively. Median prototype peak footprints were 629.6 and 526.5 MiB, versus 989.9 and 960.3 MiB on Apple, across three separate runs per case. All 126 launches passed under `scratchdrainab-`.
+
+### X11 write buffers and scheduler confirmation
+
+A prototype staged the accepted prefix of a large vectored write into reusable storage before publishing any data to the pathname-stream socket. A second variant shared that storage with large fully draining reads. Small writes kept their original path. Across 24 timings and four separate footprint measurements per case, all 224 launches passed under `streamstage-`.
+
+| Workload | Release / staged writes / staged writes and reads / Apple (ms) | Combined peak / Apple peak (MiB) |
+|---|---:|---:|
+| Verified screenshot | 369.95 / 368.85 / 361.15 / 361.80 | 633.45 / 989.35 |
+| Headless DOM | 367.65 / 365.65 / 363.50 / 368.50 | 534.80 / 960.05 |
+
+The combined variant met the 1% target in this comparison. All three buffer variants passed the three guest runtime probes with normal and forced block extents. The stream test covered writes immediately around 64 KiB, empty vector elements, partial transfers, backpressure, byte ordering and exact read lengths.
+
+In an independent repeat, yielding newly created guest threads only when other work was queued gave screenshot medians of 356.15 ms for the prototype, 371.55 ms for the release and 360.25 ms for Apple. DOM took 367.55, 361.45 and 361.00 ms respectively. The repeated screenshot improvement was 15.40 ms. The prototype exceeded the DOM target by 2.94 ms and used peak footprints of 617.5 and 529.7 MiB against 989.5 and 960.0 MiB on Apple. All 162 launches and the six guest runtime checks passed. The CSV prefix is `spawnrepeat-`.
+
+Across 24 screenshot and 12 DOM diagnostics, the runtime timed each uninterrupted guest entry, including file faults that the native pager handled before returning to the scheduler. With other work already queued in Lwt at entry, median time above a 250 µs allowance summed to 0.94 ms per screenshot and 0.01 ms per DOM run. The longest such entry per launch had medians of 0.75 and 0.26 ms. This measurement excludes work becoming ready during an entry and time in the OCaml syscall handler after it returns.
