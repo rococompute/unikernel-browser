@@ -1,0 +1,5 @@
+Theorem write_only_can_allocate : writable_file 1%uint63 = true.
+Proof. reflexivity. Qed.
+Theorem path_only_cannot_allocate : forall flags,
+  PrimInt63.eqb (PrimInt63.land flags 0x200000%uint63) 0%uint63 = false -> writable_file flags = false.
+Proof. intros. unfold writable_file. rewrite H. apply andb_false_r. Qed.

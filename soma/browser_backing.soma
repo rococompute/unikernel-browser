@@ -1,0 +1,29 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool.
+Import browser_files_native browser_backing_native.
+Local Open Scope uint63_scope.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Definition disk_extent n := Native.Export (
+  make <- get provider tt ;; ops <- Native.Invoke make Native.Return ;; inspect <- get classify ops ;;
+  v <- Native.Invoke (fun _ => inspect n) Native.Return ;; found <- get disk_file v ;;
+  Native.Return (option_map snd found)).
+Definition writable_file flags :=
+  let access := PrimInt63.land flags 3 in
+  (PrimInt63.eqb access 1 || PrimInt63.eqb access 2) && PrimInt63.eqb (PrimInt63.land flags 0x200000) 0.
+Definition allocated fd_lookup (range : PrimInt63.int -> bool) fd := Native.Export (
+  match fd_lookup fd with None => Native.Return false | Some handle =>
+    obj <- get browser_files_native.object_of handle ;; k <- get browser_files_native.kind_of obj ;;
+    file <- get browser_files_native.regular k ;;
+    match file with None => Native.Return false | Some n =>
+      make <- get provider tt ;; ops <- Native.Invoke make Native.Return ;; inspect <- get classify ops ;;
+      v <- Native.Invoke (fun _ => inspect n) Native.Return ;; found <- get memory_file v ;;
+      match found with None => Native.Return false | Some (_,m) =>
+        flags <- get browser_files_native.flags_of obj ;;
+        if writable_file flags then size <- get size_of ops ;; Native.tail_invoke (fun _ => range (size m))
+        else Native.Return false end end end).
+Definition main := (disk_extent,allocated).
+Verification Properties "write_only_can_allocate" Invariants "path_only_cannot_allocate"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

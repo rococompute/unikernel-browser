@@ -1,0 +1,18 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Local Abbreviation word := PrimInt63.int.
+Import browser_files_native.
+Local Abbreviation node := browser_files_native.node.
+OCaml Native External Type kind := "Vfs.kind".
+OCaml Native External Type data := "Vfs.data".
+OCaml Native External Type bytes := "Bytes.t".
+OCaml Native External Type disk := "Blk.t".
+OCaml Native External Type timestamp := "float".
+OCaml Native External Type ops (N : Type; F : Type; M : Type; B : Type; D : Type; C : Type) := "Vfs_content.operations".
+OCaml Native External Type view (F : Type; M : Type) := "Vfs_content.view".
+Local Abbreviation content := (ops node kind data bytes disk timestamp).
+OCaml Native External Value provider : unit -> content := "Vfs.content_operations".
+OCaml Native Get classify : content -> (node -> view kind data) := "kind".
+OCaml Native Get size_of : content -> (data -> word) := "mem_size".
+OCaml Native Case disk_file : view kind data -> option (kind * (word * word)) := "Vfs_content.Disk_file" 3.
+OCaml Native Case memory_file : view kind data -> option (kind * data) := "Vfs_content.Memory_file" 2.

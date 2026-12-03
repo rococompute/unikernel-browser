@@ -103,13 +103,8 @@ module Browser_credentials = struct
       if exe = "" then ret (-2) else
         do_execve th exe (Guest.cstring_array (a 1)) (Guest.cstring_array (a 2))
     | AllocateFile ->
-      (* In-memory files have a dense byte buffer. An existing extent
-         already satisfies mode-zero fallocate without writing any bytes. *)
-      (match get_fd th.proc (a 0) with
-       | Some {obj={k=Reg {Vfs.kind=Vfs.File {data=Vfs.Mem file}; _}; fl; _}; _}
-         when (fl land 3 = 1 || fl land 3 = 2) && fl land 0x200000 = 0 &&
-              allocated_file_range th.ctx file.size -> ret 0
-       | _ -> fallback th nr)
+      if Browser_backing.allocated (get_fd th.proc) (allocated_file_range th.ctx) (a 0)
+      then ret 0 else fallback th nr
     | BaseCall -> fallback th nr
     | MemberCall ->
       let ns = Option.get member in

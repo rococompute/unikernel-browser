@@ -74,13 +74,13 @@ module Browser_data = struct
   let elf_ranges = Browser_spans.segment_spans elf
   let large_segment = Browser_spans.large_segment elf
   let install_segment ~deferred ?previous p node bias headers (h:Elf.phdr) =
-    match node.Vfs.kind with
-    | Vfs.File {data=Vfs.Disk {off; size}} ->
+    match Browser_backing.disk_extent node with
+    | Some (off,size) ->
       let report pages = if !trace then Logs.info (fun m -> m "disk-backed ELF %s: %d full pages"
         (if h.flags = 5 then "text" else "rodata") pages) in
       Browser_elf.install_segment ensure_hvm report deferred previous p
         (Browser_spans.disk_plan elf Mem.lo !Mem.hi bias off size headers h)
-    | _ -> None
+    | None -> None
 
   let copy_space ~parent child =
     Browser_elf.copy_space (fun owner fork -> make_cow_child ~parent:owner fork)
