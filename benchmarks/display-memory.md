@@ -744,3 +744,11 @@ Revision `61e96c6` applies the conditional yield at guest thread startup. Two in
 | DOM first | 370.60 / 359.70 | 364.75 / 361.35 | 620.5 / 989.6 | 531.5 / 960.6 |
 
 Across these and the two earlier scheduler comparisons, the median within-batch difference was 0.62% faster for screenshots and 0.62% slower for DOM. Peak footprints were 37.16% and 44.74% lower, respectively. Pooling all 144 timings per platform per workload gave 362.35 versus 363.25 ms for screenshots and 364.65 versus 362.95 ms for DOM. Two of the four batches independently met both timing thresholds.
+
+### Identical headless timing boundaries
+
+The standard headless benchmark reads Kykeon's process completion timer. On Apple it takes shell timestamps around namespace setup, the browser and exit. To check whether this difference mattered at a 1% threshold, both guests ran the same static arm64 [exec timer](exec-timer.c) as the unprivileged user inside their existing isolation boundary. The child reads the monotonic clock immediately before sending its timestamp to the parent and executing Chromium. The parent stops the timer when `waitpid` returns. This includes the timestamp handoff, browser startup, JavaScript execution, DOM output and process exit. It excludes launching the wrapper, forking the child and setting up the Linux namespace.
+
+Build the wrapper with `zig cc -target aarch64-linux-musl -static -O2 benchmarks/exec-timer.c -o bench-exec`. Pass the absolute path to Chromium as its first argument, followed by the usual headless calculator arguments. Both platforms sent the browser's output to the benchmark log. The harness required a successful child exit and the expected DOM output of 42.
+
+In 24 interleaved timings per case the scheduler kernel took 370.45 ms, the previous kernel took 371.65 ms and Apple took 376.60 ms. The scheduler kernel was 1.63% faster than Apple. Over three separate peak measurements it used 523.7 MiB versus 963.1 MiB on Apple. All 81 launches passed under the prefix `matcheddom-`. These timings are reported separately from the standard headless series.
