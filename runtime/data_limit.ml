@@ -43,15 +43,10 @@ module Browser_data = struct
       Members.replace table p {state with vm=(if shared then state.vm else new_vm ~views:state.vm.views state.vm.spans)}) parent;
     p
 
-  let down = Browser_views.down
-  let up = Browser_views.up
-  let checked_end = Browser_views.checked_stop
   let cut = Browser_spans.cut Address.empty Address.add Address.remove sort prior starting_between
-  let remove spans lo hi = cut spans lo hi (fun _ -> [])
   let writable p addr = matches (get p).vm.spans addr (fun s -> s.charged)
   let readonly p addr = matches (get p).vm.spans addr (fun s -> s.readonly)
   let stack_guard p addr = matches (get p).vm.spans addr (fun s -> s.stack_guard)
-  let heap = Browser_views.heap_size
   let () = Browser_views.install_lookup
     (fun p -> Option.map (fun state -> state.vm.views) (Members.find_opt table p))
 
@@ -95,38 +90,13 @@ module Browser_data = struct
       (fun p spans -> (get p).vm <- new_vm (of_list spans)) in
     load,setup
 
-  let forget_inheritance proc lo hi =
-    if lo >= Guest.high_base then begin
-      let root = proc.process_state.Process.proc_space in
-      let inherited = Guest_abi_bindings.Guest_abi_native.fork_ranges in
-      match Hashtbl.find_opt inherited root with
-      | Some ranges when List.exists (fun (start,size) -> start < hi && lo < start+size) ranges ->
-        Hashtbl.replace inherited root (Kernel_policy.remove_ranges lo (hi-lo) ranges)
-      | _ -> ()
-    end
-
   let mapping fallback th nr =
-    let a = reg th and state = get th.proc in
+    let state = get th.proc in
     let vm = state.vm in
-    Lwt_mutex.with_lock vm.lock (fun () ->
-      let old = vm.spans in
-      let finite = state.soft <> Int64.minus_one in
-      let delta spans = if finite && spans != old then spans.charged_bytes - old.charged_bytes else 0 in
-      let fits_delta delta = delta <= 0 || not finite ||
-        Browser_limits.fits (fun () -> state.soft) (old.charged_bytes + heap th.proc) delta in
-      let ops : spans Browser_spans.mapping_ops = {
-        register = a; checked_stop = checked_end; round_down = down; round_up = up;
-        current_break = (fun () -> th.proc.process_state.Process.proc_brk);
-        memory_low = Mem.lo; memory_high = (fun () -> !Mem.hi); high_base = Guest.high_base;
-        remove_range = remove; insert_range = add_span; cut_range = cut; overlapping = overlaps;
-        charge_delta = delta; fits_delta;
-        forget_range = forget_inheritance th.proc;
-        clear_range = (fun addr size -> Guest.memset addr 0 size);
-        remove_views = remove_views th.proc;
-        publish = (fun spans -> vm.spans <- spans);
-        fallback = (fun () -> fallback th nr)
-      } in
-      Browser_spans.mapping ops old nr)
+    Browser_spans.transaction add_span cut overlaps (fun () -> vm.spans)
+      (fun spans -> vm.spans <- spans) (fun () -> state.soft)
+      (remove_views th.proc) (Browser_spans.forget th.proc) vm.lock th.proc (reg th) nr
+      (fun () -> fallback th nr)
 
   let handle fallback th nr = match Browser_limits.syscall nr (reg th) with
     | LimitCall -> limit_call th nr

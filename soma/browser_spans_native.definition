@@ -1,0 +1,20 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import browser_frames_native.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type mutex := "Lwt_mutex.t".
+OCaml Native External Type limit := "Int64.t".
+OCaml Native External Value locked : mutex -> Native.callback unit (promise word) -> promise word := "Lwt_mutex.with_lock".
+OCaml Native External Value unlimited : limit := "Int64.minus_one".
+OCaml Native External Value same_limit : limit -> limit -> bool := "Int64.equal".
+OCaml Native External Value fits : (unit -> limit) -> word -> word -> bool := "Browser_limits.fits".
+OCaml Native External Value same_spans : forall (A : Type), A -> A -> bool := "Stdlib.(==)".
+OCaml Native External Value checked_stop : word -> word -> word := "Browser_views.checked_stop".
+OCaml Native External Value page_down : word -> word := "Browser_views.down".
+OCaml Native External Value page_up : word -> word := "Browser_views.up".
+OCaml Native External Value heap_bytes : proc -> word := "Browser_views.heap_size".
+OCaml Native External Value zero : word -> word -> word -> unit := "Guest.memset".
+OCaml Native External Value fork_ranges : Native.table word (list (word * word)) := "Guest_abi_bindings.Guest_abi_native.fork_ranges".
+OCaml Native External Value remove_ranges : word -> word -> list (word * word) -> list (word * word) := "Kernel_policy.remove_ranges".
+OCaml Native External Value borrow : forall (A B : Type), Native.callback A B -> A -> B := "Fun.id".
+OCaml Native External Value deref : forall (A : Type), reference A -> A := "Stdlib.(!)".

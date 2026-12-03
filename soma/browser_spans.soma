@@ -1,6 +1,7 @@
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool.
+Import browser_frames_native browser_spans_native.
 Import ListNotations.
 Definition word := PrimInt63.int.
 Definition lt := PrimInt63.ltsb.
@@ -159,6 +160,45 @@ Definition mapping ops old nr := Native.Export (
   else if PrimInt63.eqb nr 215 then map_remove ops old
   else if PrimInt63.eqb nr 226 then map_protect ops old else map_remap ops old).
 End Mapping.
+Section Transaction.
+Local Open Scope uint63_scope.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Definition forget p l h := Native.Export (
+  base <- get browser_frames_native.high_base tt ;; if le base l then
+    st <- get process_view p ;; root <- get root_of st ;; table <- get fork_ranges tt ;;
+    previous <- Native.Table_find_opt table root ;; match previous with None => Native.Return tt
+    | Some ranges => if existsb (fun r => lt (fst r) h && lt l (add (fst r) (snd r))) ranges then
+        cut <- get remove_ranges tt ;; Native.Table_replace table root (cut l (sub h l) ranges)
+      else Native.Return tt end else Native.Return tt).
+Context {tree : Type}.
+Local Abbreviation S := (@spans tree).
+Variable insert : span -> S -> S.
+Variable cut : S -> word -> word -> (span -> list span) -> S.
+Variable overlaps : S -> word -> word -> list span.
+Variable old_spans : unit -> S.
+Variable publish_spans : S -> unit.
+Variable soft : unit -> limit.
+Variable discard_views : word -> word -> unit.
+Variable forget_pages : word -> word -> unit.
+Definition transaction lock p regs nr fallback := Native.Export (
+  run <- Native.New_callback (fun _ (_ : unit) =>
+    old <- Native.Invoke old_spans Native.Return ;; max <- Native.Invoke soft Native.Return ;;
+    inf <- get unlimited tt ;; compare <- get same_limit tt ;; equal <- get (same_spans S) tt ;;
+    fits <- get fits tt ;; heap <- get heap_bytes tt ;; let finite := negb (compare max inf) in
+    let delta := fun next => if finite && negb (equal next old) then sub (charged_bytes next) (charged_bytes old) else 0 in
+    let allow := fun n => le n 0 || negb finite || fits soft (add (charged_bytes old) (heap p)) n in
+    stop <- get browser_spans_native.checked_stop tt ;; up <- get page_up tt ;; down <- get page_down tt ;;
+    st <- get (borrow proc _) tt ;; field <- get (borrow _ word) tt ;;
+    lo <- get mem_low tt ;; ceiling <- get mem_high tt ;; read <- get (deref word) tt ;;
+    base <- get browser_frames_native.high_base tt ;; clear <- get zero tt ;;
+    let ops := MappingOps regs stop up down (fun _ => field heap_top (st process_view p))
+      lo (fun _ => read ceiling) base (fun ranges l h => cut ranges l h (fun _ => [])) insert cut overlaps
+      delta allow forget_pages (fun addr size => clear addr 0 size) discard_views publish_spans fallback in
+    Native.Promise_apply (fun _ => mapping ops old nr)) ;;
+  scoped <- get locked tt ;; Native.tail_invoke (fun _ => scoped lock run)).
+End Transaction.
 Section Elf.
 Context {H : Type}.
 Record headers := Headers { kind : H -> word; flags : H -> word; vaddr : H -> word;
@@ -200,6 +240,6 @@ Definition disk_plan ops low high bias off size items h :=
     then Some (Segment first stop (add (add off (offset ops h)) (sub first base))) else None
   else None.
 End Elf.
-Definition main := (@of_list, @overlaps, @add_span, @matches, @cut, @mapping, @segment_spans, @large_segment, @candidates, @disk_plan).
+Definition main := (@of_list, @overlaps, @add_span, @matches, @cut, @transaction, forget, @segment_spans, @large_segment, @candidates, @disk_plan).
 Verification Properties "uncharged_contributes_zero; cutting_middle_preserves_edges"
   Invariants "equal_starts_preserve_order; failed_mapping_preserves_spans; non_pie_has_no_deferred_candidates" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
