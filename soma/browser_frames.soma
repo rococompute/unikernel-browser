@@ -99,5 +99,136 @@ Definition protect_range (frame : word -> option word) (owned : unit -> bool) p 
         (page, if PrimInt63.eqb i 0 then first else frame_or_zero frame page)) ;;
       state <- get process_view p ;; root <- get root_of state ;;
       rc <- apply_protection root frames writable ;; Native.Return (Some rc) end).
-Definition main := (demand_page,private_frame,protect_resident,protect_range).
-Verification Properties "window_excludes_upper_edge; page_alignment" Invariants "window_below_low; unmapped_first_frame" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+Local Abbreviation eq := PrimInt63.eqb.
+Local Abbreviation le := PrimInt63.lesb.
+Local Abbreviation lt := PrimInt63.ltsb.
+Local Abbreviation sub := PrimInt63.sub.
+Local Abbreviation add := PrimInt63.add.
+Definition aligned addr := eq (PrimInt63.land addr 4095) 0.
+(* Walk unaligned ranges one page at a time. Aligned ranges can use the
+   native run operation outside the child's existing address window. *)
+Inductive snapshot_range :=
+| SkipRange
+| PageWalk (first stop : word)
+| SingleRun (first stop : word)
+| SplitRun (first left_stop right_start stop : word).
+
+Definition snapshot_plan low high window_low window_high start size :=
+  if lt start low || le high start || le size 0%uint63 || lt (sub high start) size
+  then SkipRange else
+  let stop := add start (rounded size) in
+  if negb (aligned start && aligned window_low && aligned window_high)
+  then PageWalk start stop else
+  if le stop window_low || le window_high start then SingleRun start stop else
+  SplitRun start (if lt start window_low then window_low else start)
+    (if lt window_high stop then window_high else stop) stop.
+
+Record snapshot_ops := SnapshotOps {
+  resident_or_shared : word -> Native.program bool;
+  parent_frame : word -> Native.program word;
+  take_snapshot : word -> word -> word;
+  remember_shared : word -> word -> unit;
+  demand_child : word -> word;
+  clone_attrs : word -> bool;
+  guest_fault : Native.program unit;
+  has_private : Native.program bool;
+  native_run : word -> word -> word;
+  next_inherited : word -> option (word * word)
+}.
+Definition take_page ops high wl wh page : Native.program unit :=
+  if le wl page && lt page wh then Native.Return tt else
+  occupied <- resident_or_shared ops page ;; if occupied then Native.Return tt else
+  prior <- (if lt page high then Native.Return 0%uint63 else parent_frame ops page) ;;
+  frame <-! take_snapshot ops page prior ;;
+  if eq frame (sub 0%uint63 1%uint63) then guest_fault ops
+  else if lt 0%uint63 frame then
+    if le high page then Native.Invoke (fun _ => remember_shared ops page frame) Native.Return else Native.Return tt
+  else _ <-! demand_child ops page ;;
+    copied <-! clone_attrs ops page ;;
+    if copied then Native.Return tt else guest_fault ops.
+Definition page_walk (visit : word -> Native.program unit) first stop :=
+  Native.Loop (fun page =>
+    if le 4096%uint63 (sub stop page) then
+      _ <- visit page ;; Native.Return (Native.Continue (add page 4096%uint63))
+    else Native.Return (Native.Finish tt)) first.
+Definition walk_run ops visit first stop :=
+  Native.Loop (fun page => if lt page stop then
+    private <- has_private ops ;; if private then
+      _ <- page_walk visit page stop ;; Native.Return (Native.Finish tt)
+    else next <-! native_run ops page stop ;;
+      if lt next 0%uint63 then _ <- guest_fault ops ;; Native.Return (Native.Finish tt)
+      else if lt next stop then _ <- visit next ;; Native.Return (Native.Continue (add next 4096%uint63))
+      else Native.Return (Native.Finish tt)
+    else Native.Return (Native.Finish tt)) first.
+Definition walk_range ops low high wl wh start size :=
+  let visit := take_page ops high wl wh in
+  let run := walk_run ops visit in
+  match snapshot_plan low high wl wh start size with
+  | SkipRange => Native.Return tt
+  | PageWalk first stop => page_walk visit first stop
+  | SingleRun first stop => run first stop
+  | SplitRun first left_end right_start stop => _ <- run first left_end ;; run right_start stop end.
+Fixpoint walk_maps (visit : word -> word -> Native.program unit) (ranges : list (word * word)) : Native.program unit :=
+  match ranges with
+  | [] => Native.Return tt
+  | (start,size)::rest => _ <- visit start size ;; walk_maps visit rest end.
+Definition snapshot_mappings ops low high wl wh ranges heap_start heap_stop :=
+  let visit := walk_range ops low high wl wh in
+    _ <- Native.Loop (fun cursor =>
+      entry <-! next_inherited ops cursor ;;
+      match entry with None => Native.Return (Native.Finish tt) | Some (start,size) =>
+        _ <- visit start size ;; Native.Return (Native.Continue (add start size)) end) low ;;
+    _ <- walk_maps visit ranges ;; visit heap_start (sub heap_stop heap_start).
+
+Definition inherited_frame source page :=
+  h <- get high_of source ;;
+  match h with None => Native.Return 0 | Some h =>
+    hs <- get high_state h ;; prior <- get parent hs ;;
+    match prior with None => Native.Return 0 | Some table =>
+      entry <- Native.Table_find_opt table page ;;
+      Native.Return (match entry with Some x => x | None => 0 end) end end.
+Definition visit_inherited (h : high) (visit : word -> Native.program unit) :=
+  hs <- get high_state h ;; inherited <- get parent hs ;;
+  match inherited with None => Native.Return tt | Some table =>
+    cb <- Native.New_callback2 (fun _ page (_ : word) => visit page) ;;
+    iter <- raw iter_pages ;; Native.tail_invoke (fun _ => iter cb table) end.
+Definition shared_table {A} count (table : A) :=
+  if eq count 0 then None else Some table.
+Definition snapshot_private_pages (is_snapshot : proc -> bool) (fetch : proc -> word -> word)
+    (publish : high -> option (Native.table word word) -> unit)
+    (report : proc -> high -> word -> unit) parent_proc child := Native.Export (
+  source <- get process_view parent_proc ;; target <- get process_view child ;;
+  h <- get high_of target ;; unwrap <- raw require_high ;; let child_high := unwrap h in
+  w <- get window_of target ;; unwrap_w <- raw require_window ;; let win := unwrap_w w in
+  shared <- @Native.New_table word word 64 ;;
+  from_root <- get root_of source ;; to_root <- get root_of target ;;
+  copy <- raw copy_page ;; remember <- raw add_shared ;; attrs <- raw copy_attrs ;;
+  length <- raw page_count ;; run <- raw copy_run ;; next <- raw find_run ;;
+  let private_pages := hs <- get high_state child_high ;; get resident hs in
+  let ops := SnapshotOps
+    (fun page => pages <- private_pages ;; present <- Native.Table_mem pages page ;;
+      if present then Native.Return true else Native.Table_mem shared page)
+    (inherited_frame source) (copy from_root to_root) (remember shared)
+    (fun page => fetch child page) (attrs from_root to_root)
+    (Native.Bind (get fault tt) Native.Throw)
+    (pages <- private_pages ;; Native.Return (lt 0 (length pages)))
+    (run from_root to_root) (next from_root) in
+  limit <- raw mem_high ;; initial_limit <- Native.Read_reference limit ;;
+  wl <- get low win ;; wh <- get top win ;;
+  let snapshot := take_page ops initial_limit wl wh in
+  _ <- visit_inherited child_high snapshot ;;
+  _ <- (if is_snapshot parent_proc then
+    h <- get high_of source ;;
+    match h with None => Native.Return tt | Some h =>
+      allowed <- raw inherit ;;
+      visit_inherited h (fun page => if allowed from_root page then snapshot page else Native.Return tt)
+    end else Native.Return tt) ;;
+  floor <- raw mem_low ;; ceiling <- Native.Read_reference limit ;;
+  maps <- get maps_of source ;; start <- get heap_low source ;; stop <- get heap_top source ;;
+  _ <- snapshot_mappings ops floor ceiling wl wh maps start stop ;;
+  count <- raw low_count ;; let total := add (count to_root) (length shared) in
+  _ <-! publish child_high (shared_table total shared) ;;
+  Native.tail_invoke (fun _ => report child child_high total)).
+
+Definition main := (demand_page,private_frame,protect_resident,protect_range,snapshot_private_pages).
+Verification Properties "window_excludes_upper_edge; page_alignment" Invariants "window_below_low; unmapped_first_frame; empty_snapshot_skipped" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

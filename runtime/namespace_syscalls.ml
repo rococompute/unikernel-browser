@@ -105,43 +105,13 @@ module Browser_credentials = struct
   let snapshotted = Members.create 16
   let private_frame = Browser_frames.private_frame (Members.mem snapshotted) hvm_page
 
-  let snapshot_private_pages parent child =
-    let source = parent.process_state and target = child.process_state in
-    let high = Option.get target.Process.proc_hvm in
-    let window = Option.get target.Process.proc_gspace in
-    let shared = Hashtbl.create 64 in
-    let ops = Browser_namespace.{
-      resident_or_shared = (fun page ->
-        Hashtbl.mem high.high_state.Memory.space_pages page || Hashtbl.mem shared page);
-      parent_frame = (fun page -> Option.value ~default:0
-        (Option.bind source.Process.proc_hvm (fun h -> Option.bind h.high_state.Memory.space_parent_pages
-          (fun t -> Hashtbl.find_opt t page))));
-      take_snapshot = snapshot_page source.Process.proc_space target.Process.proc_space;
-      remember_shared = Hashtbl.add shared;
-      demand_child = (fun page -> ignore (hvm_page child page));
-      clone_attrs = clone_page_attrs source.Process.proc_space target.Process.proc_space;
-      guest_fault = (fun () -> raise Guest.Fault);
-      has_private = (fun () -> Hashtbl.length high.high_state.Memory.space_pages > 0);
-      native_run = snapshot_run source.Process.proc_space target.Process.proc_space;
-      next_inherited = low_run source.Process.proc_space
-    } in
-    let snapshot = Browser_namespace.snapshot_one ops !Mem.hi window.Guest.lo window.Guest.hi in
-    Option.iter (fun pages -> Hashtbl.iter (fun page _ -> snapshot page) pages)
-      high.high_state.Memory.space_parent_pages;
-    if Members.mem snapshotted parent then
-      Option.iter (fun h -> Option.iter (fun inherited ->
-        Hashtbl.iter (fun page _ ->
-          if Guest_abi_bindings.Guest_abi_native.may_inherit source.Process.proc_space page then snapshot page)
-          inherited) h.high_state.Memory.space_parent_pages)
-        source.Process.proc_hvm;
-    Browser_namespace.snapshot_mappings ops Mem.lo !Mem.hi window.Guest.lo window.Guest.hi
-      source.Process.proc_maps source.Process.proc_brk_lo source.Process.proc_brk;
-    let shared_count = low_count target.Process.proc_space + Hashtbl.length shared in
-    high.high_state <- {high.high_state with Memory.space_parent_pages=
-      (if shared_count = 0 then None else Some shared)};
-    if !trace then Logs.info (fun m -> m "fork snapshot pid=%d private=%d shared=%d free_chunks=%d"
-      (ids child).global (Hashtbl.length high.high_state.Memory.space_pages)
-      shared_count (free_frame_chunks ()))
+  let snapshot_private_pages = Browser_frames.snapshot_private_pages
+    (Members.mem snapshotted) hvm_page
+    (fun high shared -> high.high_state <- {high.high_state with Memory.space_parent_pages=shared})
+    (fun child high shared_count ->
+      if !trace then Logs.info (fun m -> m "fork snapshot pid=%d private=%d shared=%d free_chunks=%d"
+        (ids child).global (Hashtbl.length high.high_state.Memory.space_pages)
+        shared_count (free_frame_chunks ())))
 
   let fork_in_namespace th flags stack ptid tls ctid =
     (* Kykeon's fallback borrows the parent image until child exit or exec.

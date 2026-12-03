@@ -19,13 +19,6 @@ Theorem mapping_requires_one_id : forall parse parent a b,
   mapping_line parse parent [a; b; "2"] = InvalidText.
 Proof. reflexivity. Qed.
 
-Theorem empty_snapshot_skipped : forall low high wl wh start,
-  snapshot_plan low high wl wh start 0%uint63 = SkipRange.
-Proof.
-  intros. unfold snapshot_plan.
-  destruct (lt start low), (le high start); reflexivity.
-Qed.
-
 Theorem unsupported_version_updates_header : forall nr hdr data member,
   (match capability nr hdr data member with CapRead _ next => next 0%uint63 | other => other end) =
   CapWrite hdr 537396514%uint63 (CapResult (sub 0%uint63 22%uint63)).

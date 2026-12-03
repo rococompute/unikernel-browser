@@ -11,3 +11,10 @@ Theorem unmapped_first_frame : forall frame owned p start len writable,
   protect_range frame owned p start len writable =
     Native.Export (Native.Return (if owned tt then None else Some (PrimInt63.sub 0 12))).
 Proof. intros. unfold protect_range. now rewrite H. Qed.
+
+Theorem empty_snapshot_skipped : forall low high wl wh start,
+  snapshot_plan low high wl wh start 0%uint63 = SkipRange.
+Proof.
+  intros. unfold snapshot_plan.
+  destruct (lt start low), (le high start); reflexivity.
+Qed.
