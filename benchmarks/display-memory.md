@@ -355,3 +355,7 @@ A second comparison alternated Kykeon and preloaded Apple Container in fresh VMs
 | Headless DOM | 383.7 ms | 403.8 ms | 577.8 MiB | 978.2 MiB |
 
 Both comparisons meet the target of median elapsed time and peak footprint at most 8% above preloaded Apple Container for each workload. Both used one vCPU, 4 GiB of configured RAM and fresh browser profiles. The CSV contains all 244 measurements under `timeslice-` and `timeslice-repeat-`. Minimum bootable RAM and performance over a multi-tab session are separate measurements.
+
+### Work before the first verified frame
+
+In 30 instrumented launches of the released scheduler, the fastest ten screenshots had a median time of 350.6 ms and the slowest ten had a median of 504.1 ms. A Chromium child (guest PID 74) made a median of zero `gettimeofday` calls before frame verification in the faster group and 1,074.5 in the slower group. Its median futex call count rose from 16 to 813. The browser process also made more `recvmsg` calls (2,404 to 3,378.5). The guest spent only 1.3 ms longer in synchronous dispatch for the child's clock reads. These counts identify additional activity before the frame appears. They do not establish which work delayed the frame. Each timing includes the cost of instrumentation. The [per-launch measurements](screenshot-syscalls.csv) preserve the run order.
