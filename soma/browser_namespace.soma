@@ -3,6 +3,7 @@ From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Open Scope string_scope.
 Import ListNotations.
+Import browser_credentials_native.
 
 Definition word := PrimInt63.int.
 Definition eq := PrimInt63.eqb.
@@ -237,9 +238,9 @@ Definition control_write ops key size text mapped parent effective capability de
       end
     else Native.Return (sub 0%uint63 1%uint63)
   end.
-Definition control_io ops nr flags pos size key mapped parent effective capability denied :=
+Definition control_program ops nr flags pos size key mapped parent effective capability denied :=
   let mode := mask flags 3%uint63 in
-  Native.Export (if eq nr 63%uint63 then
+  if eq nr 63%uint63 then
     if eq mode 1%uint63 then Native.Return (sub 0%uint63 9%uint63) else
     Native.Invoke (contents ops) (fun text =>
       let count := minimum size (maximum 0%uint63 (sub (text_length ops text) pos)) in
@@ -251,7 +252,36 @@ Definition control_io ops nr flags pos size key mapped parent effective capabili
   else if negb (eq pos 0%uint63) || le size 0%uint63 || lt 4095%uint63 size
     then Native.Return (sub 0%uint63 22%uint63)
   else Native.Invoke (fun _ => read_input ops size)
-    (fun text => control_write ops key size text mapped parent effective capability denied)).
+    (fun text => control_write ops key size text mapped parent effective capability denied).
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "'native_value' f" := (Native.Call_callback f tt) (at level 8).
+Definition newline := String (ascii_of_nat 10) EmptyString.
+Definition control_contents (number : word -> string) key inside outside deny :=
+  match key with
+  | Groups => (if deny : bool then "deny" else "allow") ++ newline
+  | _ => match inside with None => "" | Some id =>
+    number id ++ " " ++ number outside ++ " 1" ++ newline end end.
+Definition control_file_io (arg : word -> word) ns nr file key := Native.Export (
+  id_of <- native_value (borrow namespace (option word)) ;; parent_of <- native_value (borrow namespace word) ;;
+  groups <- native_value (borrow namespace bool) ;; assign <- native_value (borrow (namespace * option word) unit) ;;
+  block_groups <- native_value (borrow (namespace * bool) unit) ;; field_of <- native_value (borrow browser_credentials_native.file word) ;;
+  set_pos <- native_value (borrow (browser_credentials_native.file * word) unit) ;;
+  number <- native_value browser_credentials_native.decimal ;; size <- native_value browser_credentials_native.length ;; slice <- native_value substring ;;
+  write <- native_value write_bytes ;; read <- native_value read_bytes ;; strip <- native_value trim ;;
+  fields <- native_value split ;; parse_word <- native_value parse ;; uc <- native_value uid_cap ;; gc <- native_value gid_cap ;;
+  let '(mapping,parent,cap) := match key with
+    | Uid => (id_of uid_of ns,parent_of parent_uid_of ns,uc) | _ => (id_of gid_of ns,parent_of parent_gid_of ns,gc) end in
+  let ops := ControlOperations
+    (fun _ => control_contents number key mapping parent (groups denied_of ns))
+    size (fun text start count => write (arg 1%uint63) (slice text start count)) (fun n => set_pos seek_file (file,n))
+    (fun n => read (arg 1%uint63) n) strip
+    (fun text => filter (fun s => negb (String.eqb s "")) (fields (ascii_of_nat 32) (strip text)))
+    parse_word (fun id => match key with Uid => assign write_uid (ns,Some id) | _ => assign write_gid (ns,Some id) end)
+    (fun _ => block_groups write_denied (ns,true)) in
+  control_program ops nr (field_of file_flags file) (field_of file_position file) (arg 2%uint63) key
+    (match mapping with Some _ => true | None => false end) parent (parent_of effective_of ns) cap (groups denied_of ns)).
 
 Inductive mmap_action :=
 | SharedFile (writable : bool) | MappingError (errno : word)
@@ -411,7 +441,7 @@ Definition member_route ops nr :=
   else if eq nr 56%uint63 then OpenMemberFile
   else if eq nr 79%uint63 then if held_descriptor ops tt then StatDescriptor else MemberBase
   else if one_of nr [63;64]%uint63 then ControlIO else denied.
-Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, run_capability, @wait_attempt, delegates, control_io, mmap_action_for, shared_file_access, protection_for, entry_route, member_route).
+Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, run_capability, @wait_attempt, delegates, control_file_io, mmap_action_for, shared_file_access, protection_for, entry_route, member_route).
 
 Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; first_ready_child_selected; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
   Invariants "unaligned_mapping_rejected; path_descriptor_cannot_back_shared_write; rooted_exec_denied; unknown_prctl_denied"

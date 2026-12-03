@@ -21,31 +21,6 @@ module Browser_credentials = struct
 
   let field = Browser_namespace.field
 
-  let content ns = function
-    | Groups -> if ns.deny_groups then "deny\n" else "allow\n"
-    | Uid | Gid as key ->
-      let inside, outside = if key = Uid then ns.uid, ns.parent_uid else ns.gid, ns.parent_gid in
-      match inside with None -> "" | Some id -> Printf.sprintf "%d %d 1\n" id outside
-
-  let control_io th ns nr file key =
-    let a = reg th in
-    let mapping,parent,capability =
-      if key = Uid then ns.uid,ns.parent_uid,setuid else ns.gid,ns.parent_gid,setgid in
-    let ops = Browser_namespace.{
-      contents = (fun () -> content ns key);
-      text_length = String.length;
-      copy_content = (fun text pos count -> Guest.poke (a 1) (String.sub text pos count));
-      set_position = (fun pos -> file.pos <- pos);
-      read_input = (fun size -> Guest.peek (a 1) size);
-      trim_input = String.trim;
-      split_fields = (fun text -> String.split_on_char ' ' (String.trim text) |> List.filter ((<>) ""));
-      parse_id = int_of_string_opt;
-      install_id = (fun id -> if key = Uid then ns.uid <- Some id else ns.gid <- Some id);
-      deny_setgroups = (fun () -> ns.deny_groups <- true)
-    } in
-    Browser_namespace.control_io ops nr file.fl file.pos (a 2) key (mapping <> None)
-      parent ns.effective capability ns.deny_groups
-
   let capability th member nr =
     let a = reg th in
     let hdr = a 0 and data = a 1 in
@@ -410,7 +385,7 @@ module Browser_credentials = struct
       | ControlIO ->
         (match get_fd th.proc (a 0) with None -> ret (-9) | Some fd ->
           match Handles.find_opt controls fd.obj with
-          | Some (owner, key) when ns == owner -> ret (control_io th ns nr fd.obj key)
+          | Some (owner, key) when ns == owner -> ret (Browser_namespace.control_file_io a ns nr fd.obj key)
           | None when nr = 63 && readable_file th (a 0) -> fallback th nr
           | None when nr = 63 && (match fd.obj.k with Rand | PipeR _ -> true | _ -> false) -> fallback th nr
           | None when fd.obj.k = Null -> fallback th nr
