@@ -1,6 +1,6 @@
 --- a/lx/blk.ml
 +++ b/lx/blk.ml
-@@ -161,3 +161,35 @@
+@@ -161,6 +161,38 @@
      ((Obj.magic policy_guest), (Obj.magic ()))), (fun run -> Soma_effect.bind
      ((Soma_effect.call_callback ((Obj.magic policy_native), (Obj.magic ()))),
      (fun ops -> Soma_effect.return (Obj.magic run ops))))))
@@ -36,6 +36,9 @@
 +}
 +let read_into_guest = Browser_disk.read_guest browser_reads
 +let read_string = Browser_disk.read_string browser_reads
+
+ (** val soma_main :
+     unit -> (((((Uint63.t Soma_effect.entry * Uint63.t
 --- a/boot_outer_setup.ml
 +++ b/boot_outer_setup.ml
 @@ -226,5 +226,5 @@
