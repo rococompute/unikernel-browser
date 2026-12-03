@@ -1,0 +1,26 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String List.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type obj := "Kernel_objects.Layout.obj".
+OCaml Native External Type pid := "Browser_identity.Layout.pid".
+OCaml Native External Type pipe := "Kernel_objects.Layout.pipe".
+OCaml Native External Type queue (A : Type) := "Queue.t".
+OCaml Native Algebraic packet_layout := [
+  packet := { bytes : string; mutable offset : word; pid : pid; mutable rights : list obj };
+  channel := { packets : queue packet; mutable bytes : word; mutable passcred : bool };
+  endpoint := { rx : channel; tx : channel; stream : bool }
+].
+OCaml Native Record Factory channel_with : queue packet -> word -> bool -> channel := "packets" "bytes" "passcred".
+OCaml Native External Value new_queue : unit -> queue packet := "Queue.create".
+OCaml Native Get messages : channel -> queue packet := "packets".
+OCaml Native Get descriptors : packet -> list obj := "rights".
+OCaml Native Get receiver : endpoint -> channel := "rx".
+OCaml Native Get readers : pipe -> word := "readers".
+OCaml Native Set set_bytes : channel -> word -> unit := "bytes".
+OCaml Native External Value iter : Native.callback packet unit -> queue packet -> unit := "Queue.iter".
+OCaml Native External Value clear : queue packet -> unit := "Queue.clear".
+OCaml Native External Value fold : Native.callback bool (Native.callback packet bool) -> bool -> queue packet -> bool := "Queue.fold".
+OCaml Native External Value obj_iter : (obj -> unit) -> list obj -> unit := "List.iter".
+OCaml Native External Value same : channel -> channel -> bool := "Stdlib.(==)".
+OCaml Native Constructor vfs_error : word -> exception_value := "Vfs.Err" 1.

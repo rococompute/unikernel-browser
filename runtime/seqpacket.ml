@@ -1,9 +1,7 @@
 (* AF_UNIX SOCK_SEQPACKET uses the underlying pipe for readiness and EOF.
    Each queued record owns its payload and the sender identity at send time. *)
 module Browser_packets = struct
-  type packet = { bytes : string; mutable offset : int; pid : Browser_userns.pid; mutable rights : obj list }
-  type channel = { packets : packet Queue.t; mutable bytes : int; mutable passcred : bool }
-  type endpoint = { rx : channel; tx : channel; stream : bool }
+  open Browser_packet.Layout
   module Endpoints = Ephemeron.K1.Make(struct
     type t = obj
     let equal = (==)
@@ -27,30 +25,16 @@ module Browser_packets = struct
         recent.(index) <- Some (Ephemeron.K1.make obj ep);
         found
 
-  let channel () = { packets = Queue.create (); bytes = 0; passcred = false }
-  (* Hold one open reference per descriptor until its record is consumed.
-     Watch only queues with in-flight rights so close/exit can discard them. *)
+  let channel = Browser_packet.channel_new
   let in_flight : (channel * pipe) list ref = ref []
-  let sweep () =
-    in_flight := List.filter (fun (q, pipe) ->
-      if pipe.readers = 0 then begin
-        Queue.iter (fun pkt -> List.iter obj_close pkt.rights) q.packets;
-        Queue.clear q.packets; q.bytes <- 0; false
-      end else Queue.fold (fun any pkt -> any || pkt.rights <> []) false q.packets) !in_flight
+  let sweep () = Browser_packet.sweep in_flight obj_close
 
   let checked = function Ok value -> value | Error n -> raise (Vfs.Err n)
   let read_rights th msg =
     checked (Browser_unix_io.read_rights (fun fd ->
       Option.map (fun entry -> entry.obj) (get_fd th.proc fd)) msg)
 
-  let check_cycle destination rights =
-    let rec reaches seen obj = match Endpoints.find_opt endpoints obj with
-      | None -> false
-      | Some ep when ep.rx == destination -> true
-      | Some ep when List.exists ((==) ep.rx) seen -> false
-      | Some ep -> Queue.fold (fun found pkt -> found ||
-            List.exists (reaches (ep.rx :: seen)) pkt.rights) false ep.rx.packets in
-    if List.exists (reaches []) rights then raise (Vfs.Err 40)
+  let check_cycle = Browser_packet.check_cycle (Endpoints.find_opt endpoints)
 
   let vectors ptr n = checked (Browser_unix_io.read_vectors ptr n)
   let length ranges = checked (Browser_unix_io.vector_length 0 ranges)

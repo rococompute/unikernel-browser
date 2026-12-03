@@ -1,0 +1,50 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import browser_packet_native.
+Import ListNotations.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Definition has_rights {A : Type} (rights : list A) := match rights with [] => false | _ => true end.
+Definition channel_new (_ : unit) := Native.Export (
+  allocate <- get new_queue tt ;; q <- Native.Invoke allocate Native.Return ;;
+  build <- get channel_with tt ;; Native.Return (build q 0 false)).
+Definition keep_channel (close : obj -> unit) ch p :=
+  count <- get readers p ;; q <- get messages ch ;;
+  if PrimInt63.eqb count 0 then
+    each <- get obj_iter tt ;; discard <- Native.New_callback (fun _ pkt =>
+      items <- get descriptors pkt ;; Native.tail_invoke (fun _ => each close items)) ;;
+    visit <- get iter tt ;; _ <-! visit discard q ;; reset <- get clear tt ;; _ <-! reset q ;;
+    _ <- get set_bytes (ch,0) ;; Native.Return false
+  else examine <- Native.New_callback2 (fun _ found pkt =>
+    if found : bool then Native.Return true else items <- get descriptors pkt ;; Native.Return (has_rights items)) ;;
+    scan <- get fold tt ;; Native.tail_invoke (fun _ => scan examine false q).
+Definition sweep watched close := Native.Export (
+  all <- Native.Read_reference watched ;;
+  Native.Loop (fun state => let '(rest,keep) := state in match rest with
+    | [] => _ <- Native.Write_reference watched (rev_append keep []) ;; Native.Return (Native.Finish tt)
+    | item::tail => let '(ch,p) := item in live <- keep_channel close ch p ;;
+      Native.Return (Native.Continue (tail,if live then item::keep else keep)) end) (all,[])).
+Fixpoint any_right (test : obj -> Native.program bool) items :=
+  match items with [] => Native.Return false | obj::rest =>
+    found <- test obj ;; if found then Native.Return true else any_right test rest end.
+Definition check_cycle (lookup : obj -> option endpoint) destination rights := Native.Export (
+  equal <- get same tt ;; scan <- get fold tt ;;
+  reaches <- Native.New_callback (fun self arg => let '(seen,o) := arg in
+    match lookup o with None => Native.Return false | Some ep => ch <- get receiver ep ;;
+      if equal ch destination then Native.Return true else if existsb (equal ch) seen then Native.Return false else
+        q <- get messages ch ;; visit <- Native.New_callback2 (fun _ found pkt =>
+          if found : bool then Native.Return true else next <- get descriptors pkt ;;
+            any_right (fun obj => get self (ch::seen,obj)) next) ;;
+        Native.tail_invoke (fun _ => scan visit false q) end) ;;
+  cycle <- any_right (fun o => get reaches ([],o)) rights ;;
+  if cycle then ex <- get vfs_error 40 ;; Native.Throw ex else Native.Return tt).
+Definition main := (channel_new,sweep,check_cycle).
+OCaml Native Public Modules main With [Module "Layout" := browser_packet_native.endpoint].
+Verification Properties "empty_message_has_no_rights" Invariants "descriptor_is_tracked"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
