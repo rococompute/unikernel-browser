@@ -418,3 +418,16 @@ Revision `2f7f8c9` passes `--disable-features=WebUIOmniboxPopup,WebUIOmniboxAimP
 | Apple Container, fresh VM | 726.2 ms | 681.4 MiB | 844.0 ms | 658.0 MiB |
 
 The independent three-platform comparison used 20 timings and three separate footprint measurements for each workload and platform. All 138 launches passed. The screenshot took 8.7% longer and DOM took 4.6% longer on Kykeon than on preloaded Apple. Kykeon's peak footprints were 36.1% and 42.3% lower. The CSV contains the 76 control launches under `headpopup-` and the 138 independent measurements under `popupfinal-`.
+
+### Instruction-cache maintenance after fork
+
+Revision `7f1f89e` switches to a single local instruction-cache invalidation when synchronizing at least 128 KiB of contiguous immutable snapshot frames on the single-vCPU guest. The final comparison interleaved 20 timings and three separate peak physical footprint measurements for each workload and configuration. All 184 launches passed.
+
+| Platform | Verified screenshot | Peak footprint | Headless DOM | Peak footprint |
+|---|---:|---:|---:|---:|
+| Kykeon, previous build | 374.7 ms | 637.6 MiB | 363.1 ms | 554.2 MiB |
+| Kykeon, revised cache maintenance | 351.7 ms | 655.8 MiB | 353.9 ms | 557.2 MiB |
+| Apple Container, preloaded | 335.9 ms | 990.2 MiB | 338.8 ms | 960.4 MiB |
+| Apple Container, fresh VM | 713.3 ms | 684.2 MiB | 746.7 ms | 658.3 MiB |
+
+Against preloaded Apple, the revised build took 4.7% longer for the screenshot and 4.5% longer for headless DOM. Peak footprint was 33.8% lower for the screenshot and 42.0% lower for DOM. The CSV includes the threshold sweep under `icache-`, the independent candidate comparison under `icinvalidate-`, and the final release comparison under `cachefinal-`.
