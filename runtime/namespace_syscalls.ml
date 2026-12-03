@@ -316,11 +316,28 @@ module Browser_credentials = struct
       let ns = Option.get member in
       (* Dispatch namespaced operations explicitly. The base kernel assumes
          a single UID and cannot enforce these credentials on its own. *)
-      match nr with
-      | 220 when List.mem (a 0) [0x3d0f00;0x7d0f00] && (ids th.proc).space <> None ->
-        let mapped addr = Browser_data.writable th.proc addr in
-        if not (mapped (a 1-1) && mapped (a 3) && mapped (a 2) && mapped (a 4)) ||
-           (a 2 lor a 4) land 3 <> 0 then ret (-14) else
+      let inputs : Browser_namespace.member_inputs = {
+        arg = a;
+        pid_namespace = (fun () -> (ids th.proc).space <> None);
+        ancestor_count = (fun () -> List.length (ids th.proc).ancestors);
+        current_pid = (fun () -> (ids th.proc).local);
+        can_chroot = ns.effective land sys_chroot <> 0;
+        can_admin = ns.effective land sys_admin <> 0;
+        is_rooted = rooted;
+        root_name = (fun () -> Vfs.normalize ~cwd:th.proc.process_state.Process.proc_cwd (Guest.cstring (a 0)));
+        chdir_name = (fun () -> Guest.cstring (a 0));
+        normal_name = (fun () -> Lazy.force normalized);
+        held_descriptor = (fun () -> match Lazy.force proc_fd with
+          | Some p -> Filename.dirname p = "/proc/self/fd" | None -> false);
+        writable_at = Browser_data.writable th.proc;
+        owned_at = owns_mapping th;
+        private_at = (fun page -> private_frame th.proc page <> None);
+        base_allowed = (fun () -> delegates th nr)
+      } in
+      match Browser_namespace.member_route inputs nr with
+      | MemberReturn value -> ret value
+      | MemberBase -> fallback th nr
+      | LaunchThread ->
         let space = Option.get (ids th.proc).space in
         let ops = {clone_effects with
           Clone.new_thread = (fun p tid ctx ->
@@ -329,33 +346,25 @@ module Browser_credentials = struct
           thread_id
         } in
         Clone.launch ops Guest.r_sp Guest.r_tpidr th (a 0) (a 1) (a 2) (a 3) (a 4)
-      | 220 when (ids th.proc).space <> None &&
-                 (List.mem (a 0) [17; 0x1200011] || (a 0 land (lnot 0x80000) = 0x4311 && a 1 <> 0 &&
-                   (a 0 land 0x80000 = 0 || a 3 <> 0)) ||
-                  (a 0 = pid_flag lor 17 && ns.effective land sys_admin <> 0 &&
-                   List.length (ids th.proc).ancestors < 31)) ->
-        let new_pid = a 0 land pid_flag <> 0 in
-        let shared_fs = a 0 land 0x200 <> 0 in
+      | LaunchProcess (new_pid, shared_fs) ->
         let fs = if shared_fs then ns.fs else {root=ns.fs.root} in
         Lwt.with_value pending (Some (th.proc, {ns with fs}, new_pid)) (fun () ->
           Lwt.map (fun result -> if result <= 0 then result else
             match Hashtbl.find_opt procs result with
             | Some child -> pid_for th.proc (ids child) | None -> -10)
             ((if shared_fs || (new_pid && not (Members.mem snapshotted th.proc)) then do_clone else fork_in_namespace) th (a 0) (a 1) (a 2) (a 3) (a 4)))
-      | 95 when a 0 = 0 && a 1 = 0 && List.mem (a 3) [4;5] && a 4 = 0 ->
+      | WaitAll ->
         waitid_all th (a 2) (a 3)
-      | 260 when (ids th.proc).space <> None ->
+      | WaitChild ->
         (match local_child th.proc (s32 (a 0)) with
          | None -> ret (-10)
          | Some global ->
            let local = a 0 in
            Lwt.map (fun rc -> if rc > 0 then local else rc)
              (with_reg th 0 global (fun () -> fallback th nr)))
-      | 51 when ns.effective land sys_chroot <> 0 && ns.fs.root = None &&
-                Vfs.normalize ~cwd:th.proc.process_state.Process.proc_cwd (Guest.cstring (a 0)) = "/proc/self/fdinfo" ->
+      | SetRoot ->
         ns.fs.root <- Some (Vfs.mk (Vfs.Dir (Hashtbl.create 0)) 0o40555); ret 0
-      | 49 when ns.fs.root <> None && Guest.cstring (a 0) = "/" -> ret 0
-      | 221 ->
+      | ExecImage ->
         (* Re-exec preserves the process object and its namespace restrictions.
            Use only ordinary ELF images; Kykeon shell builtins execute in EL1. *)
         let argv = Guest.cstring_array (a 1) and env = Guest.cstring_array (a 2) in
@@ -370,25 +379,14 @@ module Browser_credentials = struct
                if result = 0 then (ns.permitted <- 0; ns.effective <- 0);
                result) (do_execve th full argv env))
          | _ -> ret (-13))
-      | 167 when a 0 = 0x53564d41 -> fallback th nr
-      | 167 when a 0 = 38 || a 0 = 39 ->
-        if a 2 <> 0 || a 3 <> 0 || a 4 <> 0 then ret (-22)
-        else if a 0 = 38 && a 1 = 1 then (ns.no_new_privs <- true; ret 0)
-        else if a 0 = 39 && a 1 = 0 then ret (Bool.to_int ns.no_new_privs)
-        else ret (-22)
-      (* glibc joins a thread with a shared WAIT_BITSET on its private
-         CLONE_CHILD_CLEARTID word. Exit clears it and wakes its physical key. *)
-      | 98 when List.mem (a 1) [9; 0x109] && u32 (a 5) = 0xffffffff &&
-                a 0 land 3 = 0 && Browser_data.writable th.proc (a 0) ->
+      | LockPrivileges -> ns.no_new_privs <- true; ret 0
+      | ReadPrivileges -> ret (Bool.to_int ns.no_new_privs)
+      | JoinThread ->
         if Guest.get_u32 (a 0) <> u32 (a 2) then ret (-11)
         else if List.exists (fun t -> t.alive && t.clear_tid = a 0 &&
                   thread_id t = u32 (a 2)) th.proc.process_state.Process.proc_threads
         then fallback th nr else ret (-1)
-      | 98 when a 1 land 128 <> 0 && (owns_mapping th (a 0 land (lnot 4095)) 4096 ||
-                private_frame th.proc (a 0 land (lnot 4095)) <> None) &&
-                List.mem (a 1 land 0x7f) [0; 1; 9; 10] -> fallback th nr
-      | 73 when a 1 >= 0 && a 1 <= 1024 ->
-        if a 3 = 0 then fallback th nr else if a 4 <> 8 then ret (-22) else
+      | MaskedPoll ->
         let mask = Guest.get_u64 (a 3) land (lnot ((1 lsl 8) lor (1 lsl 18))) in
         let previous = th.sigmask in
         let restore = ref true in
@@ -410,23 +408,20 @@ module Browser_credentials = struct
                 end else begin set_reg th 0 old_arg; poll () end
               end)
           in poll ()) (fun () -> if !restore then th.sigmask <- previous; Lwt.return_unit)
-      | _ when delegates th nr -> fallback th nr
-      | 131 when a 0 = (ids th.proc).local ->
+      | ThreadSignal ->
         (match List.find_opt (fun t -> t.alive && thread_id t = a 1)
             th.proc.process_state.Process.proc_threads with
          | None -> ret (-3)
          | Some target -> with_reg th 0 (ids th.proc).global (fun () ->
              with_reg th 1 target.tid (fun () -> fallback th nr)))
-      | 172 -> ret (ids th.proc).local
-      | 178 -> ret (thread_id th)
-      | 173 ->
+      | GetPid -> ret (ids th.proc).local
+      | GetTid -> ret (thread_id th)
+      | GetParent ->
         let parent = th.proc.process_state.Process.proc_ppid in
         ret (match Hashtbl.find_opt procs parent with
           | Some p -> pid_for th.proc (ids p) | None -> if (ids th.proc).space = None then parent else 0)
-      | 96 -> Lwt.map (fun rc -> if rc < 0 then rc else thread_id th) (fallback th nr)
-      | 78 when Lazy.force normalized = "/proc/self/exe" -> fallback th nr
-      | 293 | 435 -> ret (-38)
-      | 222 ->
+      | SetTid -> Lwt.map (fun rc -> if rc < 0 then rc else thread_id th) (fallback th nr)
+      | MemberMmap ->
         let addr, size, flags = a 0, a 1, a 3 in
         (match Browser_namespace.mmap_action_for flags (a 2) size (a 5) (!Mem.hi - Mem.lo)
                  (fun () -> readable_file th (a 4)) (fun () -> owns_mapping th addr size) with
@@ -449,7 +444,7 @@ module Browser_credentials = struct
         | ReserveStack -> ret (Browser_data.reserve_high th.proc size)
         | AddNoReserve -> with_reg th 3 (flags lor 0x4000) (fun () -> fallback th nr)
         | BaseMmap -> fallback th nr)
-      | 226 ->
+      | MemberProtect ->
         (match Browser_namespace.protection_for (a 0) (a 1) (a 2) Guest.high_base (!Mem.hi - Mem.lo)
                  (fun () -> owns_mapping th (a 0) (a 1))
                  (fun () -> explicit_readonly th.proc.process_state.Process.proc_space (a 0))
@@ -491,22 +486,18 @@ module Browser_credentials = struct
            ret (if protect_private_pages th.proc.process_state.Process.proc_space frames (a 2 = 3)
                 then 0 else -13))
         )
-      | 215 | 233 when owns_mapping th (a 0) (a 1) -> fallback th nr
-      | 174 | 175 -> ret (visible ns.uid)
-      | 176 | 177 -> ret (visible ns.gid)
-      | 148 | 150 ->
-        let id = visible (if nr = 148 then ns.uid else ns.gid) in
+      | GetIdentity uid -> ret (visible (if uid then ns.uid else ns.gid))
+      | WriteIdentity uid ->
+        let id = visible (if uid then ns.uid else ns.gid) in
         for i = 0 to 2 do Guest.set_u32 (a i) id done; ret 0
-      | 97 when a 0 = flag ->
+      | UnshareUser ->
         (match ns.uid, ns.gid with
          | Some u, Some g when ns.depth < 32 && threads th.proc = 1 ->
            let nested = fresh ~fs:ns.fs ~pid_admin:((ids th.proc).space <> None) (ns.depth + 1) u g ns.deny_groups in
            nested.no_new_privs <- ns.no_new_privs;
            attach th.proc nested; ret 0
          | _ -> ret (-1))
-      | 48 when field (Lazy.force normalized) <> None -> ret 0
-      | 48 when a 2 land 2 = 0 -> fallback th nr
-      | 56 ->
+      | OpenMemberFile ->
         let name = Lazy.force normalized and flags = a 2 in
         if !trace then Logs.info (fun m -> m "userns[%d] open %S" th.tid name);
         (match Browser_namespace.open_path name flags (fun () -> (ids th.proc).space <> None) with
@@ -528,13 +519,12 @@ module Browser_credentials = struct
               ret (snd (fd_for th name flags (Reg node)))
             | _ -> ret (-2))
          | Missing -> ret (-2))
-      | 79 when (match Lazy.force proc_fd with Some p -> Filename.dirname p = "/proc/self/fd" | None -> false) ->
+      | StatDescriptor ->
         (match int_of_string_opt (Filename.basename (Lazy.force normalized)) with
          | Some fd when get_fd th.proc fd <> None ->
            with_reg th 0 fd (fun () -> with_reg th 1 (a 2) (fun () -> fallback th 80))
          | _ -> ret (-2))
-      | 79 -> fallback th nr
-      | 63 | 64 ->
+      | ControlIO ->
         (match get_fd th.proc (a 0) with None -> ret (-9) | Some fd ->
           match Handles.find_opt controls fd.obj with
           | Some (owner, key) when ns == owner -> ret (control_io th ns nr fd.obj key)
@@ -544,7 +534,6 @@ module Browser_credentials = struct
           | _ when nr = 64 && (match fd.obj.k with Tty _ | PipeW _ -> true | _ -> false) ->
             fallback th nr
           | _ -> ret (-1))
-      | _ -> ret (-1)
 
   (* All path checks for one syscall read the same guest bytes. Force the
      directory lookup only on branches that need a normalized path. *)

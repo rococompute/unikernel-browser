@@ -53,3 +53,7 @@ Theorem rooted_exec_denied : forall arg limit raw normalized proc_path dirname h
   entry_route 221%uint63 arg true true limit raw normalized proc_path dirname held cow exe clone =
     EntryError 13%uint63.
 Proof. reflexivity. Qed.
+
+Theorem unknown_prctl_denied : forall a,
+  a 0%uint63 = 0%uint63 -> member_prctl a = member_error 1%uint63.
+Proof. intros. unfold member_prctl. now rewrite H. Qed.

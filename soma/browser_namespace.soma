@@ -403,8 +403,95 @@ Definition entry_route nr (arg : word -> word) member rooted limit
   else if one_of nr [90;91]%uint63 then Capabilities
   else if member then MemberCall else host_entry nr arg limit self_exe.
 
-Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan, run_capability, @wait_attempt, delegates, control_io, mmap_action_for, shared_file_access, protection_for, snapshot_one, snapshot_mappings, entry_route).
+Inductive member_action :=
+| MemberReturn (value : word) | MemberBase
+| LaunchThread | LaunchProcess (new_pid shared_fs : bool)
+| WaitAll | WaitChild | SetRoot | ExecImage | LockPrivileges | ReadPrivileges
+| JoinThread | MaskedPoll | ThreadSignal | GetPid | GetTid | GetParent | SetTid
+| MemberMmap | MemberProtect | GetIdentity (uid : bool) | WriteIdentity (uid : bool)
+| UnshareUser | OpenMemberFile | StatDescriptor | ControlIO.
+Definition member_error e := MemberReturn (sub 0%uint63 e).
+Definition has_bits flags bits := negb (eq (mask flags bits) 0%uint63).
+Record member_inputs := MemberInputs {
+  arg : word -> word;
+  pid_namespace : unit -> bool;
+  ancestor_count : unit -> word;
+  current_pid : unit -> word;
+  can_chroot : bool;
+  can_admin : bool;
+  is_rooted : bool;
+  root_name : unit -> string;
+  chdir_name : unit -> string;
+  normal_name : unit -> string;
+  held_descriptor : unit -> bool;
+  writable_at : word -> bool;
+  owned_at : word -> word -> bool;
+  private_at : word -> bool;
+  base_allowed : unit -> bool
+}.
+Definition member_clone ops :=
+  let a := arg ops in let flags := a 0%uint63 in
+  if negb (pid_namespace ops tt) then member_error 1%uint63 else
+  if one_of flags [0x3d0f00;0x7d0f00]%uint63 then
+    if writable_at ops (sub (a 1%uint63) 1%uint63) && writable_at ops (a 3%uint63) &&
+       writable_at ops (a 2%uint63) && writable_at ops (a 4%uint63) &&
+       eq (mask (PrimInt63.lor (a 2%uint63) (a 4%uint63)) 3%uint63) 0%uint63
+    then LaunchThread else member_error 14%uint63
+  else if one_of flags [17;0x1200011]%uint63 ||
+    (eq (mask flags (complement 0x80000%uint63)) 0x4311%uint63 && negb (eq (a 1%uint63) 0%uint63) &&
+      (negb (has_bits flags 0x80000%uint63) || negb (eq (a 3%uint63) 0%uint63))) ||
+    (eq flags 0x20000011%uint63 && can_admin ops && lt (ancestor_count ops tt) 31%uint63)
+  then LaunchProcess (has_bits flags 0x20000000%uint63) (has_bits flags 0x200%uint63)
+  else member_error 1%uint63.
+Definition member_futex ops :=
+  let a := arg ops in let flags := a 1%uint63 in let addr := a 0%uint63 in
+  let page := mask addr (complement 4095%uint63) in
+  if one_of flags [9;0x109]%uint63 && eq (mask (a 5%uint63) 0xffffffff%uint63) 0xffffffff%uint63 &&
+    eq (mask addr 3%uint63) 0%uint63 && writable_at ops addr then JoinThread
+  else if has_bits flags 128%uint63 && (owned_at ops page 4096%uint63 || private_at ops page) &&
+    one_of (mask flags 127%uint63) [0;1;9;10]%uint63 then MemberBase else member_error 1%uint63.
+Definition member_prctl a :=
+  let op := a 0%uint63 in
+  if eq op 0x53564d41%uint63 then MemberBase else
+  if negb (one_of op [38;39]%uint63) then member_error 1%uint63 else
+  if negb (eq (a 2%uint63) 0%uint63 && eq (a 3%uint63) 0%uint63 && eq (a 4%uint63) 0%uint63)
+  then member_error 22%uint63 else
+  if eq op 38%uint63 && eq (a 1%uint63) 1%uint63 then LockPrivileges else
+  if eq op 39%uint63 && eq (a 1%uint63) 0%uint63 then ReadPrivileges else member_error 22%uint63.
+Definition member_route ops nr :=
+  let a := arg ops in let denied := member_error 1%uint63 in
+  if eq nr 220%uint63 then member_clone ops else
+  if eq nr 95%uint63 then
+    if eq (a 0%uint63) 0%uint63 && eq (a 1%uint63) 0%uint63 && one_of (a 3%uint63) [4;5]%uint63 &&
+       eq (a 4%uint63) 0%uint63 then WaitAll else denied
+  else if eq nr 260%uint63 then if pid_namespace ops tt then WaitChild else denied
+  else if eq nr 51%uint63 then if can_chroot ops && negb (is_rooted ops) &&
+    String.eqb (root_name ops tt) "/proc/self/fdinfo" then SetRoot else denied
+  else if eq nr 49%uint63 then if is_rooted ops && String.eqb (chdir_name ops tt) "/" then MemberReturn 0%uint63 else denied
+  else if eq nr 221%uint63 then ExecImage
+  else if eq nr 167%uint63 then member_prctl a
+  else if eq nr 98%uint63 then member_futex ops
+  else if eq nr 73%uint63 then
+    if lt (a 1%uint63) 0%uint63 || lt 1024%uint63 (a 1%uint63) then denied else
+    if eq (a 3%uint63) 0%uint63 then MemberBase else if eq (a 4%uint63) 8%uint63 then MaskedPoll else member_error 22%uint63
+  else if base_allowed ops tt then MemberBase
+  else if eq nr 131%uint63 then if eq (a 0%uint63) (current_pid ops tt) then ThreadSignal else denied
+  else if eq nr 172%uint63 then GetPid else if eq nr 178%uint63 then GetTid
+  else if eq nr 173%uint63 then GetParent else if eq nr 96%uint63 then SetTid
+  else if eq nr 78%uint63 then if String.eqb (normal_name ops tt) "/proc/self/exe" then MemberBase else denied
+  else if one_of nr [293;435]%uint63 then member_error 38%uint63
+  else if eq nr 222%uint63 then MemberMmap else if eq nr 226%uint63 then MemberProtect
+  else if one_of nr [215;233]%uint63 then if owned_at ops (a 0%uint63) (a 1%uint63) then MemberBase else denied
+  else if one_of nr [174;175]%uint63 then GetIdentity true else if one_of nr [176;177]%uint63 then GetIdentity false
+  else if one_of nr [148;150]%uint63 then WriteIdentity (eq nr 148%uint63)
+  else if eq nr 97%uint63 then if eq (a 0%uint63) 0x10000000%uint63 then UnshareUser else denied
+  else if eq nr 48%uint63 then match field (normal_name ops tt) with Some _ => MemberReturn 0%uint63
+    | None => if has_bits (a 2%uint63) 2%uint63 then denied else MemberBase end
+  else if eq nr 56%uint63 then OpenMemberFile
+  else if eq nr 79%uint63 then if held_descriptor ops tt then StatDescriptor else MemberBase
+  else if one_of nr [63;64]%uint63 then ControlIO else denied.
+Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan, run_capability, @wait_attempt, delegates, control_io, mmap_action_for, shared_file_access, protection_for, snapshot_one, snapshot_mappings, entry_route, member_route).
 
 Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; first_ready_child_selected; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
-  Invariants "unaligned_mapping_rejected; empty_snapshot_skipped; path_descriptor_cannot_back_shared_write; rooted_exec_denied"
+  Invariants "unaligned_mapping_rejected; empty_snapshot_skipped; path_descriptor_cannot_back_shared_write; rooted_exec_denied; unknown_prctl_denied"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
