@@ -597,3 +597,14 @@ Three instrumented launches per workload classified individual snapshots by thei
 | ↳ Allocate and populate a new immutable frame | 22,229 | 6.25 ms | 32,205 | 9.85 ms |
 
 One prototype reused page-table pointers across contiguous identity-mapped archive pages. Each page retained its own source-permission, byte-equality and destination-ownership checks. In 18 timing rounds it took 412.9 ms for the screenshot and 415.1 ms for DOM, versus 425.2 and 413.6 ms for the release. In a separate 24-round comparison the same prototype took 366.5 and 354.1 ms, the release took 368.2 and 359.9 ms, and preloaded Apple took 355.2 and 354.3 ms. The prototype's peaks were 636.5 and 534.3 MiB against 991.5 and 960.4 MiB on Apple. Replacing only its page comparison with a full-page SIMD reduction gave 362.6 and 362.8 ms. All 350 launches passed. The CSV prefixes are `forkarchive-` and `filewide-`.
+
+### Clearing anonymous allocations once
+
+A prototype cleared each eligible identity-mapped allocation once before publishing it and retained the usual clearing path for fixed and translated mappings. It ran 524–525 times per screenshot and 427 times per headless launch in six instrumented runs. The inspected ranges already contained zeros before the release's final clear. Only 28–29 MiB per screenshot and 2.9 MiB per DOM run had been marked dirty in the allocator. The prototype still cleared the whole allocation. Repeated allocations, writes, partial unmaps and byte-for-byte zero checks passed on both the normal archive and forced block extents.
+
+| Comparison | Screenshot, prototype / release / preloaded Apple | Headless DOM, prototype / release / preloaded Apple |
+|---|---:|---:|
+| Initial, 18 timings per case | 412.9 / 420.9 / 393.9 ms | 366.2 / 372.4 / 375.9 ms |
+| Repeat, 24 timings per case | 359.2 / 355.4 / 344.5 ms | 351.3 / 349.7 / 347.7 ms |
+
+In the repeat, prototype peak footprints were 621.0 and 524.8 MiB against 990.5 and 960.4 MiB for Apple. Combining the change with batched archive-page checks took 360.9 and 352.2 ms. Neither change recovered the initial timing improvement in that batch. The release retains its existing allocator. All 350 launches passed under the CSV prefixes `anononce-` and `anonrepeat-`.
