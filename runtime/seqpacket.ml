@@ -52,6 +52,19 @@ module Browser_packets = struct
     if n < 0 || n > max_int - total then raise (Vfs.Err 22);
     total + n) 0 ranges
 
+  let payload ranges total =
+    match ranges with
+    | _ when total = 0 -> ""
+    | [addr, _] -> Guest.peek addr total
+    | _ ->
+      let out = Bytes.create total in
+      ignore (List.fold_left (fun offset (addr, len) ->
+        let count = min len (total - offset) in
+        if count > 0 then Guest.pieces addr count (fun physical pos length ->
+          Guest.read_into_bytes physical out (offset + pos) length);
+        offset + count) 0 ranges);
+      Bytes.unsafe_to_string out
+
   let io th nr file ep rx tx =
     let a = reg th in
     let msg = a 1 in
@@ -69,10 +82,7 @@ module Browser_packets = struct
     if ep.stream && total = 0 then ret 0 else if send then begin
       if not ep.stream && total > 212992 then ret (-90)
       else let total = min total 212992 in
-        let _, pieces = List.fold_left (fun (left,pieces) (addr,len) ->
-          let n = min left len in left-n, (if n = 0 then pieces else Guest.peek addr n :: pieces))
-          (total,[]) ranges in
-        let bytes = String.concat "" (List.rev pieces) in
+        let bytes = payload ranges total in
         let rights = if nr = 211 then read_rights th msg else [] in
         let packet = { bytes; offset=0; pid = Browser_userns.ids th.proc; rights } in
         wait (fun () ->
@@ -104,7 +114,7 @@ module Browser_packets = struct
           let size = String.length pkt.bytes - pkt.offset in
           let copied = List.fold_left (fun pos (addr,n) ->
             let count = min n (size - pos) in
-            if count > 0 then Guest.poke addr (String.sub pkt.bytes (pkt.offset+pos) count);
+            if count > 0 then Guest.poke_sub addr (Bytes.unsafe_of_string pkt.bytes) (pkt.offset+pos) count;
             pos + count) 0 ranges in
           if nr = 212 then begin
             let truncated = ref (if not ep.stream && copied < size then 0x20 else 0) in

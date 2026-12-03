@@ -1,0 +1,31 @@
+--- a/lx/tty.ml
++++ b/lx/tty.ml
+@@ -14,3 +14,28 @@
+ type pstate = Tty_stream.native_parser
+ type t = Soma_owned_817bbcffc1b62e6f7d92e0ef538fbc6b252618b29f13c9fb96bf8fe6d01aba04.t = { termios : Bytes.t; mutable ws_rows : Uint63.t; mutable ws_cols : Uint63.t; input : Soma_effect.text_buffer; line : Soma_effect.text_buffer; scr : Soma_owned_c9436873a498192dff41f722ed4532ccb7ae7371f5d05acb6d088c76553e0158.t; mutable ps : Tty_stream.native_parser; mutable utf8 : Soma_effect.text_buffer; mutable utf8_need : Uint63.t; mutable on_output : string -> unit; mutable on_change : unit -> unit; mutable pgrp : Uint63.t; mutable total_out : Uint63.t; mutable in_gen : Uint63.t }
+ include Soma_published_4341871ec8063b9950e1867285653093081cbc716692a36e5a241174d313f3ba
++
++let ascii_cells = Array.init 128 (fun i -> String.make 1 (Char.chr i))
++let write_original = write
++let write t text =
++  let ordinary c = (c >= ' ' && c < '\127') || c = '\n' || c = '\r' in
++  if t.ps <> Ground || t.utf8_need <> 0 || not (String.for_all ordinary text) then write_original t text
++  else begin
++    let flags = Bytes.get_int32_le t.termios 4 in
++    let text =
++      if Int32.logand flags 5l <> 5l || not (String.contains text '\n') then text
++      else let out = Buffer.create (String.length text + 8) in
++        String.iteri (fun i c ->
++          if c = '\n' && (i = 0 || text.[i-1] <> '\r') then Buffer.add_char out '\r';
++          Buffer.add_char out c) text;
++        Buffer.contents out in
++    t.total_out <- t.total_out + String.length text;
++    let s = t.scr in
++    String.iter (fun c ->
++      if c < ' ' || s.wrap_pending then feed_byte t c
++      else begin
++        s.grid.(s.cr).(s.cc) <- ascii_cells.(Char.code c);
++        if s.cc = s.cols - 1 then s.wrap_pending <- true else s.cc <- s.cc + 1
++      end) text;
++    t.on_output text
++  end
