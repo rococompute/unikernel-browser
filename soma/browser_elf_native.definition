@@ -36,3 +36,16 @@ OCaml Native External Value same_file : file -> file -> bool := "Stdlib.(==)".
 OCaml Native External Value guest_space : unit -> option window := "Guest.current_space".
 OCaml Native External Value pread : file -> word -> word -> word -> promise word := "Vfs.pread_guest".
 OCaml Native External Value borrow_word : Native.callback phdr word -> phdr -> word := "Fun.id".
+OCaml Native External Type image := "Elf.image".
+OCaml Native External Type span := "Browser_spans.span".
+OCaml Native Get kind : phdr -> word := "typ".
+OCaml Native Get program_entry : image -> word := "prog_entry".
+OCaml Native Get interpreter_base : image -> word := "interp_base".
+Local Abbreviation parsed := (Native.quintuple word word word word (list phdr)).
+OCaml Native External Value parse : file -> promise parsed := "Elf.parse".
+OCaml Native External Value prefix : file -> word -> promise string := "Elf.head".
+OCaml Native External Callback lookup : forall (cwd : string), string -> option file := "Vfs.lookup".
+OCaml Native External Type key (A : Type) := "Lwt.key".
+Local Abbreviation reader := (Native.callback file (Native.callback word (Native.callback word (Native.callback word (promise word))))).
+OCaml Native External Value reader_key : key reader := "Elf.segment_reader".
+OCaml Native External Value scoped : key reader -> option reader -> (unit -> promise image) -> promise image := "Lwt.with_value".

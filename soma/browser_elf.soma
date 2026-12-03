@@ -1,5 +1,5 @@
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import Bool List.
+From Stdlib Require Import Bool List Strings.String.
 From Soma Require Import Native Handles.
 Import browser_frames_native browser_views_native browser_elf_native.
 Local Open Scope uint63_scope.
@@ -75,7 +75,7 @@ Definition fresh_image p (previous : option (word * (word * word))) bias :=
 (* The reader sees file offsets. The candidate list has already excluded
    ambiguous headers. Consume each matched header before trying installation. *)
 Definition read_segment (bind_segment : option (word * word) -> word -> phdr -> option (word * word))
-    p node attempted candidates previous file off addr len := Native.Export (
+    p node attempted candidates previous file off addr len :=
   read <- get pread tt ;; let ordinary := fun _ : unit => read file off addr len in
   items <- Native.Read_reference candidates ;; field <- get borrow_word tt ;;
   match find (fun h => eq off (field offset h) && eq len (field file_size h)) items with
@@ -99,6 +99,51 @@ Definition read_segment (bind_segment : option (word * word) -> word -> phdr -> 
         Native.Promise_bind (fun _ => read file off addr (sub lo addr)) (fun head => Native.Export (
           Native.Promise_map (fun _ => read file (sub (add off hi) addr) hi (sub (add addr len) hi))
             (fun tail => Native.Export (Native.Return (add (sub (add head hi) lo) tail))))) end
-    else Native.tail_invoke ordinary end).
-Definition main := (install_segment, copy_space, read_segment).
+    else Native.tail_invoke ordinary end.
+Section Loader.
+Variable load : proc -> file -> promise image.
+Variable drop : proc -> unit.
+Variable candidates_for : word -> list phdr -> list phdr.
+Variable ranges_for : word -> list phdr -> list span.
+Variable large_text : phdr -> bool.
+Variable bind_segment : bool -> option (word * word) -> proc -> file -> word -> list phdr -> phdr -> option (word * word).
+Variable publish_spans : proc -> list span -> unit.
+Definition interpreter_ranges parse_file node img headers :=
+  field <- get borrow_word tt ;;
+  match find (fun h => eq (field kind h) 3) headers with
+  | None => Native.Promise_return (@nil span)
+  | Some h =>
+    off <- get offset h ;; size <- get file_size h ;; read <- get prefix tt ;;
+    Native.Promise_bind (fun _ => read node (add off size)) (fun raw => Native.Export (
+      name <- Native.String_substring raw off (sub size 1) ;; found <- get lookup ("/"%string,name) ;;
+      match found with None => err <- get vfs_error 2 ;; Native.Promise_fail err
+      | Some n => Native.Promise_map (fun _ => parse_file n) (fun parsed => Native.Export (
+        let 'Native.Quintuple _ _ _ _ items := parsed in base <- get interpreter_base img ;;
+        Native.Return (ranges_for base items))) end)) end.
+Definition load_program p node := Native.Export (
+  parse_file <- get parse tt ;;
+  Native.Promise_bind (fun _ => parse_file node) (fun parsed => Native.Export (
+    let 'Native.Quintuple etype entry _ _ headers := parsed in
+    attempted <- Native.New_reference false ;; candidates <- Native.New_reference (candidates_for etype headers) ;;
+    previous <- Native.New_reference (@None (word * (word * word))) ;;
+    read <- Native.New_callback4 (fun _ => read_segment
+      (fun prior bias => bind_segment true prior p node bias headers) p node attempted candidates previous) ;;
+    key <- get reader_key tt ;; scope <- get scoped tt ;;
+    Native.Promise_bind_entry (fun _ => Native.Export (
+      Native.Promise_catch (fun _ => Native.Export (Native.tail_invoke (fun _ =>
+        scope key (Some read) (fun _ => load p node)))) (fun ex => Native.Export (
+        created <- Native.Read_reference attempted ;;
+        _ <- (if created then Native.tail_invoke (fun _ => drop p) else Native.Return tt) ;;
+        Native.Promise_fail ex)))) (fun img => Native.Export (
+      start <- get program_entry img ;; let bias := sub start entry in
+      main <-! ranges_for bias headers ;;
+      Native.Promise_bind_entry (fun _ => Native.Export (interpreter_ranges parse_file node img headers))
+        (fun other => Native.Export (
+          _ <-! publish_spans p (List.app main other) ;; early <- Native.Read_reference previous ;;
+          _ <- (match early with Some _ => Native.Return tt | None =>
+            match find large_text headers with None => Native.Return tt | Some h =>
+              _ <-! bind_segment false None p node bias headers h ;; Native.Return tt end end) ;;
+          Native.Promise_return img))))))).
+End Loader.
+Definition main := (install_segment, copy_space, load_program).
 Verification Properties "first_segment_keeps_translation" Invariants "gap_stops_at_second_segment" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

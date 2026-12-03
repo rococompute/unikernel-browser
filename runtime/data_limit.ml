@@ -88,37 +88,11 @@ module Browser_data = struct
 
   let providers loader lookup stack claim =
     let load,setup = Kernel_exec_elf.providers loader lookup stack claim in
-    let load p node = Lwt.bind (Elf.parse node) (fun (etype,entry,_,_,headers) ->
-      let attempted = ref false in
-      (* The segment reader receives file offsets, not a program header.
-         Require an unambiguous match before using its virtual address. *)
-      let candidates = ref (Browser_spans.candidates elf etype headers) in
-      let previous = ref None in
-      let read = Browser_elf.read_segment
-        (fun previous bias h -> install_segment ~deferred:true ?previous p node bias headers h)
-        p node attempted candidates previous in
-      let load_image () = Lwt.with_value Elf.segment_reader (Some read) (fun () -> load p node) in
-      let failed exn =
-        (* An invalid interpreter can fail after the main segment was read.
-           Only the early path creates a root in this previously empty space. *)
-        if !attempted then drop_space p;
-        Lwt.fail exn in
-      Lwt.bind (Lwt.catch load_image failed) (fun image ->
-        let main = elf_ranges (image.Elf.prog_entry-entry) headers in
-        let interp = List.find_opt (fun (h:Elf.phdr) -> h.typ = 3) headers in
-        let ranges = match interp with
-          | None -> Lwt.return []
-          | Some h ->
-            Lwt.bind (Elf.head node (h.off+h.filesz)) (fun raw ->
-              let name = String.sub raw h.off (h.filesz-1) in
-              match Vfs.lookup ~cwd:"/" name with
-              | None -> Lwt.fail (Vfs.Err 2)
-              | Some n -> Lwt.map (fun (_,_,_,_,ph) -> elf_ranges image.Elf.interp_base ph) (Elf.parse n)) in
-        Lwt.map (fun other -> (get p).vm <- new_vm (of_list (main @ other));
-          if !previous = None then Option.iter (fun h ->
-            ignore (install_segment ~deferred:false p node (image.Elf.prog_entry-entry) headers h))
-            (List.find_opt (large_segment 5) headers);
-          image) ranges)) in
+    let load = Browser_elf.load_program load drop_space (Browser_spans.candidates elf)
+      elf_ranges (large_segment 5)
+      (fun deferred previous p node bias headers h ->
+        install_segment ~deferred ?previous p node bias headers h)
+      (fun p spans -> (get p).vm <- new_vm (of_list spans)) in
     load,setup
 
   let forget_inheritance proc lo hi =
