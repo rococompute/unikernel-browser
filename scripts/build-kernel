@@ -37,89 +37,77 @@ with (build / "kykeon-build.lock").open("a") as lock:
     # Derive the browser scheduler from Kykeon's checked action interpreter.
     scheduler = build / "scheduler-source"
     scheduler.mkdir(exist_ok=True)
-    for module in ("kernel_runtime", "kernel_policy"):
-        for suffix in ("soma", "exp"):
-            path = source.parent / "soma" / f"{module}.{suffix}"
-            shutil.copy2(path, scheduler / path.name)
-    shutil.copy2(project / "soma/browser_scheduler_native.definition", scheduler)
-    subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
-                    str(project / "soma/browser_scheduler.patch")], cwd=scheduler, check=True)
-    policy = scheduler / "kernel_runtime.soma"
-    extracted = build / "browser_scheduler"
-    subprocess.run([*opam, soma, "verify", policy], check=True)
-    subprocess.run([*opam, soma, "extract", policy, "-o", extracted], check=True,
-                   env={**os.environ, "SOMA_OCAML_BINDINGS_MODULE": "Browser_scheduler_bindings"})
-    for suffix in ("ml", "mli"):
-        shutil.copy2(extracted / f"prog.{suffix}", tree / f"lx/kernel_runtime.{suffix}")
-    shutil.copy2(extracted / "browser_scheduler_bindings.ml", tree / "lx")
-    for suffix in ("soma", "exp", "definition"):
-        filename = "boot_outer_logging" + ("_native" if suffix == "definition" else "") + "." + suffix
-        shutil.copy2(source.parent / "soma" / filename, scheduler / filename)
-    subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
-                    str(project / "soma/boot_logging.patch")], cwd=scheduler, check=True)
-    logging = scheduler / "boot_outer_logging.soma"
-    extracted = build / "boot_outer_logging"
-    subprocess.run([*opam, soma, "verify", logging], check=True)
-    subprocess.run([*opam, soma, "extract", logging, "-o", extracted], check=True)
+    def stage(names, directory):
+        for name in names:
+            shutil.copy2(directory / name, scheduler / name)
+
+    def overlay(name):
+        subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "soma" / name)],
+                       cwd=scheduler, check=True)
+
+    def extract(policy, name, bindings=None):
+        destination = build / name
+        env = {**os.environ, "SOMA_OCAML_BINDINGS_MODULE": bindings} if bindings else os.environ
+        subprocess.run([*opam, soma, "verify", policy], check=True)
+        subprocess.run([*opam, soma, "extract", policy, "-o", destination], check=True, env=env)
+        return destination
+
+    def publish_policy(extracted, module, bindings):
+        for suffix in ("ml", "mli"):
+            shutil.copy2(extracted / f"prog.{suffix}", tree / f"lx/{module}.{suffix}")
+        shutil.copy2(extracted / (bindings + ".ml"), tree / "lx")
+
+    upstream = source.parent / "soma"
+    local = project / "soma"
+    stage(("kernel_runtime.soma", "kernel_runtime.exp", "kernel_policy.soma", "kernel_policy.exp"), upstream)
+    stage(("browser_scheduler_native.definition",), local)
+    overlay("browser_scheduler.patch")
+    extracted = extract(scheduler / "kernel_runtime.soma", "browser_scheduler", "Browser_scheduler_bindings")
+    publish_policy(extracted, "kernel_runtime", "browser_scheduler_bindings")
+
+    stage(("boot_outer_logging.soma", "boot_outer_logging.exp", "boot_outer_logging_native.definition"), upstream)
+    overlay("boot_logging.patch")
+    extracted = extract(scheduler / "boot_outer_logging.soma", "boot_outer_logging")
     shutil.copy2(extracted / "boot_outer_logging.assembly", tree / "boot_outer_logging.ml")
+
     # Extend the published tty with Kykeon's exact terminal and screen record layouts.
-    for name in ("tty_screen_storage.definition", "tty_stream_storage.definition"):
-        shutil.copy2(source.parent / "soma" / name, scheduler / name)
-    for name in ("browser_tty.soma", "browser_tty.exp", "browser_tty_native.definition"):
-        shutil.copy2(project / "soma" / name, scheduler / name)
-    tty = scheduler / "browser_tty.soma"
-    extracted = build / "browser_tty"
-    subprocess.run([*opam, soma, "verify", tty], check=True)
-    subprocess.run([*opam, soma, "extract", tty, "-o", extracted], check=True)
+    stage(("tty_screen_storage.definition", "tty_stream_storage.definition"), upstream)
+    stage(("browser_tty.soma", "browser_tty.exp", "browser_tty_native.definition"), local)
+    extracted = extract(scheduler / "browser_tty.soma", "browser_tty")
     with (tree / "lx/tty.ml").open("a") as module:
         module.write("\n" + (extracted / "browser_tty.assembly").read_text())
-    # Apply the browser's scope rule before extracting Kykeon's guest layout.
-    for filename in ("guest_layout.soma", "guest_layout.exp", "guest_layout_native.definition"):
-        shutil.copy2(source.parent / "soma" / filename, scheduler / filename)
-    subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
-                    str(project / "soma/guest_layout.patch")], cwd=scheduler, check=True)
-    guest_layout = scheduler / "guest_layout.soma"
-    extracted = build / "guest_layout"
-    subprocess.run([*opam, soma, "verify", guest_layout], check=True)
-    subprocess.run([*opam, soma, "extract", guest_layout, "-o", extracted], check=True,
-                   env={**os.environ, "SOMA_OCAML_BINDINGS_MODULE": "Guest_layout_bindings"})
+
+    stage(("guest_layout.soma", "guest_layout.exp", "guest_layout_native.definition"), upstream)
+    overlay("guest_layout.patch")
+    extracted = extract(scheduler / "guest_layout.soma", "guest_layout", "Guest_layout_bindings")
     for suffix, destination in (("assembly", "ml"), ("assembly-interface", "mli")):
         shutil.copy2(extracted / f"guest_layout.{suffix}", tree / f"lx/guest_layout.{destination}")
     shutil.copy2(extracted / "guest_layout_bindings.ml", tree / "lx")
-    # Allow the browser file reader to supply a frame before the ordinary page lookup.
-    for filename in ("kernel_shared_maps.soma", "kernel_shared_maps.exp", "kernel_shared_maps_native.definition",
-                     "kernel_objects_native.definition", "kernel_proc_layout_native.definition"):
-        shutil.copy2(source.parent / "soma" / filename, scheduler / filename)
-    subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
-                    str(project / "soma/file_page_lookup.patch")], cwd=scheduler, check=True)
-    shared_maps = scheduler / "kernel_shared_maps.soma"
-    extracted = build / "kernel_shared_maps"
-    subprocess.run([*opam, soma, "verify", shared_maps], check=True)
-    subprocess.run([*opam, soma, "extract", shared_maps, "-o", extracted], check=True,
-                   env={**os.environ, "SOMA_OCAML_BINDINGS_MODULE": "Kernel_shared_maps_bindings"})
-    for suffix in ("ml", "mli"):
-        shutil.copy2(extracted / f"prog.{suffix}", tree / f"lx/kernel_shared_maps.{suffix}")
-    shutil.copy2(extracted / "kernel_shared_maps_bindings.ml", tree / "lx")
-    for filename in ("elf_root_runtime.soma", "elf_root_runtime.exp", "elf_root_native.definition",
-                     "elf_publication.definition", "elf_claim_publication.definition", "elf_header_publication.definition",
-                     "elf_layout_native.definition", "elf_segments.soma", "elf_segments.exp",
-                     "elf_segments_native.definition", "vfs_storage_native.definition"):
-        shutil.copy2(source.parent / "soma" / filename, scheduler / filename)
-    subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
-                    str(project / "soma/elf_reader.patch")], cwd=scheduler, check=True)
-    elf_root = scheduler / "elf_root_runtime.soma"
-    extracted = build / "browser_elf_root"
-    subprocess.run([*opam, soma, "verify", elf_root], check=True)
-    subprocess.run([*opam, soma, "extract", elf_root, "-o", extracted], check=True)
+
+    stage(("kernel_shared_maps.soma", "kernel_shared_maps.exp", "kernel_shared_maps_native.definition",
+           "kernel_objects_native.definition", "kernel_proc_layout_native.definition"), upstream)
+    overlay("file_page_lookup.patch")
+    extracted = extract(scheduler / "kernel_shared_maps.soma", "kernel_shared_maps", "Kernel_shared_maps_bindings")
+    publish_policy(extracted, "kernel_shared_maps", "kernel_shared_maps_bindings")
+
+    stage(("elf_root_runtime.soma", "elf_root_runtime.exp", "elf_root_native.definition",
+           "elf_publication.definition", "elf_claim_publication.definition", "elf_header_publication.definition",
+           "elf_layout_native.definition", "elf_segments.soma", "elf_segments.exp",
+           "elf_segments_native.definition", "vfs_storage_native.definition"), upstream)
+    overlay("elf_reader.patch")
+    extracted = extract(scheduler / "elf_root_runtime.soma", "browser_elf_root")
     shutil.copy2(extracted / "elf_root_runtime.assembly", tree / "lx/elf.ml")
-    compiled = ["browser_scheduler_bindings"]
+
+    stage(("elf_stack.soma", "elf_stack.exp"), upstream)
+    stage(("browser_stack_native.definition",), local)
+    overlay("elf_stack.patch")
+    extracted = extract(scheduler / "elf_stack.soma", "browser_elf_stack", "Browser_stack_bindings")
+    publish_policy(extracted, "elf_stack", "browser_stack_bindings")
+
+    compiled = ["browser_scheduler_bindings", "browser_stack_bindings"]
     for name in policies:
-        policy = project / "soma" / f"{name}.soma"
-        extracted = build / name
-        subprocess.run([*opam, soma, "verify", policy], check=True)
         bindings = name + "_bindings"
-        subprocess.run([*opam, soma, "extract", policy, "-o", extracted], check=True,
-                       env={**os.environ, "SOMA_OCAML_BINDINGS_MODULE": bindings.capitalize()})
+        extracted = extract(local / (name + ".soma"), name, bindings.capitalize())
         if name == "browser_disk":
             blk = tree / "lx/blk.ml"
             text = blk.read_text()

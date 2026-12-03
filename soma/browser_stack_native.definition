@@ -1,0 +1,3 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+OCaml Native Primitive vdso_address : unit -> PrimInt63.int := "browser_vdso_address" Noalloc.

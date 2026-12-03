@@ -188,17 +188,3 @@
  
  value lx_set_bounds(value lo, value hi)
  {
---- a/lx/elf_stack.ml
-+++ b/lx/elf_stack.ml
-@@ -584,8 +584,10 @@
- 
- (** val hwcap : Uint63.t **)
- 
-+(* EL0 cannot read CPU identification registers without MRS emulation. *)
- let hwcap =
--  fold_left (fun bits shift0 -> lor0 bits (lsl0 (Uint63.of_int (1)) shift0))
-+  fold_left (fun bits shift0 ->
-+    if shift0 = Uint63.of_int 11 then bits else lor0 bits (lsl0 (Uint63.of_int (1)) shift0))
-     ((Uint63.of_int (0)) :: ((Uint63.of_int (1)) :: ((Uint63.of_int (3)) :: ((Uint63.of_int (4)) :: ((Uint63.of_int (5)) :: ((Uint63.of_int (6)) :: ((Uint63.of_int (7)) :: ((Uint63.of_int (8)) :: ((Uint63.of_int (9)) :: ((Uint63.of_int (10)) :: ((Uint63.of_int (11)) :: ((Uint63.of_int (12)) :: ((Uint63.of_int (13)) :: ((Uint63.of_int (14)) :: ((Uint63.of_int (15)) :: ((Uint63.of_int (16)) :: ((Uint63.of_int (17)) :: ((Uint63.of_int (20)) :: ((Uint63.of_int (21)) :: ((Uint63.of_int (23)) :: ((Uint63.of_int (24)) :: ((Uint63.of_int (25)) :: ((Uint63.of_int (26)) :: ((Uint63.of_int (27)) :: ((Uint63.of_int (28)) :: ((Uint63.of_int (29)) :: []))))))))))))))))))))))))))
-     (Uint63.of_int (0))
- 

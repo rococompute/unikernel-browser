@@ -1,0 +1,45 @@
+--- a/elf_stack.soma
++++ b/elf_stack.soma
+@@ -7,0 +8 @@
++Import browser_stack_native.
+@@ -18 +19 @@
+- 10%uint63;11%uint63;12%uint63;13%uint63;14%uint63;15%uint63;16%uint63;17%uint63;
++ 10%uint63;12%uint63;13%uint63;14%uint63;15%uint63;16%uint63;17%uint63;
+@@ -26,0 +28 @@
++ | Stack_auxv (next : PrimInt63.int -> action I)
+@@ -38 +40 @@
+-Arguments Stack_image {I} _ _ _. Arguments Stack_word {I} _ _ _.
++Arguments Stack_image {I} _ _ _. Arguments Stack_word {I} _ _ _. Arguments Stack_auxv {I} _.
+@@ -45,2 +47,2 @@
+-Definition auxv phdr phnum interp entry random execfn platform :=
+- [(3%uint63,phdr);(4%uint63,56%uint63);(5%uint63,phnum);(6%uint63,4096%uint63);(7%uint63,interp);(8%uint63,0%uint63);
++Definition stack_auxv vdso phdr phnum interp entry random execfn platform :=
++ [(33%uint63,vdso);(3%uint63,phdr);(4%uint63,56%uint63);(5%uint63,phnum);(6%uint63,4096%uint63);(7%uint63,interp);(8%uint63,0%uint63);
+@@ -49,0 +52,3 @@
++Definition auxv phdr phnum interp entry random execfn platform := Native.Export (
++  Native.Bind (Native.Call_callback vdso_address tt) (fun address =>
++    Native.Return (stack_auxv address phdr phnum interp entry random execfn platform))).
+@@ -75,2 +80,2 @@
+-    let values := words argc argv envp (auxv phdr phnum interp entry random execfn platform) in
+-    Stack_words base (aligned_pointer pointer values) 0%uint63 values))))
++    Stack_auxv (fun vdso => let values := words argc argv envp (stack_auxv vdso phdr phnum interp entry random execfn platform) in
++    Stack_words base (aligned_pointer pointer values) 0%uint63 values)))))
+@@ -103,0 +109 @@
++  | Stack_auxv next => Native.Bind (Native.Call_callback vdso_address tt) (fun address => Native.Return (Native.Continue (next address)))
+@@ -113 +119 @@
+-Verification Properties "auxv_ends_with_null_entry; completed_words_keep_stack_mapping; empty_argv_moves_to_fields; empty_aux_flattening; empty_environment_moves_to_argv; empty_word_count; finished_stack_stable; original_stack_size_retained; stack_failure_raises_native_exception; stack_poke_precedes_exact_continuation"
++Verification Properties "auxv_ends_with_null_entry; auxv_starts_with_vdso; userspace_cpuid_is_disabled; completed_words_keep_stack_mapping; empty_argv_moves_to_fields; empty_aux_flattening; empty_environment_moves_to_argv; empty_word_count; finished_stack_stable; original_stack_size_retained; stack_failure_raises_native_exception; stack_poke_precedes_exact_continuation"
+--- a/elf_stack.exp
++++ b/elf_stack.exp
+@@ -21,2 +21,2 @@
+-Theorem auxv_ends_with_null_entry : forall phdr phnum interp entry random execfn platform,
+- last (auxv phdr phnum interp entry random execfn platform) (1%uint63,1%uint63) = (0%uint63,0%uint63).
++Theorem auxv_ends_with_null_entry : forall vdso phdr phnum interp entry random execfn platform,
++ last (stack_auxv vdso phdr phnum interp entry random execfn platform) (1%uint63,1%uint63) = (0%uint63,0%uint63).
+@@ -32,0 +33,6 @@
++
++Theorem auxv_starts_with_vdso : forall vdso phdr phnum interp entry random execfn platform,
++  hd_error (stack_auxv vdso phdr phnum interp entry random execfn platform) = Some (33%uint63,vdso).
++Proof. reflexivity. Qed.
++Theorem userspace_cpuid_is_disabled : PrimInt63.land hwcap 2048%uint63 = 0%uint63.
++Proof. reflexivity. Qed.
