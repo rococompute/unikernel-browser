@@ -106,12 +106,7 @@ module Browser_credentials = struct
   let private_frame = Browser_frames.private_frame (Members.mem snapshotted) hvm_page
 
   let snapshot_private_pages = Browser_frames.snapshot_private_pages
-    (Members.mem snapshotted) hvm_page
-    (fun high shared -> high.high_state <- {high.high_state with Memory.space_parent_pages=shared})
-    (fun child high shared_count ->
-      if !trace then Logs.info (fun m -> m "fork snapshot pid=%d private=%d shared=%d free_chunks=%d"
-        (ids child).global (Hashtbl.length high.high_state.Memory.space_pages)
-        shared_count (free_frame_chunks ())))
+    (Members.mem snapshotted) hvm_page trace (fun p -> (ids p).global) Logs.info
 
   let fork_in_namespace th flags stack ptid tls ctid =
     (* Kykeon's fallback borrows the parent image until child exit or exec.

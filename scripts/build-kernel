@@ -69,11 +69,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
             if text.count(anchor) != 1:
                 sys.exit("Kykeon block publication changed")
             blk.write_text(text.replace(anchor, (extracted / "browser_disk.assembly").read_text() + "\n" + anchor))
-            manifest = (extracted / "native_callables.manifest").read_text().splitlines()
             products = {}
-            for entry in manifest[1:]:
-                filename = shlex.split(entry)[3]
-                products[filename] = filename
         elif name == "browser_abi":
             products = {bindings + ".ml": bindings + ".ml"}
         elif name == "browser_identity":
@@ -89,6 +85,11 @@ with (build / "kykeon-build.lock").open("a") as lock:
             products = {f"prog.{suffix}": f"{name}.{suffix}" for suffix in ("ml", "mli")}
         if name in ("browser_unix_io", "browser_frames"):
             products[bindings + ".ml"] = bindings + ".ml"
+        if name in ("browser_frames", "browser_disk"):
+            manifest = (extracted / "native_callables.manifest").read_text().splitlines()
+            for entry in manifest[1:]:
+                filename = shlex.split(entry)[3]
+                products[filename] = filename
         compiled.extend(Path(path).stem for path in products.values() if path.endswith(".ml"))
         for artifact, destination in products.items():
             shutil.copy2(extracted / artifact, tree / "lx" / destination)

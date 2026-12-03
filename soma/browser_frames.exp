@@ -18,3 +18,10 @@ Proof.
   intros. unfold snapshot_plan.
   destruct (lt start low), (le high start); reflexivity.
 Qed.
+
+Theorem low_snapshot_keeps_parent_table : forall A (table : A),
+  shared_table (add 1 0) table = Some table.
+Proof. reflexivity. Qed.
+Theorem no_shared_frames_clears_parent_table : forall A (table : A),
+  shared_table 0 table = None.
+Proof. reflexivity. Qed.

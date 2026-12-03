@@ -46,3 +46,14 @@ OCaml Native External Value copy_run : word -> word -> word -> word -> word := "
 OCaml Native External Value find_run : word -> word -> option (word * word) := "Browser_abi_bindings.Browser_abi_native.low_run".
 OCaml Native External Value low_count : word -> word := "Browser_abi_bindings.Browser_abi_native.low_count".
 OCaml Native External Value add_shared : pages -> word -> word -> unit := "Hashtbl.add".
+OCaml Native Copy with_parent : space_state pages -> option pages -> space_state pages := "space_parent_pages".
+OCaml Native Set publish_high : high -> space_state pages -> unit := "high_state".
+OCaml Native External Type formatter := "Format.formatter".
+OCaml Native External Type tags := "Logs.Tag.set".
+OCaml Native External Type format4 (A : Type; B : Type; C : Type; D : Type) := "format4".
+Local Abbreviation fmt := (format4 (word -> word -> word -> word -> unit) formatter unit unit).
+OCaml Native Callable snapshot_format Optional header tags :=
+  forall (header : option string) (tags : option tags), fmt -> word -> word -> word -> word -> unit.
+OCaml Native External Callback print_snapshot : snapshot_format -> word -> word -> word -> word -> unit :=
+  "Fun.id" With "fork snapshot pid=%d private=%d shared=%d free_chunks=%d" After 1.
+OCaml Native External Value free_chunks : unit -> word := "Browser_abi_bindings.Browser_abi_native.free_frame_chunks".
