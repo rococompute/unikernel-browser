@@ -608,3 +608,9 @@ A prototype cleared each eligible identity-mapped allocation once before publish
 | Repeat, 24 timings per case | 359.2 / 355.4 / 344.5 ms | 351.3 / 349.7 / 347.7 ms |
 
 In the repeat, prototype peak footprints were 621.0 and 524.8 MiB against 990.5 and 960.4 MiB for Apple. Combining the change with batched archive-page checks took 360.9 and 352.2 ms. Neither change recovered the initial timing improvement in that batch. The release retains its existing allocator. All 350 launches passed under the CSV prefixes `anononce-` and `anonrepeat-`.
+
+### Release variability across matched comparisons
+
+Eighteen completed comparisons from `leafcheck-` through `anonrepeat-` ran the same release kernel and preloaded Apple control. Each platform contributed 384 timing runs per workload. Taking the median across the 18 within-batch percentage differences puts Kykeon 1.14% slower for the screenshot and 4.46% slower for DOM. Seven batches met the 1% timing target for the screenshot, three for DOM, and one for both. Pooling all runs puts the screenshot's 90th percentile at 614.6 ms for Kykeon and 431.1 ms for Apple. The corresponding DOM values were 459.8 and 437.8 ms.
+
+Of the 384 release screenshots, 85 exceeded 500 ms. The median was 610.8 ms in those runs and 402.9 ms in the other 299. Every run logged four renderer OOM-score adjustment attempts and ten D-Bus object-proxy errors before the verified frame. Relative to the first Chromium error, the last renderer adjustment came at 151.9 versus 150.1 ms, and the last D-Bus object-proxy error at 237.7 versus 235.1 ms, in the slower and faster groups. Those intervals differed by less than 3 ms between groups despite a 207.9 ms difference in median frame time. These timestamps cover the logged interval, excluding both browser work before the first error and presentation after the last.
