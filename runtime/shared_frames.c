@@ -87,6 +87,23 @@ static int snap_equal(const uint64_t *a, const uint64_t *b)
 
 static uint64_t snap_hash(const uint64_t *data);
 
+static int snapshot_is_zero(const uint64_t *data)
+{
+    unsigned count = 4096 / 64, bits;
+    __asm__ volatile (
+        "movi v0.16b, #0\n movi v1.16b, #0\n"
+        "movi v2.16b, #0\n movi v3.16b, #0\n"
+        "1: ldp q4, q5, [%[data]], #32\n ldp q6, q7, [%[data]], #32\n"
+        "orr v0.16b, v0.16b, v4.16b\n orr v1.16b, v1.16b, v5.16b\n"
+        "orr v2.16b, v2.16b, v6.16b\n orr v3.16b, v3.16b, v7.16b\n"
+        "subs %w[n], %w[n], #1\n b.ne 1b\n"
+        "orr v0.16b, v0.16b, v1.16b\n orr v2.16b, v2.16b, v3.16b\n"
+        "orr v0.16b, v0.16b, v2.16b\n umaxv b0, v0.16b\n umov %w[result], v0.b[0]"
+        : [data]"+&r"(data), [n]"+&r"(count), [result]"=r"(bits)
+        : : "v0","v1","v2","v3","v4","v5","v6","v7","cc","memory");
+    return bits == 0;
+}
+
 static uint64_t snap_sample(const uint64_t *data)
 {
     uint64_t hash = 0;
@@ -742,9 +759,7 @@ static value snapshot_page(value parent, value child, value address, value prior
         hash = snap_sample(data);
         is_zero = 0;
         if (!hash) {
-            uint64_t bits = 0;
-            for (size_t i = 0; i < 512; ++i) bits |= data[i];
-            is_zero = bits == 0;
+            is_zero = snapshot_is_zero(data);
         }
     }
     uintptr_t frame;
@@ -829,6 +844,41 @@ value browser_inherit_text(value parent, value child)
     return Val_true;
 }
 
+/* A low identity-mapped run can share equal immutable archive pages without
+ * repeating page-table and origin-band lookups for every leaf. */
+static size_t snapshot_archive_band(uintptr_t parent, uintptr_t child,
+                                    uintptr_t page, uintptr_t stop)
+{
+    if (page < lx_lo || stop > lx_hi || stop - page < 8 * 4096) return 0;
+    const uintptr_t *origin = origin_slot(page, 0);
+    if (!origin || !*origin) return 0;
+    size_t count = leaf_run(page, stop);
+    if (count < 8 || !open_snapshot_disk()) return 0;
+    uintptr_t offset = *origin - 1;
+    const uint8_t *file = archive_bytes(disk_handle, offset, count * 4096);
+    if (!file) return 0;
+    const uint64_t *src = pgt_slot((uint64_t *)parent, page, 1);
+    if (!src) return 0;
+    uint64_t mask = PG_ADDR_MASK | PG_EL0 | PG_RO | PG_UXN | FILE_PAGE | 3;
+    uintptr_t *record = low_slot(child, page, 1);
+    uint64_t *dst = pgt_slot((uint64_t *)child, page, 1);
+    if (!record || !dst) return 0;
+    size_t i = 0;
+    while (i < count) {
+        uintptr_t va = page + i * 4096;
+        const uint8_t *bytes = file + i * 4096;
+        if (origin[i] != offset + i * 4096 + 1 || record[i] ||
+            (src[i] & mask) != (va | PG_EL0 | PG_PAGE) ||
+            !snap_equal((const uint64_t *)bytes, (const uint64_t *)va)) break;
+        uint64_t attrs = (src[i] & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+        dst[i] = ((uintptr_t)bytes & 4095) ? attrs : attrs | (uintptr_t)bytes | PG_PAGE;
+        record[i] = ((offset + i * 4096) << 1) | 1;
+        ++i;
+    }
+    snap_root_for(child, 0)->low_count += i;
+    return i;
+}
+
 /* Stop at the first exceptional page so the ordinary private-copy path
  * can handle it. A failed allocation aborts the entire fork. */
 value browser_snapshot_run(value parent, value child, value first, value end)
@@ -849,6 +899,11 @@ value browser_snapshot_run(value parent, value child, value first, value end)
             size_t count = 1;
             while (count < limit && records[count]) ++count;
             page += 4096 * count;
+            continue;
+        }
+        size_t borrowed = snapshot_archive_band(Long_val(parent), Long_val(child), page, stop);
+        if (borrowed) {
+            page += borrowed * 4096;
             continue;
         }
         long result = Long_val(browser_snapshot_page(parent, child, Val_long(page), Val_long(0)));
