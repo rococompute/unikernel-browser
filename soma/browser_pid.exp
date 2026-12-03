@@ -1,0 +1,4 @@
+Theorem init_has_local_id_one : is_init 1%uint63 = true.
+Proof. reflexivity. Qed.
+Theorem other_pid_is_not_init : forall n, eq n 1%uint63 = false -> is_init n = false.
+Proof. intros. exact H. Qed.

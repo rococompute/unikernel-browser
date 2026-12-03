@@ -1,0 +1,74 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String List Bool.
+Import browser_frames_native browser_wait_native browser_pid_native.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Definition eq := PrimInt63.eqb.
+Definition is_init n := eq n 1.
+Definition ids (lookup : proc -> option pid) p := Native.Export (
+  match lookup p with Some id => Native.Return id | None =>
+    st <- get process_view p ;; global <- get process_id st ;; make <- get host tt ;; Native.Return (make global) end).
+Section Namespace.
+Variable identify : proc -> pid.
+Definition visible_id p other := Native.Export (
+  id <-! identify p ;; receiver <- get space_of id ;; sender <- get space_of other ;;
+  global <- get global_id other ;; local <- get local_id other ;; prior <- get ancestors_of other ;;
+  same <- get same_space tt ;; resolve <- get translate tt ;; Native.Return (resolve same receiver sender global local prior)).
+Definition tid (lookup : thread -> option word) th := Native.Export (
+  match lookup th with Some n => Native.Return n | None =>
+    p <- get owner th ;; id <-! identify p ;; get local_id id end).
+Definition threads p := Native.Export (
+  st <- get process_view p ;; items <- get children st ;; field <- get (borrow thread bool) tt ;;
+  Native.Return (fold_left (fun n t => if field alive t then PrimInt63.add n 1 else n) items 0)).
+Variable table : Native.table word proc.
+Variable visible : proc -> pid -> word.
+Definition local_child parent local := Native.Export (
+  visit <- Native.lexical_callback3 (fun global child found =>
+    st <- get process_view child ;; ppid <- get ppid st ;; id <-! identify parent ;; n <- get global_id id ;;
+    if eq ppid n && eq (visible parent (identify child)) local then Native.Return (Some global) else Native.Return found) ;;
+  fold <- get fold_id tt ;; Native.tail_invoke (fun _ => fold visit table None)).
+Definition inherit_child pending (lookup : proc -> option namespace) (attach : proc -> namespace -> unit)
+    (record : proc -> pid -> unit) (create : option proc -> proc) parent := Native.Export (
+  child <-! create parent ;; read <- get get_pending tt ;; ctx <-! read pending ;;
+  _ <- (match parent with None => Native.Return tt | Some p =>
+    let inherit := fun _ : unit => match lookup p with None => Native.Return tt | Some ns => Native.tail_invoke (fun _ => attach child ns) end in
+    match ctx with Some (Native.Triple creator ns new_pid) =>
+      same <- get same_proc tt ;; if same p creator then _ <-! attach child ns ;;
+        id <-! identify p ;; space <- get space_of id ;; ancestors <- get ancestors_of id ;;
+        st <- get process_view child ;; n <- get process_id st ;; assign <- get allocate_id tt ;;
+        file <- get (borrow (word * string) node) tt ;;
+        identity <-! assign n space ancestors new_pid (fun _ => file new_file (33060,""%string)) ;;
+        match identity with None => Native.Return tt | Some next => Native.tail_invoke (fun _ => record child next) end
+      else inherit tt | None => inherit tt end end) ;; Native.Return child).
+Definition retire (base : proc -> word -> unit) p status := Native.Export (
+  id <-! identify p ;; space <- get space_of id ;;
+  _ <- (match space with None => Native.Return tt | Some ns =>
+    st <- get process_view p ;; status <- get status_of st ;; match status with Some _ => Native.Return tt | None =>
+      local <- get local_id id ;; each <- get iter tt ;;
+      if is_init local then same <- get same_proc tt ;;
+        visit <- Native.New_callback2 (fun _ (_ : word) child =>
+          if negb (same child p) && PrimInt63.ltsb 0 (visible p (identify child)) then
+            Native.tail_invoke (fun _ => base child 9) else Native.Return tt) ;;
+        Native.tail_invoke (fun _ => each visit table)
+      else same <- get same_space tt ;; search <- Native.lexical_callback3 (fun (_ : word) candidate found =>
+        other <-! identify candidate ;; space <- get space_of other ;;
+        match space with Some s => if same s ns then n <- get local_id other ;;
+          if is_init n then g <- get global_id other ;; Native.Return (Some g) else Native.Return found
+          else Native.Return found | None => Native.Return found end) ;;
+        fold <- get fold_id tt ;; init <-! fold search table None ;;
+        match init with None => Native.Return tt | Some next =>
+          global <- get global_id id ;; adopt <- Native.New_callback2 (fun _ (_ : word) child =>
+            st <- get process_view child ;; parent <- get ppid st ;;
+            if eq parent global then updated <- get with_parent_id (st,next) ;; get publish_state (child,updated)
+            else Native.Return tt) ;; Native.tail_invoke (fun _ => each adopt table) end end end) ;;
+  Native.tail_invoke (fun _ => base p status)).
+End Namespace.
+Definition main := (ids,visible_id,tid,threads,local_child,inherit_child,retire).
+Verification Properties "init_has_local_id_one" Invariants "other_pid_is_not_init"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

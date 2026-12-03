@@ -1,0 +1,30 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import browser_frames_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation state := (process_state (Native.table word fd) thread (wakeup unit) window high (Native.table word string)).
+OCaml Native External Type pid := "Browser_identity.Layout.pid".
+OCaml Native External Type namespace := "Browser_identity.Layout.ns".
+OCaml Native External Type pid_space := "Browser_identity.Layout.pid_space".
+OCaml Native External Type node := "Vfs.node".
+OCaml Native Get local_id : pid -> word := "local".
+OCaml Native Get global_id : pid -> word := "global".
+OCaml Native Get space_of : pid -> option pid_space := "space".
+OCaml Native Get ancestors_of : pid -> list (pid_space * word) := "ancestors".
+OCaml Native Get process_id : state -> word := "proc_pid".
+OCaml Native Copy with_parent_id : state -> word -> state := "proc_ppid".
+OCaml Native Get owner : thread -> proc := "proc".
+OCaml Native Get children : state -> list thread := "proc_threads".
+OCaml Native Get alive : thread -> bool := "alive".
+OCaml Native External Value same_space : pid_space -> pid_space -> bool := "Stdlib.(==)".
+OCaml Native External Value same_proc : proc -> proc -> bool := "Stdlib.(==)".
+OCaml Native External Value host : word -> pid := "Browser_identity.host_pid".
+OCaml Native External Value translate : (pid_space -> pid_space -> bool) -> option pid_space -> option pid_space -> word -> word -> list (pid_space * word) -> word := "Browser_identity.pid_for".
+OCaml Native External Value allocate_id : word -> option pid_space -> list (pid_space * word) -> bool -> (unit -> node) -> option pid := "Browser_identity.child_pid".
+OCaml Native External Callback new_file : forall (mode : word), string -> node := "Vfs.new_file".
+OCaml Native External Type key (A : Type) := "Lwt.key".
+Local Abbreviation pending := (Native.triple proc namespace bool).
+OCaml Native External Value get_pending : key pending -> option pending := "Lwt.get".
+OCaml Native External Value fold_id : Native.callback word (Native.callback proc (Native.callback (option word) (option word))) -> Native.table word proc -> option word -> option word := "Hashtbl.fold".
+OCaml Native External Value iter : Native.callback word (Native.callback proc unit) -> Native.table word proc -> unit := "Hashtbl.iter".

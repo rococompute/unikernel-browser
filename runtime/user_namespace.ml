@@ -16,25 +16,16 @@ module Browser_userns = struct
   end)
   let members : ns Members.t = Members.create 16
   let processes : pid Members.t = Members.create 16
-  let ids p = match Members.find_opt processes p with
-    | Some id -> id
-    | None -> Browser_identity.host_pid p.process_state.Process.proc_pid
-  let pid_for receiver sender =
-    Browser_identity.pid_for (==) (ids receiver).space sender.space
-      (Browser_identity.global_pid sender) sender.local sender.ancestors
+  let ids = Browser_pid.ids (Members.find_opt processes)
+  let pid_for = Browser_pid.visible_id ids
   module Threads = Ephemeron.K1.Make(struct
     type t = thread
     let equal = (==)
     let hash t = t.tid
   end)
   let tids = Threads.create 16
-  let thread_id th = match Threads.find_opt tids th with
-    | Some tid -> tid
-    | None -> (ids th.proc).local
-  let local_child parent local =
-    Hashtbl.fold (fun global child found ->
-      if child.process_state.Process.proc_ppid = (ids parent).global &&
-         pid_for parent (ids child) = local then Some global else found) procs None
+  let thread_id = Browser_pid.tid ids (Threads.find_opt tids)
+  let local_child = Browser_pid.local_child ids procs pid_for
   let allowed_clone = Browser_identity.allowed_clone
   let boot_pid_ns = lazy (Vfs.new_file ~mode:0o100444 "")
   let pending : (proc * ns * bool) Lwt.key = Lwt.new_key ()
@@ -43,43 +34,15 @@ module Browser_userns = struct
   let initial = lazy (Vfs.new_file ~mode:0o100444 "")
   let lookup = Members.find_opt members
   let attach = Members.replace members
-  let threads p = List.fold_left (fun n t -> if t.alive then n + 1 else n)
-      0 p.process_state.Process.proc_threads
+  let threads = Browser_pid.threads
   let visible = Browser_identity.visible
 
   let make_child ?parent () =
-    let child = new_proc ?parent () in
-    (match parent, Lwt.get pending with
-     | Some p, Some (creator, ns, new_pid) when p == creator ->
-       attach child ns;
-       let parent_id = ids p in
-       Option.iter (Members.replace processes child)
-         (Browser_identity.child_pid child.process_state.Process.proc_pid parent_id.space
-            parent_id.ancestors new_pid (fun () -> Vfs.new_file ~mode:0o100444 ""))
-     | Some p, _ -> Option.iter (attach child) (lookup p)
-     | _ -> ());
-    child
+    Browser_pid.inherit_child ids pending lookup attach (Members.replace processes)
+      (fun owner -> new_proc ?parent:owner ()) parent
 end
 
 let new_proc = Browser_userns.make_child
 
 (* Namespace init owns the lifetime of every process visible inside it. *)
-let proc_exit p status =
-  let open Browser_userns in
-  let id = ids p in
-  (match id.space with
-   | Some space when p.process_state.Process.proc_status = None ->
-     if id.local = 1 then
-       Hashtbl.iter (fun _ child ->
-         if child != p && pid_for p (ids child) > 0 then proc_exit child 9) procs
-     else
-       let init = Hashtbl.fold (fun _ candidate found ->
-         let other = ids candidate in
-         match other.space with
-         | Some s when s == space && other.local = 1 -> Some other.global
-         | _ -> found) procs None in
-       Option.iter (fun parent -> Hashtbl.iter (fun _ child ->
-         if child.process_state.Process.proc_ppid = id.global then
-           child.process_state <- {child.process_state with Process.proc_ppid=parent}) procs) init
-   | _ -> ());
-  proc_exit p status
+let proc_exit = Browser_pid.retire Browser_userns.ids procs Browser_userns.pid_for proc_exit
