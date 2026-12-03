@@ -569,3 +569,16 @@ In seven diagnostic launches per workload, private fixed executable file mapping
 Six further launches checked whether the archive reader copied identical bytes back to the same low physical page. Between 58,855 and 66,866 full pages were copied per launch. Between 705 and 1,146 had an existing hint for the same archive offset. None of those hinted pages contained the expected 4 KiB at copy time. Reusing the destination on the strength of that hint would produce incorrect file contents.
 
 A separate 224-launch comparison exercised a direct syscall exception handler alone and in combination with a preconstructed handler chain. All workloads passed. Medians over 24 timing rounds were 419.2 and 450.0 ms for direct dispatch (screenshot and DOM), 439.9 and 447.8 ms for the combination, 415.5 and 449.1 ms for the release, and 410.8 and 426.6 ms for preloaded Apple. Over four separate footprint rounds, release medians were 644.7 and 533.9 MiB against 989.3 and 960.6 MiB on Apple. The CSV prefix is `directcall-`.
+
+### Reusing verified fork frames
+
+An 8,192-slot cache remembered the last immutable frame produced from a writable low physical page. Reuse required a full 4 KiB content comparison and a new reference from the child. Releasing the last reference removed the cache entry. The guest runtime checks passed with both the mapped archive and forced block extents. An additional check kept two children alive across a parent write outside the hash sample. Each saw the byte value present at its own fork. The offline JavaScript check also produced 42 and exited successfully.
+
+| Comparison | Screenshot, cache / release / preloaded Apple | Headless DOM, cache / release / preloaded Apple |
+|---|---:|---:|
+| Initial | 402.7 / 420.6 / 418.5 ms | 413.7 / 418.8 / 409.6 ms |
+| Repeat | 404.8 / 403.7 / 388.8 ms | 409.4 / 411.7 / 392.8 ms |
+
+Each comparison used 24 timings and four separate peak measurements per case and workload. Cache peaks in the repeat were 625.1 and 534.7 MiB, against 991.7 and 960.2 MiB on Apple. The initial screenshot speedup did not repeat. Expanding the cache to 65,536 slots in the first comparison gave 434.7 and 418.8 ms. Checking the sample before comparing the full page in the second gave 402.4 and 408.8 ms. Both experiments remain off the release. All 448 launches passed under the CSV prefixes `sourceframe-` and `sourcecheck-`.
+
+Two independent experiments each used 18 timings and three separate peak measurements per case and workload. Storing page descriptors inside their owning slab took 425.0 and 391.0 ms, against 406.2 and 383.9 ms for the release. Directly interpreting mapping actions took 387.4 and 389.1 ms, against 376.4 and 393.9 ms for the release. The CSV prefixes are `framemeta-` and `mapaction-`. All 252 launches passed.
