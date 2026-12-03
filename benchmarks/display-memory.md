@@ -1,5 +1,7 @@
 # Chromium time and memory on Apple M4 Pro
 
+Two comparisons of the [archive offset index used during fork](#remembering-archive-offsets-during-fork) put Kykeon within 0.7–1.6% of preloaded Apple Container for the verified screenshot and 0.3–4.5% for headless JavaScript. Kykeon used less peak physical memory for both workloads in both comparisons.
+
 The [guest scheduling comparison](#guest-scheduling-and-namespace-child-startup) at `fe23be2` measured 336.7 ms to the first verified frame on Kykeon and 317.1 ms on preloaded Apple Container. Median peak VM-process footprints were 653.7 and 990.2 MiB. An independent repeat measured a 5.7% screenshot time gap.
 
 At revision `a87c490`, a fresh Kykeon/Solo5 guest took a median 828 ms to produce a verified screenshot. Apple Container took 720 ms in a fresh Linux VM and 338 ms when the guest had preloaded browser and display files. The same host ran all three cases with one vCPU, 4 GiB of configured VM RAM, a fresh browser profile, and the same arm64 ungoogled Chromium 156.0.8078.79 binary.
@@ -491,3 +493,18 @@ A second 224-launch comparison included fresh Apple VMs and used a different ord
 | Apple Container, fresh VM | 730.6 ms | 685.6 MiB | 864.4 ms | 658.1 MiB |
 
 The 256 KiB threshold improved the screenshot median by 8.9 ms and lowered its peak footprint by 11.7 MiB in this comparison. Headless DOM took 5.3 ms longer than the 64 KiB build and used 5.1 MiB less. Relative to preloaded Apple, the 256 KiB build took 1.2% longer for the screenshot and 3.0% longer for DOM, with 36.7% and 42.4% lower peak footprint respectively. In the previous balanced comparison its gaps were 4.8% and 3.4%. The independent comparison is recorded under `zerofinal-` in the CSV.
+
+### Remembering archive offsets during fork
+
+The guest recorded file offsets in a table indexed by the low bits of a physical page number. Two pages 128 MiB apart occupied the same slot. When the second displaced the first, a later fork could allocate and copy a private snapshot even if the first page still matched the archive. Six diagnostic launches of each workload compared the displaced pages with the archive. Before the verified frame, a median 11,895 page comparisons found a match whose hint had been lost. Before DOM output the median was 26,682. These are page visits across forks and may include repeat visits to a page.
+
+The revised index allocates offset storage on the first read into each 2 MiB band. At fork, the guest still compares all 4 KiB before borrowing immutable archive data. A modified page gets a private snapshot. The initial 90-launch sweep compared the original index, a single full-size offset array, and the banded index.
+
+| Workload and comparison | Previous Kykeon | Revised Kykeon | Preloaded Apple | Revised Kykeon / Apple peak footprint |
+|---|---:|---:|---:|---:|
+| Screenshot, 20 timing rounds | 379.0 ms | 359.3 ms | 353.7 ms | 639.8 / 989.1 MiB |
+| Screenshot, 24 timing rounds | 415.0 ms | 391.0 ms | 388.5 ms | 626.6 / 990.0 MiB |
+| Headless DOM, 20 timing rounds | 391.1 ms | 381.2 ms | 380.1 ms | 533.3 / 960.2 MiB |
+| Headless DOM, 24 timing rounds | 387.2 ms | 390.0 ms | 373.4 ms | 534.1 / 960.3 MiB |
+
+The first comparison included aligned archive variants and five separate footprint rounds. The repeat used every launch order of four configurations once per workload, followed by four footprint rounds. All 564 launches across the sweep and the two comparisons passed. The revised build saved 19.7 and 24.0 ms on the screenshot. It saved 9.9 ms on DOM in the first comparison and took 2.8 ms longer in the repeat. The largest slowdown relative to preloaded Apple was 1.6% in the first comparison and 4.5% in the repeat. The CSV uses the tags `originwide-`, `origincheck-`, and `originrepeat-`.

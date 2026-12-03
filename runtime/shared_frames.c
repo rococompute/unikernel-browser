@@ -427,15 +427,25 @@ static const uint8_t *archive_bytes(uint64_t handle, uint64_t offset, size_t siz
     return (const uint8_t *)(uintptr_t)view->block_view_gpa + offset;
 }
 
-/* Weak file origins for low identity pages. A collision only discards a
- * hint. Guest writes and address reuse require a full comparison at fork. */
-#define ORIGIN_ENTRIES (1u << 15)
-struct file_origin { uintptr_t page, offset; };
-static struct file_origin file_origins[ORIGIN_ENTRIES];
+/* A recorded file offset is a hint. Address reuse and guest writes require
+ * comparing the current bytes with the archive before lending a page. Each
+ * 2 MiB band is allocated on first read and uses zero for an unknown origin. */
+#define ORIGIN_BAND_PAGES 512
+static uintptr_t **origin_bands;
 
-static struct file_origin *origin_slot(uintptr_t page)
+static uintptr_t *origin_slot(uintptr_t page, int create)
 {
-    return &file_origins[(page >> 12) % ORIGIN_ENTRIES];
+    size_t index = (page - lx_lo) / 4096;
+    if (!origin_bands && create) {
+        size_t pages = (lx_hi - lx_lo) / 4096;
+        size_t bands = (pages + ORIGIN_BAND_PAGES - 1) / ORIGIN_BAND_PAGES;
+        origin_bands = calloc(bands, sizeof(*origin_bands));
+    }
+    if (!origin_bands) return NULL;
+    uintptr_t **band = &origin_bands[index / ORIGIN_BAND_PAGES];
+    if (!*band && create)
+        *band = calloc(ORIGIN_BAND_PAGES, sizeof(**band));
+    return *band ? &(*band)[index % ORIGIN_BAND_PAGES] : NULL;
 }
 
 value browser_remember_read(value address, value file_offset, value length)
@@ -445,8 +455,11 @@ value browser_remember_read(value address, value file_offset, value length)
     if (start < lx_lo || start >= lx_hi || size > lx_hi - start ||
         ((offset - start) & 7)) return Val_unit;
     for (uintptr_t page = (start + 4095) & ~(uintptr_t)4095;
-         page + 4096 <= start + size; page += 4096)
-        *origin_slot(page) = (struct file_origin){ page, offset + (page - start) };
+         page + 4096 <= start + size; page += 4096) {
+        uintptr_t *slot = origin_slot(page, 1);
+        if (!slot) break;
+        *slot = offset + (page - start) + 1;
+    }
     return Val_unit;
 }
 
@@ -673,17 +686,18 @@ static value snapshot_page(value parent, value child, value address, value prior
     uint64_t *dst = pgt_slot((uint64_t *)Long_val(child), page, 1);
     if (!dst) return Val_long(-1);
     if (record && !deferred && !(*src & PG_RO) && phys >= lx_lo && phys < lx_hi) {
-        const struct file_origin *origin = origin_slot(phys);
-        if (origin->page == phys && open_snapshot_disk()) {
-            const uint8_t *view = archive_bytes(disk_handle, origin->offset, 4096);
+        const uintptr_t *origin = origin_slot(phys, 0);
+        if (origin && *origin && open_snapshot_disk()) {
+            uintptr_t file_offset = *origin - 1;
+            const uint8_t *view = archive_bytes(disk_handle, file_offset, 4096);
             const uint64_t *bytes = view ? (const uint64_t *)view :
-                (has_archive_extents() ? disk_page_bytes(origin->offset) : NULL);
+                (has_archive_extents() ? disk_page_bytes(file_offset) : NULL);
             if (bytes && snap_equal(bytes, (const uint64_t *)phys)) {
                 uint64_t attrs = (*src & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
                 /* Preserve permissions. An unaligned file page goes through
                  * the existing pager when the child first accesses it. */
                 *dst = !view || ((uintptr_t)view & 4095) ? attrs : attrs | (uintptr_t)view | PG_PAGE;
-                *record = (origin->offset << 1) | 1;
+                *record = (file_offset << 1) | 1;
                 ++snap_root_for(Long_val(child), 0)->low_count;
                 return Val_long(1);
             }
