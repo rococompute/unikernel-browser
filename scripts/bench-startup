@@ -31,7 +31,8 @@ def measure(case, directory, workload):
         browser_args = ["--version"]
         marker = "Chromium "
     else:
-        browser_args = ["--headless", "--user-data-dir=/tmp/browser-profile",
+        browser_args = ["--headless", "--disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup",
+                        "--user-data-dir=/tmp/browser-profile",
                         "--dump-dom", "file:///fixtures/calc.html"]
         marker = "<output>42</output>"
     if case == "Kykeon":
