@@ -463,3 +463,18 @@ The release asks the host to zero guest buffers of 64 KiB or larger. In a 90-lau
 | Apple Container, preloaded | 337.2 ms | 990.0 MiB | 345.7 ms | 960.6 MiB |
 
 The threshold alone improved the screenshot median by 6.1 ms in the balanced comparison. Its DOM median was within 0.1 ms of the release. The source data are under `firstrun-`, `fpstate-`, `zerosize-`, and `comborun-`.
+
+### Host-page boundaries in the guest copy loop
+
+A diagnostic HVF tender interrupted the vCPU every 750 microseconds and recorded the instruction pointer, return address, source and destination registers. Ten screenshot launches and ten headless launches passed. The counts below cover samples between browser-workload launch and the verified frame or DOM output. For archive reads the caller was `lx_poke_ba`. For new immutable fork frames it was `snap_intern`.
+
+| Workload | Copy caller | First-store samples at a 16 KiB boundary / all first-store samples | First-load samples at a 16 KiB boundary / all first-load samples |
+|---|---|---:|---:|
+| Screenshot | Archive read | 151 / 151 | 60 / 132 |
+| Screenshot | Fork snapshot | 62 / 62 | 0 / 47 |
+| Headless DOM | Archive read | 153 / 154 | 51 / 119 |
+| Headless DOM | Fork snapshot | 68 / 68 | 0 / 77 |
+
+The loop copies 64 bytes per iteration. Only seven of the 305 archive-read store samples were at the start of the copy, while 304 were at a host-page boundary. This concentration points to destination page residency or address translation as a source of cost. The sampler records interrupted instructions and addresses. Counting actual stage-2 faults would require an independent fault counter.
+
+A separate host-side experiment issued `MADV_WILLNEED` on the read-only root archive before starting the guest. Across 12 timing runs per case, elapsed time measured from the host rose from 643.5 to 695.4 ms for the screenshot and from 599.2 to 654.7 ms for headless DOM. The screenshot timer inside the guest moved from 407.7 to 407.9 ms and DOM from 377.5 to 376.1 ms. Eager archive read-ahead did not recover the time seen at destination page boundaries.
