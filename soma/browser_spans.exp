@@ -1,0 +1,14 @@
+Theorem uncharged_contributes_zero : forall l h r g,
+  contribution (Span l h false r g) = 0%uint63.
+Proof. reflexivity. Qed.
+
+Theorem cutting_middle_preserves_edges :
+  replace_span 20%uint63 30%uint63 (fun _ => []) (Span 10%uint63 40%uint63 true false false) =
+  [Span 10%uint63 20%uint63 true false false; Span 30%uint63 40%uint63 true false false].
+Proof. reflexivity. Qed.
+
+Theorem equal_starts_preserve_order : forall guard,
+  let a := Span 0%uint63 4%uint63 true false guard in
+  let b := Span 0%uint63 8%uint63 false true false in
+  entries (of_list tt (fun _ _ t => t) (fun items => items) [a;b]) = Overlapping [a;b].
+Proof. reflexivity. Qed.

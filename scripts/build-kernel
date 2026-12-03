@@ -32,17 +32,19 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))
-    policy = project / "soma/browser_namespace.soma"
-    extracted = build / "soma-namespace"
-    subprocess.run([*opam, soma, "verify", policy], check=True)
-    subprocess.run([*opam, soma, "extract", policy, "-o", extracted], check=True)
-    for suffix in ("ml", "mli"):
-        shutil.copy2(extracted / f"prog.{suffix}", tree / f"lx/browser_namespace.{suffix}")
+    policies = ("browser_namespace", "browser_spans")
+    for name in policies:
+        policy = project / "soma" / f"{name}.soma"
+        extracted = build / name
+        subprocess.run([*opam, soma, "verify", policy], check=True)
+        subprocess.run([*opam, soma, "extract", policy, "-o", extracted], check=True)
+        for suffix in ("ml", "mli"):
+            shutil.copy2(extracted / f"prog.{suffix}", tree / "lx" / f"{name}.{suffix}")
     modules = tree / "lx/build-info/native_modules.sexp"
     names = modules.read_text().strip()
     if not names.startswith("(") or not names.endswith(")"):
         sys.exit("Unexpected Kykeon module list")
-    modules.write_text(names[:-1] + ' "Browser_namespace")\n')
+    modules.write_text(names[:-1] + "".join(f' "{name.capitalize()}"' for name in policies) + ")\n")
     memory = project / "runtime/aarch64"
     for source_file, flags, obj in (("memcpy.c", ["-O2", "-ffreestanding"], "browser_memcpy.o"),
                                     ("memset.S", ["-Dmemset=__wrap_memset"], "browser_memset.o")):

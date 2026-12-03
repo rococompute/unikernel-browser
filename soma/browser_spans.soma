@@ -1,0 +1,77 @@
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import ListNotations.
+Definition word := PrimInt63.int.
+Definition lt := PrimInt63.ltsb.
+Definition le := PrimInt63.lesb.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Record span := Span { lo : word; hi : word; charged : bool; readonly : bool; stack_guard : bool }.
+Definition bounds s l h := Span l h (charged s) (readonly s) (stack_guard s).
+Definition contribution s := if charged s then sub (hi s) (lo s) else 0%uint63.
+Definition intersects l h s := lt (lo s) h && lt l (hi s).
+Definition contains address s := le (lo s) address && lt address (hi s).
+Definition replace_span l h middle s :=
+  let first := if lt (lo s) l then l else lo s in
+  let last := if lt (hi s) h then hi s else h in
+  (if lt (lo s) first then [bounds s (lo s) first] else []) ++
+  middle (bounds s first last) ++
+  (if lt last (hi s) then [bounds s last (hi s)] else []).
+
+Section Index.
+Context {tree : Type}.
+Variable empty : tree.
+Variable insert : word -> span -> tree -> tree.
+Variable erase : word -> tree -> tree.
+Variable ordered : tree -> list span.
+Variable sort : list span -> list span.
+Variable prior at_or_before : word -> tree -> option span.
+Variable starting_between : word -> word -> tree -> list span -> list span.
+
+Inductive index := Disjoint (entries : tree) | Overlapping (entries : list span).
+Record spans := Spans { entries : index; charged_bytes : word }.
+Fixpoint build_index original previous acc ranges :=
+  match ranges with
+  | [] => Disjoint acc
+  | s :: rest => if le previous (lo s) && lt (lo s) (hi s)
+    then build_index original (hi s) (insert (lo s) s acc) rest
+    else Overlapping original end.
+Definition of_list ranges :=
+  let items := sort ranges in
+  Spans (build_index items 4611686018427387904%uint63 empty items)
+        (fold_left (fun sum s => add sum (contribution s)) items 0%uint63).
+Definition overlaps ranges l h := match entries ranges with
+  | Overlapping items => filter (intersects l h) items
+  | Disjoint t =>
+    starting_between l h t (match prior l t with
+      | Some s => if lt l (hi s) then [s] else [] | None => [] end) end.
+Definition add_span s ranges := match entries ranges with
+  | Overlapping items => of_list (s :: items)
+  | Disjoint t =>
+    if lt (lo s) (hi s) && (match prior (hi s) t with
+         | Some prev => le (hi prev) (lo s) | None => true end)
+    then Spans (Disjoint (insert (lo s) s t)) (add (charged_bytes ranges) (contribution s))
+    else of_list (s :: ordered t) end.
+Definition matches ranges address predicate := match entries ranges with
+  | Overlapping items => existsb (fun s => contains address s && predicate s) items
+  | Disjoint t => match at_or_before address t with
+    | Some s => lt address (hi s) && predicate s | None => false end end.
+Definition insert_piece (acc : tree * word) s :=
+  (insert (lo s) s (fst acc), add (snd acc) (contribution s)).
+Definition cut ranges l h middle :=
+  let pieces := replace_span l h middle in
+  match entries ranges with
+  | Overlapping items =>
+    of_list (flat_map (fun s => if intersects l h s then pieces s else [s]) items)
+  | Disjoint t => match overlaps ranges l h with
+    | [] => ranges
+    | affected =>
+      let '(updated,total) := fold_left (fun acc s => fold_left insert_piece (pieces s)
+        (erase (lo s) (fst acc), sub (snd acc) (contribution s)))
+        affected (t,charged_bytes ranges) in
+      Spans (Disjoint updated) total end end.
+End Index.
+
+Definition main := (@of_list, @overlaps, @add_span, @matches, @cut).
+Verification Properties "uncharged_contributes_zero; cutting_middle_preserves_edges"
+  Invariants "equal_starts_preserve_order" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
