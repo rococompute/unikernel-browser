@@ -1,6 +1,6 @@
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import Strings.String List.
+From Stdlib Require Import Strings.String List Bool.
 Import browser_stream_native.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -42,6 +42,9 @@ Fixpoint find_listener (same : node -> node -> bool) n items :=
         match capacity with Some cap => Native.Return (Some (e,cap)) | None => find_listener same n rest end
       else find_listener same n rest
     | None => find_listener same n rest end end.
+Definition listener_pipe e :=
+  file <- get file_of e ;; k <- get kind_of file ;; pipe <- get receive_pipe k ;;
+  match pipe with Some rx => Native.Return rx | None => Native.Assert_failure "browser_stream.soma" 49 0 end.
 Definition connect endpoints (allocate : kind -> obj) (notify : unit -> unit) client cwd path := Native.Export (
   peer <- get peer_of client ;; match peer with Some _ => Native.Return (PrimInt63.sub 0 106) | None =>
   backlog <- get backlog_of client ;; match backlog with Some _ => Native.Return (PrimInt63.sub 0 22) | None =>
@@ -62,11 +65,42 @@ Definition connect endpoints (allocate : kind -> obj) (notify : unit -> unit) cl
         _ <- get write_address (other,server_addr) ;; client_addr <- get address_of client ;;
         _ <- get write_peer (other,Some (endpoint_name client_addr)) ;;
         push <- get enqueue tt ;; _ <-! push accepted pending ;;
-        server_file <- get file_of server ;; k <- get kind_of server_file ;; pipe <- get receive_pipe k ;;
-        required <- get (require browser_stream_native.pipe) tt ;; let signal := required pipe in
+        signal <- listener_pipe server ;;
         buf <- get buffer_of signal ;; append <- get signal_byte tt ;; _ <-! append buf "x" ;;
         _ <- advance signal ;; _ <- Native.Invoke notify Native.Return ;; Native.Return 0 end end end).
-Definition main := (name,remember,collect,bind,connect).
+Definition err := PrimInt63.sub 0.
+Definition eq := PrimInt63.eqb.
+Definition bits := PrimInt63.land.
+Fixpoint by_file (same : obj -> obj -> bool) file items :=
+  match items with [] => Native.Return None | e::tail =>
+    f <- get file_of e ;; if same file f then Native.Return (Some e) else by_file same file tail end.
+Definition take endpoints (install : bool -> obj -> word) (notify : unit -> unit) e addr lenp flags :=
+  listener <- get file_of e ;; refs <- get references listener ;;
+  if PrimInt63.lesb refs 0 then Native.Return (Some (err 9)) else
+    q <- get pending_of e ;; peek <- get front tt ;; next <-! peek q ;;
+    match next with None => Native.Return None | Some file =>
+      items <- Native.Read_reference endpoints ;; same <- get same_file tt ;; found <- by_file same file items ;;
+      match found with None => Native.Raise_not_found | Some peer =>
+        _ <- (if eq addr 0 then Native.Return tt else path <- get peer_of peer ;; value <- get (require string) tt ;;
+          write <- get write_name tt ;; _ <-! write addr lenp (value path) ;; Native.Return tt) ;;
+        remove <- get pop tt ;; _ <-! remove q ;; rx <- listener_pipe e ;; buf <- get buffer_of rx ;;
+        size <- get queue_size tt ;; shorten <- get truncate tt ;; _ <-! shorten buf (size q) ;;
+        _ <- advance rx ;; _ <- get write_flags (file,PrimInt63.lor 2 (bits flags 0x800)) ;;
+        _ <- Native.Invoke notify Native.Return ;; fd <-! install (negb (eq (bits flags 0x80000) 0)) file ;;
+        Native.Return (Some fd) end end.
+Definition accept endpoints install notify (wait : Native.callback unit (option word) -> promise (reply word)) e addr lenp flags :=
+  Native.Export (cap <- get backlog_of e ;;
+    if (match cap with None => true | Some _ => false end) || negb (eq (bits flags (PrimInt63.lxor 0x7fffffffffffffff 0x80800)) 0)
+    then Native.Promise_return (err 22) else
+    if negb (eq addr 0) && eq lenp 0 then Native.Promise_return (err 14) else
+      file <- get file_of e ;; mode <- get flags_of file ;;
+      if negb (eq (bits mode 0x800) 0) then value <- take endpoints install notify e addr lenp flags ;;
+        Native.Promise_return (match value with None => err 11 | Some rc => rc end)
+      else poll <- Native.New_callback (fun _ (_ : unit) => take endpoints install notify e addr lenp flags) ;;
+        classify <- get classify_reply tt ;;
+        Native.Promise_map (fun _ => wait poll) (fun reply => Native.Export (Native.Return (
+          match classify reply with Native.Ok rc => rc | Native.Error _ => err 4 end)))).
+Definition main := (name,remember,collect,bind,connect,accept).
 OCaml Native Public Modules main With [Module "Layout" := browser_stream_native.endpoint].
 Verification Properties "unbound_name_is_empty" Invariants "bound_name_keeps_original_path"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

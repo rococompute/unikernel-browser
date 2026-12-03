@@ -12,24 +12,8 @@ module Browser_unix = struct
 
   let connect = Browser_stream.connect endpoints (fun k -> mkobj k) notify
 
-  let accept th e addr lenp flags =
-    if e.backlog = None || flags land (lnot 0x80800) <> 0 then ret (-22)
-    else if addr <> 0 && lenp = 0 then ret (-14)
-    else
-      let take () = if e.file.refs <= 0 then Some (-9) else match Queue.peek_opt e.pending with
-        | None -> None
-        | Some file ->
-          let peer = List.find (fun endpoint -> endpoint.file == file) !endpoints in
-          if addr <> 0 then ignore (Browser_unix_io.write_name addr lenp (Option.get peer.peer));
-          ignore (Queue.pop e.pending);
-          (match e.file.k with Sockpair s ->
-            Buffer.truncate s.rx.pbuf (Queue.length e.pending); s.rx.pgen <- s.rx.pgen + 1
-           | _ -> assert false);
-          file.fl <- 2 lor (flags land 0x800);
-          notify ();
-          Some (install_fd ~cloexec:(flags land 0x80000 <> 0) th.proc file) in
-      if e.file.fl land 0x800 <> 0 then ret (Option.value (take ()) ~default:(-11))
-      else Lwt.map (function `Ok fd -> fd | _ -> -4) (wait_until th take)
+  let accept th = Browser_stream.accept endpoints
+    (fun cloexec file -> install_fd ~cloexec th.proc file) notify (wait_until th)
 
   let writev th tx =
     ret (Browser_unix_io.writev (reg th) tx.pbuf Kernel_policy.pipe_capacity
