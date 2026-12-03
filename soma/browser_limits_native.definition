@@ -1,0 +1,15 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type limit := "Int64.t".
+OCaml Native External Type buffer := "Bytes.t".
+OCaml Native External Value decode : string -> word -> limit := "String.get_int64_le".
+OCaml Native External Value encode : buffer -> word -> limit -> unit := "Bytes.set_int64_le".
+OCaml Native External Value compare_limits : limit -> limit -> word := "Int64.unsigned_compare".
+OCaml Native External Value add_limit : limit -> limit -> limit := "Int64.add".
+OCaml Native External Value widen : word -> limit := "Int64.of_int".
+OCaml Native External Value alloc : word -> buffer := "Bytes.create".
+OCaml Native External Value freeze : buffer -> string := "Bytes.to_string".
+OCaml Native External Value read_bytes : word -> word -> string := "Guest.peek".
+OCaml Native External Value write_bytes : word -> string -> unit := "Guest.poke".

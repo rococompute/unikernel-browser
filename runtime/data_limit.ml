@@ -54,9 +54,6 @@ module Browser_data = struct
   let readonly p addr = matches (get p).vm.spans addr (fun s -> s.readonly)
   let stack_guard p addr = matches (get p).vm.spans addr (fun s -> s.stack_guard)
   let heap p = let s = p.process_state in max 0 (up s.Process.proc_brk - s.Process.proc_brk_lo)
-  let fits state used delta =
-    delta <= 0 || Int64.unsigned_compare (Int64.add (Int64.of_int used) (Int64.of_int delta)) state.soft <= 0
-
   let view_page p addr =
     if addr < Guest.high_base then None else
     match Members.find_opt table p with None -> None | Some state ->
@@ -97,27 +94,9 @@ module Browser_data = struct
         done;
         survivors) vm.views
 
-  let read_limits ptr =
-    let raw = Bytes.of_string (Guest.peek ptr 16) in
-    Bytes.get_int64_le raw 0, Bytes.get_int64_le raw 8
-  let limit_call th nr =
-    let a = reg th in
-    if nr = 261 && a 0 <> 0 && a 0 <> (Browser_userns.ids th.proc).local then ret (-1)
-    else let input = if nr = 261 then a 2 else if nr = 164 then a 1 else 0
-    and output = if nr = 261 then a 3 else if nr = 163 then a 1 else 0 in
-    let state = get th.proc in
-    if nr <> 261 && a 1 = 0 then ret (-14) else
-    let soft,hard = if input = 0 then state.soft,state.hard else read_limits input in
-    if Int64.unsigned_compare soft hard > 0 then ret (-22)
-    else if Int64.unsigned_compare hard state.hard > 0 then ret (-1)
-    else begin
-      if output <> 0 then begin
-        let raw = Bytes.create 16 in
-        Bytes.set_int64_le raw 0 state.soft; Bytes.set_int64_le raw 8 state.hard;
-        Guest.poke output (Bytes.to_string raw)
-      end;
-      state.soft <- soft; state.hard <- hard; ret 0
-    end
+  let limit_call th = Browser_limits.data_limit (reg th) (fun () -> (Browser_userns.ids th.proc).local)
+    (fun () -> get th.proc) (fun state -> state.soft) (fun state -> state.hard)
+    (fun state soft hard -> state.soft <- soft; state.hard <- hard)
 
   let elf : Elf.phdr Browser_spans.headers = {
     kind = (fun h -> h.typ); flags = (fun h -> h.flags); vaddr = (fun h -> h.vaddr);
@@ -243,7 +222,7 @@ module Browser_data = struct
       let finite = state.soft <> Int64.minus_one in
       let delta spans = if finite && spans != old then spans.charged_bytes - old.charged_bytes else 0 in
       let fits_delta delta = delta <= 0 || not finite ||
-        fits state (old.charged_bytes + heap th.proc) delta in
+        Browser_limits.fits (fun () -> state.soft) (old.charged_bytes + heap th.proc) delta in
       let ops : spans Browser_spans.mapping_ops = {
         register = a; checked_stop = checked_end; round_down = down; round_up = up;
         current_break = (fun () -> th.proc.process_state.Process.proc_brk);
@@ -258,13 +237,11 @@ module Browser_data = struct
       } in
       Browser_spans.mapping ops old nr)
 
-  let handle fallback th nr = match nr with
-    | 163 | 164 when reg th 0 = 2 -> limit_call th nr
-    | 261 when reg th 1 = 2 -> limit_call th nr
-    | 214 | 215 | 216 | 222 | 226 -> mapping fallback th nr
-    | 220 when reg th 0 land 256 <> 0 ->
-      Lwt.with_value sharing (Some th.proc) (fun () -> fallback th nr)
-    | _ -> fallback th nr
+  let handle fallback th nr = match Browser_limits.syscall nr (reg th) with
+    | LimitCall -> limit_call th nr
+    | Mapping -> mapping fallback th nr
+    | SharedClone -> Lwt.with_value sharing (Some th.proc) (fun () -> fallback th nr)
+    | Base -> fallback th nr
 end
 
 let new_proc = Browser_data.child

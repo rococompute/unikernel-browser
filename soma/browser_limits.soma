@@ -1,0 +1,50 @@
+(** Linux RLIMIT_DATA is a pair of unsigned 64-bit values, including infinity.
+    Copy the old limits to the guest before publishing an accepted change. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool List.
+Import ListNotations.
+Import browser_limits_native.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation eq := PrimInt63.eqb.
+Local Abbreviation lt := PrimInt63.ltsb.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Definition fits (soft : unit -> limit) used delta := Native.Export (
+  if PrimInt63.lesb delta 0 then Native.Return true else
+    wide <- get widen tt ;; plus <- get add_limit tt ;; compare <- get compare_limits tt ;;
+    Native.Return (PrimInt63.lesb (compare (plus (wide used) (wide delta)) (soft tt)) 0)).
+Definition read_pair addr :=
+  read <- get read_bytes tt ;; decode <- get decode tt ;;
+  data <-! read addr 16 ;; Native.Return (decode data 0,decode data 8).
+Definition write_pair addr soft hard :=
+  create <- get alloc tt ;; set <- get encode tt ;; text <- get freeze tt ;; write <- get write_bytes tt ;;
+  buf <-! create 16 ;; _ <-! set buf 0 soft ;; _ <-! set buf 8 hard ;;
+  Native.tail_invoke (fun _ => write addr (text buf)).
+Definition data_limit {S : Type} (arg : word -> word) (local_pid : unit -> word)
+    (state : unit -> S) (soft hard : S -> limit) (commit : S -> limit -> limit -> unit) nr := Native.Export (
+  if eq nr 261 && negb (eq (arg 0) 0) && negb (eq (arg 0) (local_pid tt)) then
+    Native.Promise_return (PrimInt63.sub 0 1)
+  else let input := if eq nr 261 then arg 2 else if eq nr 164 then arg 1 else 0 in
+    let output := if eq nr 261 then arg 3 else if eq nr 163 then arg 1 else 0 in
+    current <- Native.Invoke state Native.Return ;;
+    if negb (eq nr 261) && eq (arg 1) 0 then Native.Promise_return (PrimInt63.sub 0 14) else
+    pair <- (if eq input 0 then Native.Return (soft current,hard current) else read_pair input) ;;
+    let '(s,h) := pair in compare <- get compare_limits tt ;;
+    if lt 0 (compare s h) then Native.Promise_return (PrimInt63.sub 0 22) else
+    if lt 0 (compare h (hard current)) then Native.Promise_return (PrimInt63.sub 0 1) else
+    _ <- (if eq output 0 then Native.Return tt else write_pair output (soft current) (hard current)) ;;
+    _ <-! commit current s h ;; Native.Promise_return 0).
+Inductive route := LimitCall | Mapping | SharedClone | Base.
+Definition syscall nr (arg : word -> word) :=
+  if (eq nr 163 || eq nr 164) && eq (arg 0) 2 then LimitCall else
+  if eq nr 261 && eq (arg 1) 2 then LimitCall else
+  if existsb (eq nr) [214;215;216;222;226] then Mapping else
+  if eq nr 220 && negb (eq (PrimInt63.land (arg 0) 256) 0) then SharedClone else Base.
+Definition main := (fits,@data_limit,syscall).
+Verification Properties "zero_growth_fits" Invariants "other_prlimit_resource_delegated"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

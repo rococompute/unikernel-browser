@@ -1,0 +1,5 @@
+Theorem zero_growth_fits : forall soft used, fits soft used 0 = Native.Export (Native.Return true).
+Proof. reflexivity. Qed.
+Theorem other_prlimit_resource_delegated : forall arg,
+  eq (arg 1) 2 = false -> syscall 261 arg = Base.
+Proof. intros. unfold syscall. simpl. now rewrite H. Qed.

@@ -458,6 +458,12 @@ static int check_data_limit(void) {
     if (reserved == MAP_FAILED || prlimit(0, RLIMIT_DATA, &limit, &old)) return 23;
     if (old.rlim_cur != RLIM_INFINITY || getrlimit(RLIMIT_DATA, &got) || got.rlim_cur != 0)
         return 24;
+    struct rlimit invalid = {UINT64_C(1) << 63, 7};
+    got = (struct rlimit){11, 12};
+    if (prlimit(0, RLIMIT_DATA, &invalid, &got) != -1 || errno != EINVAL ||
+        got.rlim_cur != 11 || got.rlim_max != 12) return 67;
+    if (syscall(SYS_prlimit64, 0, RLIMIT_DATA, &old, (void *)(uintptr_t)1) != -1 || errno != EFAULT ||
+        getrlimit(RLIMIT_DATA, &got) || got.rlim_cur != 0) return 68;
     if (mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0)
         != MAP_FAILED || errno != ENOMEM) return 25;
     if (mprotect(reserved, 4096, PROT_READ | PROT_WRITE) == 0 || errno != ENOMEM) return 26;
