@@ -108,10 +108,7 @@ module Browser_packets = struct
           Guest.get_u64 (msg + 32), Guest.get_u64 (msg + 40) else 0, 0 in
       wait (fun () -> match Queue.peek_opt ep.rx.packets with
         | None when rx.writers = 0 ->
-          if nr = 212 then begin
-            Guest.set_u32 (msg + 8) 0; Guest.set_u64 (msg + 40) 0;
-            Guest.set_u32 (msg + 48) 0
-          end; Some 0
+          if nr = 212 then Browser_unix_io.end_message msg; Some 0
         | None -> None
         | Some pkt ->
           let size = String.length pkt.bytes - pkt.offset in
@@ -120,43 +117,12 @@ module Browser_packets = struct
             if count > 0 then Guest.poke_sub addr (Bytes.unsafe_of_string pkt.bytes) (pkt.offset+pos) count;
             pos + count) 0 ranges in
           if nr = 212 then begin
-            let truncated = ref (if not ep.stream && copied < size then 0x20 else 0) in
-            let used = if not ep.rx.passcred then 0 else begin
-              let n = if ctrl = 0 then 0 else min 32 (max 0 capacity) in
-              if n < 28 then truncated := !truncated lor 8;
-              if n < 16 then 0 else begin
-                let cmsg = Bytes.make 32 '\000' in
-                Bytes.set_int64_le cmsg 0 (Int64.of_int (min n 28));
-                Bytes.set_int32_le cmsg 8 1l; Bytes.set_int32_le cmsg 12 2l;
-                Bytes.set_int32_le cmsg 16 (Int32.of_int (Browser_userns.pid_for th.proc pkt.pid));
-                (* All current user namespaces map the same outer kernel IDs. *)
-                let uid, gid = match Browser_userns.lookup th.proc with
-                  | None -> 1000, 1000
-                  | Some ns -> Browser_userns.visible ns.uid, Browser_userns.visible ns.gid in
-                Bytes.set_int32_le cmsg 20 (Int32.of_int uid);
-                Bytes.set_int32_le cmsg 24 (Int32.of_int gid);
-                Guest.poke ctrl (Bytes.sub_string cmsg 0 n); n
-              end
-            end in
-            let used = if pkt.rights = [] then used else begin
-              let room = if ctrl = 0 then 0 else capacity - used in
-              let n = min (List.length pkt.rights) (max 0 ((room-16)/4)) in
-              if n < List.length pkt.rights then truncated := !truncated lor 8;
-              if n = 0 then used else begin
-                let addr = ctrl + used and len = 16+4*n in
-                let space = min room ((len+7) land (lnot 7)) in
-                Guest.memset addr 0 space;
-                Guest.set_u64 addr len; Guest.set_u32 (addr+8) 1; Guest.set_u32 (addr+12) 1;
-                List.iteri (fun i obj -> if i < n then begin
-                  obj_open obj;
-                  let fd = install_fd ~cloexec:(flags land 0x40000000 <> 0) th.proc obj in
-                  Guest.set_u32 (addr+16+i*4) fd
-                end) pkt.rights;
-                used+space
-              end
-            end in
-            Guest.set_u32 (msg + 8) 0; Guest.set_u64 (msg + 40) used;
-            Guest.set_u32 (msg + 48) !truncated
+            let ids () = match Browser_userns.lookup th.proc with
+              | None -> 1000, 1000
+              | Some ns -> Browser_userns.visible ns.uid, Browser_userns.visible ns.gid in
+            Browser_unix_io.receive_control msg ctrl capacity flags ep.stream size copied ep.rx.passcred
+              (fun () -> Browser_userns.pid_for th.proc pkt.pid) ids pkt.rights
+              (fun obj cloexec -> obj_open obj; install_fd ~cloexec th.proc obj)
           end;
           if flags land 2 = 0 then begin
             List.iter obj_close pkt.rights; pkt.rights <- [];

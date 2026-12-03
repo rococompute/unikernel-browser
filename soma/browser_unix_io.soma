@@ -109,6 +109,55 @@ Definition read_rights {O : Type} (lookup : word -> option O) msg := Native.Expo
           | None => Native.Return (Native.Finish (Native.Error 9))
           | Some obj => Native.Return (Native.Continue (add current 4,obj::acc))
           end)) (add ptr 16,[]))))).
-Definition main := (sockaddr,write_name,writev,read_vectors,vector_length,@read_rights).
+Local Notation "x <-! effect ;; next" := (Native.Invoke (fun _ => effect) (fun x => next))
+  (at level 100, effect at next level, right associativity).
+Definition maximum x y := if lt x y then y else x.
+Definition credential_size ctrl capacity :=
+  if eq ctrl 0 then 0 else minimum 32 (maximum 0 capacity).
+Definition emit_credentials ctrl n (pid : unit -> word) (ids : unit -> word * word) :=
+  create <- raw zero_bytes ;; small <- raw narrow ;; wide <- raw widen ;;
+  put32 <- raw encode32 ;; put64 <- raw encode64 ;; slice <- raw prefix ;; poke <- raw write_bytes ;;
+  b <-! create 32 ;;
+  _ <-! put64 b 0 (wide (minimum n 28)) ;;
+  _ <-! put32 b 8 (small 1) ;; _ <-! put32 b 12 (small 2) ;;
+  p <-! pid tt ;; _ <-! put32 b 16 (small p) ;;
+  pair <-! ids tt ;; _ <-! put32 b 20 (small (fst pair)) ;; _ <-! put32 b 24 (small (snd pair)) ;;
+  Native.Invoke (fun _ => poke ctrl (slice b 0 n)) Native.Return.
+Fixpoint emit_fds {O : Type} (install : O -> bool -> word) (store : word -> word -> unit)
+    addr count cloexec items : Native.program unit :=
+  match items with
+  | [] => Native.Return tt
+  | obj::rest => if eq count 0 then Native.Return tt else
+    fd <-! install obj cloexec ;; _ <-! store addr fd ;;
+    emit_fds install store (add addr 4) (sub count 1) cloexec rest end.
+Definition finish_message msg used flags :=
+  put32 <- raw write32 ;; put64 <- raw write64 ;;
+  _ <-! put32 (add msg 8) 0 ;; _ <-! put64 (add msg 40) used ;;
+  Native.Invoke (fun _ => put32 (add msg 48) flags) Native.Return.
+Definition end_message msg := Native.Export (finish_message msg 0 0).
+Definition receive_control {O : Type} msg ctrl capacity flags stream size copied passcred pid ids
+    (rights : list O) install := Native.Export (
+  let trunc := if negb stream && lt copied size then 32 else 0 in
+  let n := credential_size ctrl capacity in
+  let trunc := if passcred && lt n 28 then PrimInt63.lor trunc 8 else trunc in
+  used <- (if passcred && le 16 n then _ <- emit_credentials ctrl n pid ids ;; Native.Return n
+           else Native.Return 0) ;;
+  match rights with
+  | [] => finish_message msg used trunc
+  | _::_ =>
+    let nrights := fold_left (fun n _ => add n 1) rights 0 in
+    let room := if eq ctrl 0 then 0 else sub capacity used in
+    let count := minimum nrights (maximum 0 (PrimInt63.divs (sub room 16) 4)) in
+    let trunc := if lt count nrights then PrimInt63.lor trunc 8 else trunc in
+    if eq count 0 then finish_message msg used trunc else
+    let addr := add ctrl used in
+    let len := add 16 (PrimInt63.mul 4 count) in
+    let space := minimum room (PrimInt63.land (add len 7) 0x7ffffffffffffff8) in
+    clear <- raw fill ;; put32 <- raw write32 ;; put64 <- raw write64 ;;
+    _ <-! clear addr 0 space ;; _ <-! put64 addr len ;;
+    _ <-! put32 (add addr 8) 1 ;; _ <-! put32 (add addr 12) 1 ;;
+    _ <- emit_fds install put32 (add addr 16) count (negb (eq (PrimInt63.land flags 0x40000000) 0)) rights ;;
+    finish_message msg (add used space) trunc end).
+Definition main := (sockaddr,write_name,writev,read_vectors,vector_length,@read_rights,end_message,@receive_control).
 Verification Properties "unnamed_socket_only_reports_family" Invariants "nul_ends_path; negative_vector_length_rejected"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
