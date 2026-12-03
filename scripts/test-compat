@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Compare Chromium font rendering on isolated loopback origins on Linux and Solo5."""
+import argparse
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+from PIL import Image
+import subprocess
+import tarfile
+
+project = Path(__file__).resolve().parents[1]
+build = project / "_build"
+work = build / "compat"
+source = project / "tests/compat"
+archive = work / "compat.tar"
+kernel = build / "browser.hvt"
+
+
+def prepare():
+    work.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["container", "run", "--rm", "--arch", "arm64", "-v", f"{source}:/src:ro",
+                    "-v", f"{work}:/out", "debian:trixie-slim", "sh", "/src/build-tools.sh"], check=True)
+    temp = archive.with_suffix(".tmp")
+    shutil.copyfile(build / "rootfs.tar", temp)
+    with tarfile.open(temp, "a", format=tarfile.USTAR_FORMAT) as out:
+        existing = {m.name.removeprefix("./") for m in out}
+        with tarfile.open(build / "xvfb.tar") as display:
+            for m in display:
+                if m.name.removeprefix("./") not in existing:
+                    out.addfile(m, display.extractfile(m) if m.isfile() else None)
+        out.add(work / "busybox", arcname="bin/busybox")
+        out.add(work / "display", arcname="compat/display")
+        out.add(source / "run.sh", arcname="compat/run.sh")
+        for name in ("index.html", "frame.html", "worker.js", "font.js"):
+            out.add(source / name, arcname="compat/www/" + name)
+        out.add(work / "server", arcname="compat/server")
+        font = tarfile.TarInfo("compat/www/font.ttf")
+        font.type = tarfile.SYMTYPE
+        font.linkname = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+        out.addfile(font)
+    with temp.open("ab") as f:
+        f.write(bytes(-f.tell() % 16384))
+    temp.replace(archive)
+
+
+def launch(platform, mode, size, folder, record):
+    log = folder / "console.log"
+    args = ["/bin/sh", "/compat/run.sh", mode, size]
+    if platform == "solo5":
+        command = [project / "scripts/run-hvt", archive, "--cwd=/home/browser",
+                   "--env=HOME=/home/browser", "--env=DISPLAY=:0", "--env=LANG=C",
+                   "--stdin-null", "--console=raw", "--timeout=55", "--cmd=" + "\\ ".join(args)]
+    else:
+        setup = ('tar --no-overwrite-dir -xf /input/compat.tar -C / && '
+                 'exec unshare --net sh -ec \'/bin/busybox ip link set lo up; '
+                 'cd /home/browser; exec setpriv --reuid=1000 --regid=1000 --clear-groups '
+                 'env HOME=/home/browser DISPLAY=:0 LANG=C "$@"\' sh "$@"')
+        command = ["container", "run", "--rm", "--arch", "arm64", "--cpus", "1", "--memory", "4G",
+                   "-v", f"{work}:/input:ro", "debian:trixie-slim", "sh", "-ec", setup, "sh", *args]
+    env = dict(os.environ, KYKEON_IMAGE=str(kernel), KYKEON_ROOTFS_SECTOR_SIZE="4096",
+               SOLO5_HVT_READONLY_BLOCK="rootfs")
+    try:
+        with log.open("wb") as stream:
+            subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=90, env=env)
+    finally:
+        s = log.read_text(errors="replace")
+        record["launchAttempted"] = bool(re.search(r"^BROWSER_PID [0-9]+$", s, re.M))
+        for key, tag in [("fontInventory", "FONT"), ("browserVersion", "VERSION")]:
+            value = re.search(r"^" + tag + r" (.+)$", s, re.M)
+            record[key] = value[1].strip() if value else None
+        report = re.search(r"^REPORT (.+)$", s, re.M)
+        record["pageReported"] = report is not None
+        if report:
+            record.update(json.loads(report[1]))
+    if platform == "solo5" and "solo5_exit(0)" not in s:
+        raise ValueError("guest exit status missing")
+    if not report:
+        raise ValueError("browser did not return a page report")
+    payload = re.search(r"^PNG_BEGIN\n([A-Za-z0-9+/=\n]+)^PNG_END$", s, re.M)
+    if not payload:
+        raise ValueError("screenshot missing")
+    png = base64.b64decode("".join(payload[1].split()), validate=True)
+    path = folder / "frame.png"
+    path.write_bytes(png)
+    with Image.open(path) as image:
+        if image.format != "PNG":
+            raise ValueError("expected a PNG screenshot")
+        rgb = image.convert("RGB")
+    record["pngSize"] = list(rgb.size)
+    xs = re.search(r"^XSCREEN (\d+) (\d+)$", s, re.M)
+    record["xvfbSize"] = [int(x) for x in xs.groups()] if xs else None
+    # Anchor the comparison to the fixture, excluding Chromium's toolbar.
+    width, height = record["viewport"]
+    for y in range(rgb.height):
+        if rgb.getpixel((8, y)) == (0, 128, 0):
+            top = y - 8
+            break
+    else:
+        raise ValueError("completion border missing from screenshot")
+    if top < 0 or width > rgb.width or top + height > rgb.height:
+        raise ValueError("content viewport falls outside the screenshot")
+    content = rgb.crop((0, top, width, top + height))
+    record["viewportRgbSha256"] = hashlib.sha256(content.tobytes()).hexdigest()
+
+
+def verify(record, mode, size):
+    if record["origin"] != "http://127.0.0.1:8123" or not record["secureContext"]:
+        raise ValueError("fixture needs a secure loopback origin")
+    if not re.match(r"^[0-9a-f]{64} ", record["fontInventory"] or ""):
+        raise ValueError("bundled font inventory missing")
+    for context in ("page", "iframe", "worker"):
+        font = record[context]
+        if not font.get("loaded") or font["width"] <= 0 or font["paintedPixels"] <= 0:
+            raise ValueError(f"{context}: {font}")
+        if font != record["page"]:
+            raise ValueError(f"{context} rendered different glyphs from the page")
+    if record["dpr"] != 1 or min(record["viewport"]) <= 0:
+        raise ValueError("unexpected viewport or device scale")
+    if mode == "headful" and not (record["pngSize"] == record["xvfbSize"] == record["screen"] == [1024, 768]):
+        raise ValueError("screenshot does not match the configured Xvfb screen")
+    if size != "default" and record["pngSize" if mode == "headless" else "outer"] != [800, 600]:
+        raise ValueError("explicit window size mismatch")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reuse-image", action="store_true", help="reuse the previously prepared fixture image")
+    options = parser.parse_args()
+    if not options.reuse_image:
+        prepare()
+    with kernel.open("rb") as f:
+        kernel_digest = hashlib.file_digest(f, "sha256").hexdigest()
+    with archive.open("rb") as f:
+        archive_digest = hashlib.file_digest(f, "sha256").hexdigest()
+    identity = {"revision": subprocess.check_output(["git", "-C", project, "rev-parse", "HEAD"], text=True).strip(),
+                "guestImageSha256": archive_digest}
+    comparisons = []
+    for mode in ("headful", "headless"):
+        for size in ("800,600", "default"):
+            results = []
+            for platform in ("linux", "solo5"):
+                folder = work / f"{platform}-{mode}-{size}"
+                folder.mkdir(exist_ok=True)
+                record = dict(identity, platform=platform, mode=mode, requestedWindow=size, debuggingPipe=False,
+                              launchAttempted=False, pageReported=False, passed=False)
+                record["kernelSha256"] = kernel_digest if platform == "solo5" else None
+                (folder / "frame.png").unlink(missing_ok=True)
+                try:
+                    launch(platform, mode, size, folder, record)
+                    verify(record, mode, size)
+                    results.append(record)
+                    record["passed"] = True
+                except Exception as error:
+                    record["error"] = repr(error)
+                (folder / "result.json").write_text(json.dumps(record, indent=2) + "\n")
+                print(folder.name, "PASS" if record["passed"] else record["error"], flush=True)
+            comparison = {"mode": mode, "requestedWindow": size, "compared": len(results) == 2}
+            if comparison["compared"]:
+                fields = ("browserVersion", "fontInventory", "screen", "outer", "viewport", "dpr", "pngSize",
+                          "xvfbSize", "page", "iframe", "worker", "viewportRgbSha256")
+                differences = [k for k in fields if results[0][k] != results[1][k]]
+                comparison["differences"] = differences
+                if differences:
+                    print("Differences:", differences, flush=True)
+            comparison["passed"] = comparison["compared"] and not comparison["differences"]
+            comparisons.append(comparison)
+    (work / "comparison.json").write_text(json.dumps(comparisons, indent=2) + "\n")
+    return int(not all(case["passed"] for case in comparisons))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

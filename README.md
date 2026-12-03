@@ -33,6 +33,14 @@ uses to detect namespace and IPC support.
 
 After building the kernel, run `scripts/test-xvfb`. Apple Container stages the Debian arm64 display payload. Solo5 runs both the X server and its Xlib client. The client opens display `:0` over a guest-local pathname socket, maps a window on a 640×480 24-bit screen, draws a white rectangle on black, and reads back pixels of both colors. Xvfb terminates after the client disconnects. The test checks the guest exit status and saves the display payload as `_build/xvfb.tar`.
 
+## Compare browser compatibility
+
+On Apple Silicon, run `scripts/build`, `scripts/test-xvfb`, then `scripts/test-compat` with Python 3.11+ and Pillow. The first compatibility run builds fixture tools in Debian using Apple Container. Use `scripts/test-compat --reuse-image` to repeat the comparison offline with that image. Rerun preparation after changing the fixture or rebuilding either root archive.
+
+Each platform serves the same DejaVu Sans file over its own isolated loopback connection. A page, a same-origin iframe, and a dedicated worker load the font and paint the same text. The runner compares font inventory, load status, measured width, painted pixel count, and a digest of the full canvas pixels. It also checks the captured page pixels against Linux, including the visible completion border. Headful runs capture the 1024×768 Xvfb screen. Headless runs use Chromium's software compositing configuration (`--disable-gpu --in-process-gpu --disable-software-rasterizer`) and capture a PNG through Chromium. Both modes exercise default sizing and an explicit 800×600 window without a debugging pipe.
+
+Each case saves a PNG, console log and JSON in `_build/compat/<platform>-<mode>-<size>/`. The JSON records the browser version, repository revision, image digest, launch attempt, page response, viewport, device scale and capture dimensions. The Solo5 cases also record the kernel digest. `_build/compat/comparison.json` lists comparisons that ran and any differing fields. A failed launch, missing report, blank frame or mismatch fails the command.
+
 ## Measuring startup
 
 Run `scripts/test guest-text` on a freshly built image to check page text layout and canvas glyph pixels. The [headful PixelScan screenshot](screenshots/solo5-xvfb-pixelscan.png) shows the live result banner and detail labels at 1440×1200 on the guest Xvfb display.

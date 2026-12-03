@@ -26,7 +26,7 @@ async function main() {
     outer: [outerWidth, outerHeight], dpr: devicePixelRatio,
     page: results[0], iframe: results[1], worker: results[2]};
   document.body.style.borderTop = '8px solid green';
-  await fetch('/report', {method: 'POST', body: JSON.stringify(report)});
+  await fetch('/report', {method: 'POST', body: JSON.stringify(report) + "\n"});
 }
 main();
 </script>
