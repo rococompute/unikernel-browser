@@ -459,6 +459,14 @@ module Browser_credentials = struct
         else if a 0 = 38 && a 1 = 1 then (ns.no_new_privs <- true; ret 0)
         else if a 0 = 39 && a 1 = 0 then ret (Bool.to_int ns.no_new_privs)
         else ret (-22)
+      (* glibc joins a thread with a shared WAIT_BITSET on its private
+         CLONE_CHILD_CLEARTID word. Exit clears it and wakes its physical key. *)
+      | 98 when List.mem (a 1) [9; 0x109] && u32 (a 5) = 0xffffffff &&
+                a 0 land 3 = 0 && Browser_data.writable th.proc (a 0) ->
+        if Guest.get_u32 (a 0) <> u32 (a 2) then ret (-11)
+        else if List.exists (fun t -> t.alive && t.clear_tid = a 0 &&
+                  thread_id t = u32 (a 2)) th.proc.process_state.Process.proc_threads
+        then fallback th nr else ret (-1)
       | 98 when a 1 land 128 <> 0 && (owns_mapping th (a 0 land (lnot 4095)) 4096 ||
                 private_frame th.proc (a 0 land (lnot 4095)) <> None) &&
                 List.mem (a 1 land 0x7f) [0; 1; 9; 10] -> fallback th nr
