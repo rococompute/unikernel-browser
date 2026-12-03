@@ -1,4 +1,5 @@
 module Browser_credentials = struct
+  open Browser_abi_bindings.Browser_abi_native
   open Browser_userns
   type control = Browser_namespace.control = Uid | Gid | Groups
   module Handles = Ephemeron.K1.Make(struct
@@ -104,12 +105,6 @@ module Browser_credentials = struct
     Fun.protect ~finally:(fun () -> set_reg th index old)
       (fun () -> set_reg th index value; f ())
 
-  external clone_page_attrs : int -> int -> int -> bool = "browser_clone_page_attrs"
-
-  external explicit_readonly : int -> int -> bool = "browser_explicit_readonly"
-
-  external protect_private_pages : int -> (int * int) array -> bool -> bool = "browser_protect_private_pages"
-
   let demand_page proc addr =
     let root = proc.process_state.Process.proc_space in
     if explicit_readonly root addr || (addr >= Guest.high_base && Browser_data.stack_guard proc addr) then raise Guest.Fault;
@@ -118,17 +113,6 @@ module Browser_credentials = struct
        not (protect_private_pages root [|addr land (lnot 4095), frame|] false)
     then raise Guest.Fault;
     frame
-
-  external free_frame_chunks : unit -> int = "browser_free_frame_chunks"
-
-  external snapshot_page : int -> int -> int -> int -> int = "browser_snapshot_page"
-
-  external matches_snapshot : int -> int -> int -> bool = "browser_matches_snapshot"
-
-  external snapshot_run : int -> int -> int -> int -> int = "browser_snapshot_run"
-  external low_snapshot : int -> int -> int = "browser_low_snapshot"
-  external low_count : int -> int = "browser_low_count" [@@noalloc]
-  external low_run : int -> int -> (int * int) option = "browser_low_run"
 
   let snapshotted = Members.create 16
 
@@ -244,8 +228,6 @@ module Browser_credentials = struct
       Vfs.add node (string_of_int n) (Vfs.mk (Vfs.Symlink entry.obj.opath) 0o120777))
       th.proc.process_state.Process.proc_fds;
     ret fd
-
-  external allocated_file_range : Guest.ctx -> int -> bool = "browser_allocated_file_range" [@@noalloc]
 
   let delegates th nr =
     let kind fd : Browser_namespace.descriptor_kind = match get_fd th.proc fd with

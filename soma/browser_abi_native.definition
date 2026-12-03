@@ -1,0 +1,20 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type raw_array (A : Type) := "array".
+OCaml Native External Type guest_context := "Guest.ctx".
+
+OCaml Native Primitive map_shared_page : word -> word -> word -> bool -> bool := "browser_map_shared_page".
+OCaml Native Primitive exec_disk : word -> word -> word -> word -> bool -> bool := "browser_exec_disk".
+OCaml Native Primitive inherit_text : word -> word -> bool := "browser_inherit_text".
+OCaml Native Primitive clone_page_attrs : word -> word -> word -> bool := "browser_clone_page_attrs".
+OCaml Native Primitive explicit_readonly : word -> word -> bool := "browser_explicit_readonly".
+OCaml Native Primitive protect_private_pages : word -> (raw_array (word * word)) -> bool -> bool := "browser_protect_private_pages".
+OCaml Native Primitive free_frame_chunks : unit -> word := "browser_free_frame_chunks".
+OCaml Native Primitive snapshot_page : word -> word -> word -> word -> word := "browser_snapshot_page".
+OCaml Native Primitive matches_snapshot : word -> word -> word -> bool := "browser_matches_snapshot".
+OCaml Native Primitive snapshot_run : word -> word -> word -> word -> word := "browser_snapshot_run".
+OCaml Native Primitive low_snapshot : word -> word -> word := "browser_low_snapshot".
+OCaml Native Primitive low_count : word -> word := "browser_low_count" Noalloc.
+OCaml Native Primitive low_run : word -> word -> option (word * word) := "browser_low_run".
+OCaml Native Primitive allocated_file_range : guest_context -> word -> bool := "browser_allocated_file_range" Noalloc.

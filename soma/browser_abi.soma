@@ -1,0 +1,19 @@
+(** Native page-table and backing-store operations used by browser syscalls. *)
+Import browser_abi_native.
+Definition main := (
+  map_shared_page,
+  exec_disk,
+  inherit_text,
+  clone_page_attrs,
+  explicit_readonly,
+  protect_private_pages,
+  free_frame_chunks,
+  snapshot_page,
+  matches_snapshot,
+  snapshot_run,
+  low_snapshot,
+  low_count,
+  low_run,
+  allocated_file_range).
+Verification Properties "file_range_uses_native_abi" Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

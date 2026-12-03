@@ -2,6 +2,7 @@
    mappings. Keep uncharged private ranges too: mprotect can turn them into
    data mappings without another mmap. File-backed MAP_PRIVATE counts. *)
 module Browser_data = struct
+  open Browser_abi_bindings.Browser_abi_native
   let ret = Lwt.return
   module Members = Browser_userns.Members
   open Browser_spans
@@ -56,8 +57,6 @@ module Browser_data = struct
   let heap p = let s = p.process_state in max 0 (up s.Process.proc_brk - s.Process.proc_brk_lo)
   let fits state used delta =
     delta <= 0 || Int64.unsigned_compare (Int64.add (Int64.of_int used) (Int64.of_int delta)) state.soft <= 0
-
-  external map_shared_page : int -> int -> int -> bool -> bool = "browser_map_shared_page"
 
   let view_page p addr =
     if addr < Guest.high_base then None else
@@ -127,8 +126,6 @@ module Browser_data = struct
       let start = bias+h.vaddr in
       Some {lo=down start; hi=up (start+h.memsz); charged=h.flags land 3 = 2; readonly=false; stack_guard=false}) headers
 
-  external exec_disk : int -> int -> int -> int -> bool -> bool = "browser_exec_disk"
-
   let large_segment flags (h:Elf.phdr) =
     h.typ = 1 && h.flags = flags && h.filesz > 32 * 1024 * 1024
   let install_segment ~deferred ?previous p node bias (headers:Elf.phdr list) (h:Elf.phdr) =
@@ -166,8 +163,6 @@ module Browser_data = struct
         | _ -> None
       end else None
     | _ -> None
-
-  external inherit_text : int -> int -> bool = "browser_inherit_text"
 
   let discard_fork child =
     (* The clone factory has copied descriptors and allocated an address

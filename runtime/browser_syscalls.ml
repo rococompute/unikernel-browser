@@ -213,7 +213,7 @@ let syscall th number =
     let limit_output =
       if number = 261 then reg th 3 else if number = 163 then reg th 1 else 0 in
     let readonly addr =
-      Browser_credentials.explicit_readonly th.proc.process_state.Process.proc_space addr ||
+      Browser_abi_bindings.Browser_abi_native.explicit_readonly th.proc.process_state.Process.proc_space addr ||
       (addr >= Guest.high_base && Browser_userns.lookup th.proc <> None && Browser_data.readonly th.proc addr) in
     let result = if limit_output <> 0 &&
         (readonly limit_output || readonly (limit_output + 15)) then ret (-14)

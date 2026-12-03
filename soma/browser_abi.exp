@@ -1,0 +1,2 @@
+Theorem file_range_uses_native_abi : snd main = allocated_file_range.
+Proof. reflexivity. Qed.

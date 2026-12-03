@@ -33,8 +33,8 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))
-    policies = ("browser_namespace", "browser_spans", "browser_views", "browser_identity")
-    compiled = list(policies)
+    policies = ("browser_namespace", "browser_spans", "browser_views", "browser_identity", "browser_abi")
+    compiled = []
     for name in policies:
         policy = project / "soma" / f"{name}.soma"
         extracted = build / name
@@ -42,17 +42,20 @@ with (build / "kykeon-build.lock").open("a") as lock:
         bindings = name + "_bindings"
         subprocess.run([*opam, soma, "extract", policy, "-o", extracted], check=True,
                        env={**os.environ, "SOMA_OCAML_BINDINGS_MODULE": bindings.capitalize()})
-        if name == "browser_identity":
+        if name == "browser_abi":
+            products = {bindings + ".ml": bindings + ".ml"}
+        elif name == "browser_identity":
             products = {f"{name}.assembly": f"{name}.ml",
-                        f"{name}.assembly-interface": f"{name}.mli"}
+                        f"{name}.assembly-interface": f"{name}.mli",
+                        bindings + ".ml": bindings + ".ml"}
             # Soma names the shared record layout by its schema hash.
             manifest = (extracted / "native_algebraic.manifest").read_text().splitlines()
-            layouts = [shlex.split(line)[3] for line in manifest[1:]]
-            for filename in [bindings + ".ml", *layouts]:
-                products[filename] = filename
-                compiled.append(Path(filename).stem)
+            for entry in manifest[1:]:
+                layout = shlex.split(entry)[3]
+                products[layout] = layout
         else:
             products = {f"prog.{suffix}": f"{name}.{suffix}" for suffix in ("ml", "mli")}
+        compiled.extend(Path(path).stem for path in products.values() if path.endswith(".ml"))
         for artifact, destination in products.items():
             shutil.copy2(extracted / artifact, tree / "lx" / destination)
     modules = tree / "lx/build-info/native_modules.sexp"
