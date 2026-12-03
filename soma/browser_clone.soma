@@ -54,6 +54,30 @@ Definition launch_thread e space (remember : thread -> word -> unit) (tid : thre
     Native.Return child) ;;
   a <- get with_new_thread (e,make) ;; b <- get with_id (a,tid) ;;
   start b th flags stack ptid tls ctid).
-Definition main := (@fork,launch_thread).
-Verification Properties "other_fault_rethrown" Invariants "unsnapshotted_view_unchanged"
+Definition with_pending pending th ns new_pid (body : unit -> Native.program (promise word)) :=
+  current <- get owner th ;; job <- Native.New_callback (fun _ => body) ;; scoped <- get scope tt ;;
+  Native.tail_invoke (fun _ => scoped pending (Some (Native.Triple current ns new_pid)) job).
+Definition cloned_filesystem ns shared :=
+  fs <- get filesystem ns ;;
+  selected <- (if shared : bool then Native.Return fs
+    else path <- get root fs ;; get copy_fs (fs,path)) ;;
+  get with_fs (ns,selected).
+Definition base_clone shared new_pid (saved : unit -> bool) :=
+  shared || (new_pid && negb (saved tt)).
+Definition start_namespace pending th new_pid (fresh : bool -> namespace)
+    (cow_allowed : unit -> bool) (fork fallback : unit -> promise word) := Native.Export (
+  ns <-! fresh new_pid ;; with_pending pending th ns new_pid (fun _ =>
+    Native.tail_invoke (if cow_allowed tt then fork else fallback))).
+Definition launch_process pending th ns new_pid shared (saved : unit -> bool)
+    (processes : Native.table word proc) (translate : proc -> word)
+    (base fork : unit -> promise word) := Native.Export (
+  child_ns <- cloned_filesystem ns shared ;;
+  with_pending pending th child_ns new_pid (fun _ =>
+    Native.Promise_map (if base_clone shared new_pid saved then base else fork) (fun rc => Native.Export (
+      if PrimInt63.lesb rc 0 then Native.Return rc else
+        child <- Native.Table_find_opt processes rc ;;
+        match child with Some p => Native.tail_invoke (fun _ => translate p)
+        | None => Native.Return (PrimInt63.sub 0 10) end)))).
+Definition main := (@fork,launch_thread,start_namespace,launch_process).
+Verification Properties "other_fault_rethrown" Invariants "unsnapshotted_view_unchanged; shared_filesystem_uses_base_clone"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

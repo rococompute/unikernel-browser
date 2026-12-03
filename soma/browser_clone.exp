@@ -4,3 +4,6 @@ Proof. reflexivity. Qed.
 Theorem unsnapshotted_view_unchanged : forall e saved p, saved p = false ->
   view_of e saved p = (read <- get cow_view e ;; v <-! read p ;; Native.Return v).
 Proof. intros. unfold view_of. now rewrite H. Qed.
+Theorem shared_filesystem_uses_base_clone : forall new_pid saved,
+  base_clone true new_pid saved = true.
+Proof. reflexivity. Qed.

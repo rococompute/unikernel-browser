@@ -94,10 +94,8 @@ module Browser_credentials = struct
     | HostStack -> ret (Browser_data.reserve_high th.proc (a 1))
     | HostFork -> fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4)
     | FreshNamespace new_pid ->
-      let ns = fresh ~pid_admin:new_pid 1 1000 1000 false in
-      Lwt.with_value pending (Some (th.proc, ns, new_pid)) (fun () ->
-        if cow_allowed () then fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4)
-        else fallback th nr)
+      Browser_clone.start_namespace pending th new_pid (fun pid_admin -> fresh ~pid_admin 1 1000 1000 false)
+        cow_allowed (fun () -> fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4)) (fun () -> fallback th nr)
     | InspectNode (name, kind) ->
       let node = match kind with
         | RootGroups -> Lazy.force root_groups
@@ -158,12 +156,10 @@ module Browser_credentials = struct
         Browser_clone.launch_thread clone_effects space (Threads.add tids) thread_id
           th (a 0) (a 1) (a 2) (a 3) (a 4)
       | LaunchProcess (new_pid, shared_fs) ->
-        let fs = if shared_fs then ns.fs else {root=ns.fs.root} in
-        Lwt.with_value pending (Some (th.proc, {ns with fs}, new_pid)) (fun () ->
-          Lwt.map (fun result -> if result <= 0 then result else
-            match Hashtbl.find_opt procs result with
-            | Some child -> pid_for th.proc (ids child) | None -> -10)
-            ((if shared_fs || (new_pid && not (Members.mem snapshotted th.proc)) then do_clone else fork_in_namespace) th (a 0) (a 1) (a 2) (a 3) (a 4)))
+        Browser_clone.launch_process pending th ns new_pid shared_fs (fun () -> Members.mem snapshotted th.proc)
+          procs (fun child -> pid_for th.proc (ids child))
+          (fun () -> do_clone th (a 0) (a 1) (a 2) (a 3) (a 4))
+          (fun () -> fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4))
       | WaitAll ->
         waitid_all th (a 2) (a 3)
       | WaitChild -> Browser_wait.wait_child (fun () -> local_child th.proc (s32 (a 0)))
