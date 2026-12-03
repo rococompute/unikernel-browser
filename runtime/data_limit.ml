@@ -76,28 +76,10 @@ module Browser_data = struct
   let install_segment ~deferred ?previous p node bias headers (h:Elf.phdr) =
     match node.Vfs.kind with
     | Vfs.File {data=Vfs.Disk {off; size}} ->
-      (match Browser_spans.disk_plan elf Mem.lo !Mem.hi bias off size headers h with
-       | None -> None
-       | Some {first_page=lo; stop_page=hi; disk_offset} ->
-        ignore (ensure_hvm p);
-        let state = p.process_state in
-        match state.Process.proc_gspace with
-        | Some g when g.Guest.lo = g.hi &&
-            (g.cow_lo = g.cow_hi || previous = Some (g.cow_lo,g.cow_hi)) &&
-            exec_disk state.proc_space lo hi disk_offset deferred ->
-          if !trace then Logs.info (fun m -> m "disk-backed ELF %s: %d full pages"
-            (if h.flags = 5 then "text" else "rodata") ((hi-lo)/4096));
-          (* Guest translation has one CoW window. Inside the gap between
-             the two segments, preserve the original identity translation. *)
-          let cow_lo,cow_hi,page = match previous with
-            | None -> lo,hi,g.page
-            | Some (a,b) ->
-              let gap_lo,gap_hi = if b <= lo then b,lo else hi,a in
-              let page addr = if gap_lo <= addr && addr < gap_hi then down addr else g.page addr in
-              min a lo,max b hi,page in
-          p.process_state <- Process.with_gspace state (Some {g with Guest.cow_lo; cow_hi; page});
-          Some (lo, hi)
-        | _ -> None)
+      let report pages = if !trace then Logs.info (fun m -> m "disk-backed ELF %s: %d full pages"
+        (if h.flags = 5 then "text" else "rodata") pages) in
+      Browser_elf.install_segment ensure_hvm report deferred previous p
+        (Browser_spans.disk_plan elf Mem.lo !Mem.hi bias off size headers h)
     | _ -> None
 
   let discard_fork child =

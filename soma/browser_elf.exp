@@ -1,0 +1,7 @@
+Theorem first_segment_keeps_translation : forall lo hi page,
+  merge_window None lo hi page = (lo,hi,page).
+Proof. reflexivity. Qed.
+Theorem gap_stops_at_second_segment : forall page,
+  let '(_,_,translate) := merge_window (Some (4096%uint63,8192%uint63)) 16384%uint63 20480%uint63 page in
+  translate 12289%uint63 = 12288%uint63 /\ translate 16384%uint63 = page 16384%uint63.
+Proof. intros. split; reflexivity. Qed.

@@ -1,0 +1,45 @@
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool.
+From Soma Require Import Native Handles.
+Import browser_frames_native browser_elf_native.
+Local Open Scope uint63_scope.
+Definition word := PrimInt63.int.
+Definition le := PrimInt63.lesb.
+Definition lt := PrimInt63.ltsb.
+Definition eq := PrimInt63.eqb.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Definition available (previous : option (word * word)) lo hi :=
+  eq lo hi || match previous with Some (a,b) => eq a lo && eq b hi | None => false end.
+(* The guest exposes one copy-on-write interval. Addresses in the gap between
+   independently backed segments keep their original identity translation. *)
+Definition merge_window previous lo hi (page : word -> word) :=
+  match previous with
+  | None => (lo,hi,page)
+  | Some (a,b) =>
+    let '(first,last) := if le b lo then (b,lo) else (hi,a) in
+    (if lt a lo then a else lo, if lt b hi then hi else b,
+     fun addr => if le first addr && lt addr last then PrimInt63.land addr 0x7ffffffffffff000 else page addr)
+  end.
+Definition install_segment (ensure : proc -> high) (report : word -> unit) deferred previous p plan :=
+  Native.Export (match plan with None => Native.Return None | Some s =>
+    lo <- get first_page s ;; hi <- get stop_page s ;; off <- get disk_offset s ;;
+    _ <-! ensure p ;; st <- get process_view p ;; opt <- get window_of st ;;
+    match opt with None => Native.Return None | Some g =>
+      start <- get low g ;; stop <- get top g ;; a <- get cow_low g ;; b <- get cow_high g ;;
+      if eq start stop && available previous a b then
+        root <- get root_of st ;; exec <- get install tt ;; ok <-! exec root lo hi off deferred ;;
+        if ok then
+          _ <-! report (PrimInt63.div (PrimInt63.sub hi lo) 4096) ;;
+          page <- get translate g ;;
+          let '(lower,upper,next_page) := merge_window previous lo hi page in
+          g1 <- get with_lower (g,lower) ;; g2 <- get with_upper (g1,upper) ;;
+          g3 <- get with_page (g2,next_page) ;; update <- get with_window tt ;;
+          _ <- get publish (p, update st (Some g3)) ;; Native.Return (Some (lo,hi))
+        else Native.Return None
+      else Native.Return None end end).
+Definition main := install_segment.
+Verification Properties "first_segment_keeps_translation" Invariants "gap_stops_at_second_segment" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

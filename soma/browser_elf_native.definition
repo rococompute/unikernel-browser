@@ -1,0 +1,19 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import browser_frames_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation state := (process_state (Native.table word fd) thread (wakeup unit) window high (Native.table word string)).
+OCaml Native External Type segment := "Browser_spans.disk_segment".
+OCaml Native Get first_page : segment -> word := "first_page".
+OCaml Native Get stop_page : segment -> word := "stop_page".
+OCaml Native Get disk_offset : segment -> word := "disk_offset".
+OCaml Native Get cow_low : window -> word := "cow_lo".
+OCaml Native Get cow_high : window -> word := "cow_hi".
+OCaml Native Get translate : window -> (word -> word) := "page".
+OCaml Native Copy with_lower : window -> word -> window := "cow_lo".
+OCaml Native Copy with_upper : window -> word -> window := "cow_hi".
+OCaml Native Copy with_page : window -> (word -> word) -> window := "page".
+OCaml Native External Value with_window : state -> option window -> state := "Kernel_process.with_gspace".
+OCaml Native Set publish : proc -> state -> unit := "process_state".
+OCaml Native External Value install : word -> word -> word -> word -> bool -> bool := "Browser_abi_bindings.Browser_abi_native.exec_disk".
