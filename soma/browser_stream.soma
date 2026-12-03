@@ -1,6 +1,6 @@
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import Strings.String List Bool.
+From Stdlib Require Import Strings.String Strings.Ascii List Bool.
 Import browser_stream_native.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -18,22 +18,22 @@ Definition remember_endpoint endpoints file owner :=
   e <-! factory file owner None None None q ;; old <- Native.Read_reference endpoints ;;
   _ <- Native.Write_reference endpoints (e::old) ;; Native.Return e.
 Definition remember endpoints file owner := Native.Export (remember_endpoint endpoints file owner).
-Definition collect endpoints (close : obj -> unit) := Native.Export (
+Definition collect endpoints (close : obj -> unit) := 
   old <- Native.Read_reference endpoints ;; iter <- get iterate tt ;; reset <- get clear tt ;;
   Native.Loop (fun state => let '(remaining,survivors) := state in
     match remaining with [] => _ <- Native.Write_reference endpoints (rev_append survivors []) ;; Native.Return (Native.Finish tt)
     | e::rest => file <- get file_of e ;; n <- get references file ;;
       if PrimInt63.ltsb 0 n then Native.Return (Native.Continue (rest,e::survivors))
       else q <- get pending_of e ;; _ <-! iter close q ;; _ <-! reset q ;;
-        Native.Return (Native.Continue (rest,survivors)) end) (old,[])).
+        Native.Return (Native.Continue (rest,survivors)) end) (old,[]).
 Definition socket_mode umask := PrimInt63.lor 49152 (PrimInt63.land 511 (PrimInt63.lxor umask 0x7fffffffffffffff)).
-Definition bind e cwd (umask : unit -> word) path := Native.Export (
+Definition bind e cwd (umask : unit -> word) path := 
   addr <- get address_of e ;; match addr with Some _ => Native.Return (PrimInt63.sub 0 22) | None =>
     found <- get parent (cwd,path) ;; let '(dir,leaf) := found in get_entries <- get entries tt ;;
     children <-! get_entries dir ;; taken <- Native.Table_mem children leaf ;;
     if taken then Native.Return (PrimInt63.sub 0 98) else
       mask <- Native.Invoke umask Native.Return ;; n <- get new_file (socket_mode mask,"") ;;
-      add <- get link tt ;; _ <-! add dir leaf n ;; _ <- get write_address (e,Some (n,path)) ;; Native.Return 0 end).
+      add <- get link tt ;; _ <-! add dir leaf n ;; _ <- get write_address (e,Some (n,path)) ;; Native.Return 0 end.
 Definition advance pipe := gen <- get generation pipe ;; get publish_generation (pipe, PrimInt63.add gen 1).
 Fixpoint find_listener (same : node -> node -> bool) n items :=
   match items with [] => Native.Return None | e::rest =>
@@ -45,7 +45,7 @@ Fixpoint find_listener (same : node -> node -> bool) n items :=
 Definition listener_pipe e :=
   file <- get file_of e ;; k <- get kind_of file ;; pipe <- get receive_pipe k ;;
   match pipe with Some rx => Native.Return rx | None => Native.Assert_failure "browser_stream.soma" 49 0 end.
-Definition connect endpoints (allocate : kind -> obj) (notify : unit -> unit) client cwd path := Native.Export (
+Definition connect endpoints (allocate : kind -> obj) (notify : unit -> unit) client cwd path := 
   peer <- get peer_of client ;; match peer with Some _ => Native.Return (PrimInt63.sub 0 106) | None =>
   backlog <- get backlog_of client ;; match backlog with Some _ => Native.Return (PrimInt63.sub 0 22) | None =>
     found <- get resolve (cwd,path) ;; items <- Native.Read_reference endpoints ;; same <- get same_node tt ;;
@@ -67,7 +67,7 @@ Definition connect endpoints (allocate : kind -> obj) (notify : unit -> unit) cl
         push <- get enqueue tt ;; _ <-! push accepted pending ;;
         signal <- listener_pipe server ;;
         buf <- get buffer_of signal ;; append <- get signal_byte tt ;; _ <-! append buf "x" ;;
-        _ <- advance signal ;; _ <- Native.Invoke notify Native.Return ;; Native.Return 0 end end end).
+        _ <- advance signal ;; _ <- Native.Invoke notify Native.Return ;; Native.Return 0 end end end.
 Definition err := PrimInt63.sub 0.
 Definition eq := PrimInt63.eqb.
 Definition bits := PrimInt63.land.
@@ -89,7 +89,7 @@ Definition take endpoints (install : bool -> obj -> word) (notify : unit -> unit
         _ <- Native.Invoke notify Native.Return ;; fd <-! install (negb (eq (bits flags 0x80000) 0)) file ;;
         Native.Return (Some fd) end end.
 Definition accept endpoints install notify (wait : Native.callback unit (option word) -> promise (reply word)) e addr lenp flags :=
-  Native.Export (cap <- get backlog_of e ;;
+  cap <- get backlog_of e ;;
     if (match cap with None => true | Some _ => false end) || negb (eq (bits flags (PrimInt63.lxor 0x7fffffffffffffff 0x80800)) 0)
     then Native.Promise_return (err 22) else
     if negb (eq addr 0) && eq lenp 0 then Native.Promise_return (err 14) else
@@ -99,8 +99,86 @@ Definition accept endpoints install notify (wait : Native.callback unit (option 
       else poll <- Native.New_callback (fun _ (_ : unit) => take endpoints install notify e addr lenp flags) ;;
         classify <- get classify_reply tt ;;
         Native.Promise_map (fun _ => wait poll) (fun reply => Native.Export (Native.Return (
-          match classify reply with Native.Ok rc => rc | Native.Error _ => err 4 end)))).
-Definition main := (name,remember,collect,bind,connect,accept).
+          match classify reply with Native.Ok rc => rc | Native.Error _ => err 4 end))).
+Definition has mask flag := negb (eq (bits mask flag) 0).
+Definition one_of n := existsb (eq n).
+Definition lt := PrimInt63.ltsb.
+Definition bound_value n := if lt n 1 then 1 else if lt 4096 n then 4096 else n.
+Definition listening e (a : word -> word) :=
+  if eq (a 4) 0 then Native.Promise_return (err 14) else read <- get read32 tt ;; size <-! read (a 4) ;;
+  let len := if lt 4 size then 4 else size in
+  if lt 0 len && eq (a 3) 0 then Native.Promise_return (err 14) else
+    cap <- get backlog_of e ;; let zero := ascii_of_nat 0 in
+    let bytes := String (match cap with None => zero | Some _ => ascii_of_nat 1 end)
+      (String zero (String zero (String zero EmptyString))) in
+    put <- get poke tt ;; slice <- get substring tt ;; _ <-! put (a 3) (slice bytes 0 len) ;;
+    write <- get write32 tt ;; _ <-! write (a 4) len ;; Native.Promise_return 0.
+Section Dispatch.
+Variable endpoints : reference (list endpoint).
+Variable close : obj -> unit.
+Variable allocate : kind -> obj.
+Variable allocate_flags : word -> kind -> obj.
+Variable install : bool -> obj -> word.
+Variable notify : unit -> unit.
+Variable wait : Native.callback unit (option word) -> promise (reply word).
+Variable fd_for : word -> option fd.
+Variable cwd : unit -> string.
+Variable umask pid : unit -> word.
+Variable s32 : word -> word.
+Variable a : word -> word.
+Variable base : unit -> promise word.
+Definition fallback := Native.tail_invoke base.
+Definition fresh :=
+  _ <- collect endpoints close ;; let flags := a 1 in
+  if negb (eq (bits flags 15) 1) then Native.Promise_return (err 94)
+  else if has flags (PrimInt63.lxor 0x7fffffffffffffff 0x8080f) then Native.Promise_return (err 22)
+  else if negb (eq (a 2) 0) then Native.Promise_return (err 93) else
+    owner <- Native.Invoke pid Native.Return ;; make <- get make_pipe tt ;;
+    tx <-! make 128 1 1 0 ;; rx <-! make 128 1 1 0 ;; build <- get pair tt ;; k <- get build (rx,(tx,owner)) ;;
+    file <-! allocate_flags (PrimInt63.lor 2 (bits flags 0x800)) k ;; _ <- remember_endpoint endpoints file owner ;;
+    n <-! install (has flags 0x80000) file ;; Native.Promise_return n.
+Definition transfer nr file :=
+  if one_of nr [63;207] then k <- get kind_of file ;; found <- get receive_pipe k ;;
+    match found with None => fallback | Some rx => buf <- get buffer_of rx ;; size <- get buf_size tt ;;
+      if lt (size buf) 524288 then fallback else
+        Native.Promise_map base (fun rc => Native.Export (
+          _ <- (if lt 0 rc && eq (size buf) 0 then clear <- get reset tt ;; Native.tail_invoke (fun _ => clear buf)
+                else Native.Return tt) ;; Native.Return rc)) end
+  else if eq nr 66 then flags <- get flags_of file ;;
+    if has flags 0x800 then k <- get kind_of file ;; found <- get send_pipe k ;;
+      match found with None => fallback | Some tx => n <- get readers_of tx ;;
+        if lt 0 n then buf <- get buffer_of tx ;; limit <- get pipe_capacity tt ;; write <- get write_vectors tt ;;
+          changed <- Native.New_callback (fun _ (_ : unit) => _ <- advance tx ;; Native.tail_invoke notify) ;;
+          rc <-! write a buf limit changed ;; Native.Promise_return rc else fallback end
+    else fallback else fallback.
+Definition serve nr file e :=
+  if one_of nr [200;203] then _ <- collect endpoints close ;; decode <- get sockaddr tt ;;
+    addr <-! decode (eq nr 203) (a 1) (a 2) ;; match addr with Native.Error n => Native.Promise_return (err n)
+    | Native.Ok path => dir <- Native.Invoke cwd Native.Return ;;
+      rc <- (if eq nr 200 then bind e dir umask path else connect endpoints allocate notify e dir path) ;;
+      Native.Promise_return rc end
+  else if eq nr 201 then addr <- get address_of e ;; peer <- get peer_of e ;;
+    match addr,peer with Some _,None => _ <- get listen_capacity (e,Some (bound_value (s32 (a 1)))) ;;
+      Native.Promise_return 0 | _,_ => Native.Promise_return (err 22) end
+  else if one_of nr [202;242] then accept endpoints install notify wait e (a 1) (a 2) (if eq nr 242 then a 3 else 0)
+  else if one_of nr [204;205] then
+    found <- (if eq nr 204 then addr <- get address_of e ;; Native.Return (Some (endpoint_name addr)) else get peer_of e) ;;
+    match found with None => Native.Promise_return (err 107) | Some path => write <- get write_name tt ;;
+      rc <-! write (a 1) (a 2) path ;; Native.Promise_return rc end
+  else if eq nr 209 then if eq (a 1) 1 && eq (a 2) 30 then listening e a else fallback
+  else peer <- get peer_of e ;; match peer with None => Native.Promise_return (err 107) | Some _ => transfer nr file end.
+Definition handle nr := Native.Export (
+  if eq nr 198 && eq (a 0) 1 then fresh else items <- Native.Read_reference endpoints ;;
+  match items with [] => fallback | _::_ =>
+    if one_of nr [57;436] then pending <- Native.Invoke base Native.Return ;; _ <- collect endpoints close ;; Native.Return pending
+    else if one_of nr [200;201;202;203;204;205;209;242;63;64;65;66;206;207;211;212] then
+      match fd_for (a 0) with None => fallback | Some fd => file <- get object_of fd ;; same <- get same_file tt ;;
+        found <- by_file same file items ;; match found with None => fallback | Some e =>
+          Native.Protect (serve nr file e) (fun ex => error <- get errno_of ex ;;
+            match error with None => Native.Throw ex | Some n => Native.Promise_return (err n) end) end end
+    else fallback end).
+End Dispatch.
+Definition main := handle.
 OCaml Native Public Modules main With [Module "Layout" := browser_stream_native.endpoint].
 Verification Properties "unbound_name_is_empty" Invariants "bound_name_keeps_original_path"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

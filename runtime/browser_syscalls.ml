@@ -3,87 +3,11 @@
 module Browser_unix = struct
   open Browser_stream.Layout
   let endpoints : endpoint list ref = ref []
-  let pipe n = Kernel_network_storage.make_pipe_storage 128 n n 0
-  let name = Browser_stream.name
-  let remember = Browser_stream.remember endpoints
-  let collect () = Browser_stream.collect endpoints obj_close
-  let bind e p = Browser_stream.bind e p.process_state.Process.proc_cwd
-    (fun () -> p.process_state.Process.proc_umask)
-
-  let connect = Browser_stream.connect endpoints (fun k -> mkobj k) notify
-
-  let accept th = Browser_stream.accept endpoints
-    (fun cloexec file -> install_fd ~cloexec th.proc file) notify (wait_until th)
-
-  let writev th tx =
-    ret (Browser_unix_io.writev (reg th) tx.pbuf Kernel_policy.pipe_capacity
-      (fun () -> tx.pgen <- tx.pgen + 1; notify ()))
-
   let handle fallback th nr =
-    let a = reg th in
-    if nr = 198 && a 0 = 1 then begin
-      collect ();
-      let flags = a 1 in
-      if flags land 15 <> 1 then ret (-94)
-      else if flags land (lnot 0x8080f) <> 0 then ret (-22)
-      else if a 2 <> 0 then ret (-93)
-      else let pid = th.proc.process_state.Process.proc_pid in
-        let file = mkobj ~fl:(2 lor (flags land 0x800))
-          (Sockpair { rx = pipe 1; tx = pipe 1; creator_pid = pid }) in
-        ignore (remember file pid);
-        ret (install_fd ~cloexec:(flags land 0x80000 <> 0) th.proc file)
-    end
-    else if !endpoints = [] then fallback th nr
-    else match nr with
-    | 57 | 436 ->
-      let result = fallback th nr in collect (); result
-    | 200 | 201 | 202 | 203 | 204 | 205 | 209 | 242 | 63 | 64 | 65 | 66 | 206 | 207 | 211 | 212 ->
-      (match get_fd th.proc (a 0) with
-       | None -> fallback th nr
-       | Some fd -> match List.find_opt (fun e -> e.file == fd.obj) !endpoints with
-         | None -> fallback th nr
-         | Some e ->
-           (try match nr with
-            | 200 | 203 ->
-              collect ();
-              (match Browser_unix_io.sockaddr (nr = 203) (a 1) (a 2) with Error n -> ret (-n) | Ok path ->
-                let cwd = th.proc.process_state.Process.proc_cwd in
-                ret (if nr = 200 then bind e th.proc path else connect e cwd path))
-            | 201 ->
-              if e.address = None || e.peer <> None then ret (-22)
-              else (e.backlog <- Some (max 1 (min 4096 (s32 (a 1)))); ret 0)
-            | 202 | 242 -> accept th e (a 1) (a 2) (if nr = 242 then a 3 else 0)
-            | 204 | 205 ->
-              (match (if nr = 204 then Some (name e) else e.peer) with
-               | None -> ret (-107)
-               | Some path -> ret (Browser_unix_io.write_name (a 1) (a 2) path))
-            | 209 when a 1 = 1 && a 2 = 30 -> (* SOL_SOCKET / SO_ACCEPTCONN *)
-              if a 4 = 0 then ret (-14)
-              else let len = min 4 (Guest.get_u32 (a 4)) in
-                if len > 0 && a 3 = 0 then ret (-14)
-                else begin
-                  let bytes = if e.backlog = None then "\000\000\000\000" else "\001\000\000\000" in
-                  Guest.poke (a 3) (String.sub bytes 0 len);
-                  Guest.set_u32 (a 4) len;
-                  ret 0
-                end
-            | 209 -> fallback th nr
-            | _ when e.peer = None -> ret (-107)
-            | 63 | 207 ->
-              (match fd.obj.k with
-               | Sockpair s when Buffer.length s.rx.pbuf >= 512 * 1024 ->
-                 (* Release a large backing allocation once the receive drains it. *)
-                 Lwt.map (fun count ->
-                   if count > 0 && Buffer.length s.rx.pbuf = 0 then Buffer.reset s.rx.pbuf;
-                   count) (fallback th nr)
-               | _ -> fallback th nr)
-            | 66 when fd.obj.fl land 0x800 <> 0 ->
-              (match fd.obj.k with
-               | Sockpair s when s.tx.readers > 0 -> writev th s.tx
-               | _ -> fallback th nr)
-            | _ -> fallback th nr
-            with Vfs.Err n -> ret (-n)))
-    | _ -> fallback th nr
+    Browser_stream.handle endpoints obj_close (fun kind -> mkobj kind) (fun fl kind -> mkobj ~fl kind)
+      (fun cloexec file -> install_fd ~cloexec th.proc file) notify (wait_until th) (get_fd th.proc)
+      (fun () -> th.proc.process_state.Process.proc_cwd) (fun () -> th.proc.process_state.Process.proc_umask)
+      (fun () -> th.proc.process_state.Process.proc_pid) s32 (reg th) (fun () -> fallback th nr) nr
 end
 
 let kykeon_syscall = syscall
