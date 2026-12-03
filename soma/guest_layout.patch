@@ -1,0 +1,45 @@
+--- a/guest_layout_native.definition
++++ b/guest_layout_native.definition
+@@ -15,3 +15,4 @@
+ OCaml Native External Value get_space : scope_key space -> option space := "Lwt.get".
+ OCaml Native External Value use_space : forall (R : Type),
+   scope_key space -> option space -> (unit -> R) -> R := "Lwt.with_value".
++OCaml Native External Value same_space : space -> space -> bool := "Stdlib.(==)".
+--- a/guest_layout.soma
++++ b/guest_layout.soma
+@@ -14,10 +14,16 @@
+ Definition space_key_program := Native.Call_callback new_space_key tt.
+ Definition space_key := Native.Export space_key_program.
+ 
++Definition same_scope (same : space -> space -> bool) active requested :=
++  match active,requested with
++  | None,None => true | Some a,Some b => same a b | _,_ => false end.
+ Definition with_space {R : Type} (key : scope_key space) (value : option space) (body : unit -> R) :=
+   Native.Export (
+-    Native.Bind (Native.Call_callback (use_space R) tt)
+-      (fun call => Native.Return (call key value body))).
++    Native.Bind (Native.Call_callback get_space tt) (fun get =>
++    Native.Bind (Native.Call_callback same_space tt) (fun same =>
++      if same_scope same (get key) value then Native.tail_invoke body else
++        Native.Bind (Native.Call_callback (use_space R) tt)
++          (fun call => Native.tail_invoke (fun _ => call key value body))))).
+ 
+ Definition current_space (key : scope_key space) (_ : unit) :=
+   Native.Export (
+@@ -32,5 +38,5 @@
+ OCaml Native Public Modules main With [Module "Layout" := guest_layout_native.space].
+ 
+ Verification Properties "space_key_uses_the_existing_scope"
+-  Invariants ""
++  Invariants "identical_scope_runs_inline"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/guest_layout.exp
++++ b/guest_layout.exp
+@@ -1,3 +1,7 @@
+ Theorem space_key_uses_the_existing_scope :
+   space_key = Native.Export (Native.Call_callback new_space_key tt).
+ Proof. reflexivity. Qed.
++
++Theorem identical_scope_runs_inline : forall (same : space -> space -> bool) current,
++  same current current = true -> same_scope same (Some current) (Some current) = true.
++Proof. intros. exact H. Qed.
