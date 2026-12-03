@@ -1,0 +1,23 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type view := "Browser_views.view".
+OCaml Native External Type span := "Browser_spans.span".
+OCaml Native External Type addresses (A : Type) := "Browser_tables.Address.t".
+OCaml Native External Type index (A : Type) := "Browser_spans.spans".
+Local Abbreviation ranges := (index (addresses span)).
+OCaml Native External Type lock := "Lwt_mutex.t".
+OCaml Native External Type limit := "Int64.t".
+OCaml Native Algebraic memory_layout := [
+  vm := { mutable views : list view; mutable spans : ranges; lock : lock };
+  limits := { mutable soft : limit; mutable hard : limit; mutable vm : vm }
+].
+OCaml Native Record Factory make_vm : list view -> ranges -> lock -> vm := "views" "spans" "lock".
+OCaml Native Record Factory make_limits : limit -> limit -> vm -> limits := "soft" "hard" "vm".
+OCaml Native Get soft_of : limits -> limit := "soft".
+OCaml Native Get hard_of : limits -> limit := "hard".
+OCaml Native Get vm_of : limits -> vm := "vm".
+OCaml Native Get views_of : vm -> list view := "views".
+OCaml Native Get ranges_of : vm -> ranges := "spans".
+OCaml Native External Value mutex : unit -> lock := "Lwt_mutex.create".
+OCaml Native External Value unlimited : limit := "Int64.minus_one".

@@ -33,7 +33,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))
-    policies = ("browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_userns", "browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall", "browser_guest_read", "browser_disk")
+    policies = ("browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_vm", "browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_userns", "browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall", "browser_guest_read", "browser_disk")
     # Derive the browser scheduler from Kykeon's checked action interpreter.
     scheduler = build / "scheduler-source"
     scheduler.mkdir(exist_ok=True)
@@ -94,7 +94,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
             products = {name + ".assembly": name + ".ml"}
         elif name == "browser_abi":
             products = {bindings + ".ml": bindings + ".ml"}
-        elif name in ("browser_identity", "browser_stream", "browser_packet"):
+        elif name in ("browser_vm", "browser_identity", "browser_stream", "browser_packet"):
             products = {f"{name}.assembly": f"{name}.ml",
                         f"{name}.assembly-interface": f"{name}.mli",
                         bindings + ".ml": bindings + ".ml"}

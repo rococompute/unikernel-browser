@@ -49,3 +49,9 @@ OCaml Native External Type key (A : Type) := "Lwt.key".
 Local Abbreviation reader := (Native.callback file (Native.callback word (Native.callback word (Native.callback word (promise word))))).
 OCaml Native External Value reader_key : key reader := "Elf.segment_reader".
 OCaml Native External Value scoped : key reader -> option reader -> (unit -> promise image) -> promise image := "Lwt.with_value".
+OCaml Native Get permissions : phdr -> word := "flags".
+OCaml Native Get memory_size : phdr -> word := "memsz".
+OCaml Native External Type header_access (A : Type) := "Browser_spans.headers".
+Local Abbreviation field := (phdr -> word).
+OCaml Native Record Factory header_fields : field -> field -> field -> field -> field -> field ->
+  (phdr -> phdr -> bool) -> header_access phdr := "kind" "flags" "vaddr" "file_size" "mem_size" "offset" "identical".

@@ -1,0 +1,23 @@
+From Soma Require Import Native Handles.
+From Stdlib Require Import Lists.List.
+Import browser_vm_native.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Definition allocate views spans :=
+  create <- get mutex tt ;; lock <- Native.Invoke create Native.Return ;;
+  build <- get make_vm tt ;; Native.Return (build views spans lock).
+Definition new_space views spans := Native.Export (allocate views spans).
+Definition initial spans := Native.Export (
+  max <- get unlimited tt ;; build <- get make_limits tt ;;
+  space <- allocate nil spans ;; Native.Return (build max max space)).
+Definition child_space shared (old : vm) (copy : vm -> _) :=
+  if shared : bool then Native.Return old else copy old.
+Definition inherit_state shared state := Native.Export (
+  soft <- get soft_of state ;; hard <- get hard_of state ;; old <- get vm_of state ;;
+  space <- child_space shared old (fun old =>
+    views <- get views_of old ;; spans <- get ranges_of old ;; allocate views spans) ;;
+  build <- get make_limits tt ;; Native.Return (build soft hard space)).
+Definition main := (new_space,initial,inherit_state).
+OCaml Native Public Modules main With [Module "Layout" := browser_vm_native.vm].
+Verification Properties "" Invariants "shared_child_preserves_vm" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

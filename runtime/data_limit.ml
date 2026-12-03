@@ -20,15 +20,12 @@ module Browser_data = struct
   let add_span = Browser_spans.add_span Address.empty Address.add ordered sort prior
   let matches = Browser_spans.matches at_or_before
 
-  type vm = { mutable views:view list; mutable spans:spans;
-              lock:Lwt_mutex.t }
-  type limits = { mutable soft:int64; mutable hard:int64; mutable vm:vm }
-  let new_vm ?(views=[]) spans = {views; spans; lock=Lwt_mutex.create ()}
+  open Browser_vm.Layout
   let table = Members.create 16
   let get p = match Members.find_opt table p with
     | Some state -> state
     | None ->
-      let state = {soft=Int64.minus_one; hard=Int64.minus_one; vm=new_vm (of_list [])} in
+      let state = Browser_vm.initial (of_list []) in
       Members.add table p state; state
   let sharing = Lwt.new_key ()
   let child ?parent () =
@@ -36,7 +33,7 @@ module Browser_data = struct
     Option.iter (fun owner ->
       let state = get owner in
       let shared = match Lwt.get sharing with Some creator -> creator == owner | None -> false in
-      Members.replace table p {state with vm=(if shared then state.vm else new_vm ~views:state.vm.views state.vm.spans)}) parent;
+      Members.replace table p (Browser_vm.inherit_state shared state)) parent;
     p
 
   let cut = Browser_spans.cut Address.empty Address.add Address.remove sort prior starting_between
@@ -57,11 +54,7 @@ module Browser_data = struct
     (fun () -> get th.proc) (fun state -> state.soft) (fun state -> state.hard)
     (fun state soft hard -> state.soft <- soft; state.hard <- hard)
 
-  let elf : Elf.phdr Browser_spans.headers = {
-    kind = (fun h -> h.typ); flags = (fun h -> h.flags); vaddr = (fun h -> h.vaddr);
-    file_size = (fun h -> h.filesz); mem_size = (fun h -> h.memsz);
-    offset = (fun h -> h.off); identical = (==)
-  }
+  let elf = Browser_elf.headers
   let elf_ranges = Browser_spans.segment_spans elf
   let large_segment = Browser_spans.large_segment elf
   let install_segment ~deferred ?previous p node bias headers (h:Elf.phdr) =
@@ -83,7 +76,7 @@ module Browser_data = struct
       elf_ranges (large_segment 5)
       (fun deferred previous p node bias headers h ->
         install_segment ~deferred ?previous p node bias headers h)
-      (fun p spans -> (get p).vm <- new_vm (of_list spans)) in
+      (fun p spans -> (get p).vm <- Browser_vm.new_space [] (of_list spans)) in
     load,setup
 
   let mapping fallback th nr =

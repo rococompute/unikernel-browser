@@ -1,0 +1,3 @@
+Theorem shared_child_preserves_vm : forall old copy,
+  child_space true old copy = Native.Return old.
+Proof. reflexivity. Qed.

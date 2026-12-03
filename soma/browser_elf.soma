@@ -145,5 +145,9 @@ Definition load_program p node := Native.Export (
               _ <-! bind_segment false None p node bias headers h ;; Native.Return tt end end) ;;
           Native.Promise_return img))))))).
 End Loader.
-Definition main := (install_segment, copy_space, load_program).
+Definition headers := Native.Export (
+  field <- get borrow_word tt ;; same <- get same_header tt ;; fields <- get header_fields tt ;;
+  Native.Return (fields (field kind) (field permissions) (field virtual_address)
+    (field file_size) (field memory_size) (field offset) same)).
+Definition main := (install_segment, copy_space, load_program, headers).
 Verification Properties "first_segment_keeps_translation" Invariants "gap_stops_at_second_segment" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
