@@ -41,6 +41,10 @@ Each platform serves the same DejaVu Sans file over its own isolated loopback co
 
 Each case saves a PNG, console log and JSON in `_build/compat/<platform>-<mode>-<size>/`. The JSON records the browser version, repository revision, image digest, launch attempt, page response, viewport, device scale and capture dimensions. The Solo5 cases also record the kernel digest. `_build/compat/comparison.json` lists comparisons that ran and any differing fields. A failed launch, missing report, blank frame or mismatch fails the command.
 
+Use `scripts/test-compat --upstream` to add two unmodified [Web Platform Tests](https://github.com/web-platform-tests/wpt/tree/aa88367bab5a46e2064e198fe0c18f6623771cdc/css/css-font-loading) covering invalid font data and the font-loading event constructor, plus [BotD](https://github.com/fingerprintjs/BotD) 2.0.0. Preparation fetches and checksums the pinned assets. `scripts/test-compat --upstream --reuse-image` repeats those checks offline. Results go to `_build/compat/upstream-results/`. WPT assertions are pass criteria. BotD runs on loopback with monitoring disabled and records its classification as a diagnostic.
+
+On the Apple M4 Pro with Chromium 156.0.8078.79, all eight cases passed. All three contexts measured the fixture text at 213 CSS pixels and painted 1,664 nontransparent pixels. Viewport RGB digests matched Linux in every case. With an explicit 800×600 headful window, the page viewport was 800×513 and the screenshot captured the 1024×768 Xvfb screen. The three upstream assertions passed on every launch. BotD classified both headless runs on each platform as headless Chrome and returned `bot: false` for the headful runs.
+
 ## Measuring startup
 
 Run `scripts/test guest-text` on a freshly built image to check page text layout and canvas glyph pixels. The [headful PixelScan screenshot](screenshots/solo5-xvfb-pixelscan.png) shows the live result banner and detail labels at 1440×1200 on the guest Xvfb display.

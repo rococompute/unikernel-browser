@@ -25,6 +25,9 @@ async function main() {
     screen: [screen.width, screen.height], viewport: [innerWidth, innerHeight],
     outer: [outerWidth, outerHeight], dpr: devicePixelRatio,
     page: results[0], iframe: results[1], worker: results[2]};
+  if (location.search === '?upstream') {
+    report.upstream = await capture(async () => (await import('/upstream.js')).upstreamChecks());
+  }
   document.body.style.borderTop = '8px solid green';
   await fetch('/report', {method: 'POST', body: JSON.stringify(report) + "\n"});
 }

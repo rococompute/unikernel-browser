@@ -3,6 +3,11 @@ set -eu
 b=/bin/busybox
 mode=$1
 size=$2
+url=http://127.0.0.1:8123/index.html
+if [ "${3:-}" = upstream ]; then
+    [ -r /compat/www/botd.js ] || { echo "Prepare the image with --upstream"; exit 1; }
+    url="$url?upstream"
+fi
 font=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 echo "VERSION $(/opt/chromium/chrome --version)"
 if [ ! -e "$font" ]; then echo "FONT missing"
@@ -20,7 +25,7 @@ if [ "$mode" = headful ]; then
 else
     set -- "$@" --headless --in-process-gpu --disable-software-rasterizer --screenshot=/tmp/compat.png
 fi
-/opt/chromium/chrome "$@" http://127.0.0.1:8123/index.html &
+/opt/chromium/chrome "$@" "$url" &
 chrome=$!
 echo "BROWSER_PID $chrome"
 for i in $($b seq 1 300); do

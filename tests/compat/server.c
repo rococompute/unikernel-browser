@@ -13,7 +13,10 @@
 static const char *assets[][2] = {
     {"index.html", "text/html"}, {"frame.html", "text/html"},
     {"worker.js", "text/javascript"}, {"font.js", "text/javascript"},
-    {"font.ttf", "font/ttf"}
+    {"font.ttf", "font/ttf"}, {"upstream.js", "text/javascript"}, {"botd.js", "text/javascript"},
+    {"resources/testharness.js", "text/javascript"}, {"resources/testharnessreport.js", "text/javascript"},
+    {"css/css-font-loading/fontface-invalid-arraybuffer.html", "text/html"},
+    {"css/css-font-loading/fontfacesetloadevent-constructor.html", "text/html"}
 };
 
 static int send_all(int fd, const char *data, size_t n) {
@@ -105,6 +108,8 @@ int main(void) {
                 } else if (body && !strncmp(buf,"GET /",5)) {
                     char *end = strchr(buf+5,' ');
                     if (end) *end = 0;
+                    char *query = strchr(buf+5, '?');
+                    if (query) *query = 0;
                     if (!strcmp(buf+5,"hold") && !done && held < 0) {
                         held=fd; fds[i].fd=-1; continue;
                     }

@@ -10,6 +10,8 @@ import re
 import shutil
 from PIL import Image
 import subprocess
+import sys
+import tempfile
 import tarfile
 
 project = Path(__file__).resolve().parents[1]
@@ -20,7 +22,7 @@ archive = work / "compat.tar"
 kernel = build / "browser.hvt"
 
 
-def prepare():
+def prepare(upstream):
     work.mkdir(parents=True, exist_ok=True)
     subprocess.run(["container", "run", "--rm", "--arch", "arm64", "-v", f"{source}:/src:ro",
                     "-v", f"{work}:/out", "debian:trixie-slim", "sh", "/src/build-tools.sh"], check=True)
@@ -38,6 +40,13 @@ def prepare():
         for name in ("index.html", "frame.html", "worker.js", "font.js"):
             out.add(source / name, arcname="compat/www/" + name)
         out.add(work / "server", arcname="compat/server")
+        if upstream:
+            with tempfile.TemporaryDirectory(dir=work) as downloads:
+                subprocess.run([sys.executable, source / "fetch-upstream.py", downloads], check=True)
+                for file in Path(downloads).rglob("*"):
+                    if file.is_file():
+                        out.add(file, arcname="compat/www/" + str(file.relative_to(downloads)))
+            out.add(source / "upstream.js", arcname="compat/www/upstream.js")
         font = tarfile.TarInfo("compat/www/font.ttf")
         font.type = tarfile.SYMTYPE
         font.linkname = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
@@ -50,6 +59,8 @@ def prepare():
 def launch(platform, mode, size, folder, record):
     log = folder / "console.log"
     args = ["/bin/sh", "/compat/run.sh", mode, size]
+    if record["upstreamRequested"]:
+        args.append("upstream")
     if platform == "solo5":
         command = [project / "scripts/run-hvt", archive, "--cwd=/home/browser",
                    "--env=HOME=/home/browser", "--env=DISPLAY=:0", "--env=LANG=C",
@@ -118,6 +129,14 @@ def verify(record, mode, size):
             raise ValueError(f"{context}: {font}")
         if font != record["page"]:
             raise ValueError(f"{context} rendered different glyphs from the page")
+    if record["upstreamRequested"]:
+        suite = record["upstream"]
+        if "error" in suite or [len(f["tests"]) for f in suite["wpt"]] != [1, 2]:
+            raise ValueError(f"incomplete upstream results: {suite}")
+        if any(f["status"] or any(t["status"] for t in f["tests"]) for f in suite["wpt"]):
+            raise ValueError(f"WPT failure: {suite['wpt']}")
+        if not isinstance(suite["botd"]["result"]["bot"], bool):
+            raise ValueError("BotD did not return a verdict")
     if record["dpr"] != 1 or min(record["viewport"]) <= 0:
         raise ValueError("unexpected viewport or device scale")
     if mode == "headful" and not (record["pngSize"] == record["xvfbSize"] == record["screen"] == [1024, 768]):
@@ -129,23 +148,26 @@ def verify(record, mode, size):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reuse-image", action="store_true", help="reuse the previously prepared fixture image")
+    parser.add_argument("--upstream", action="store_true", help="include pinned WPT font cases and local BotD")
     options = parser.parse_args()
     if not options.reuse_image:
-        prepare()
+        prepare(options.upstream)
     with kernel.open("rb") as f:
         kernel_digest = hashlib.file_digest(f, "sha256").hexdigest()
     with archive.open("rb") as f:
         archive_digest = hashlib.file_digest(f, "sha256").hexdigest()
     identity = {"revision": subprocess.check_output(["git", "-C", project, "rev-parse", "HEAD"], text=True).strip(),
                 "guestImageSha256": archive_digest}
+    results_dir = work / "upstream-results" if options.upstream else work
+    results_dir.mkdir(exist_ok=True)
     comparisons = []
     for mode in ("headful", "headless"):
         for size in ("800,600", "default"):
             results = []
             for platform in ("linux", "solo5"):
-                folder = work / f"{platform}-{mode}-{size}"
+                folder = results_dir / f"{platform}-{mode}-{size}"
                 folder.mkdir(exist_ok=True)
-                record = dict(identity, platform=platform, mode=mode, requestedWindow=size, debuggingPipe=False,
+                record = dict(identity, platform=platform, mode=mode, requestedWindow=size, upstreamRequested=options.upstream, debuggingPipe=False,
                               launchAttempted=False, pageReported=False, passed=False)
                 record["kernelSha256"] = kernel_digest if platform == "solo5" else None
                 (folder / "frame.png").unlink(missing_ok=True)
@@ -168,7 +190,7 @@ def main():
                     print("Differences:", differences, flush=True)
             comparison["passed"] = comparison["compared"] and not comparison["differences"]
             comparisons.append(comparison)
-    (work / "comparison.json").write_text(json.dumps(comparisons, indent=2) + "\n")
+    (results_dir / "comparison.json").write_text(json.dumps(comparisons, indent=2) + "\n")
     return int(not all(case["passed"] for case in comparisons))
 
 
