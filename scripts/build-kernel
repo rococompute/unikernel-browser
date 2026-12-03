@@ -24,7 +24,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     subprocess.run(["rsync", "-a", "--delete", "--exclude=/_build", "--exclude=/dist",
                     "--exclude=/.extract", "--exclude=/.receipts", f"{source}/", f"{tree}/"], check=True)
-    for name in ("el0.patch", "private-frames.patch", "user-cache.patch", "idle-epoll.patch", "event-collection.patch", "filesystem-paths.patch", "event-actions.patch", "memory-pieces.patch", "allocator-cut.patch",
+    for name in ("el0.patch", "private-frames.patch", "user-cache.patch", "filesystem-paths.patch", "memory-pieces.patch", "allocator-cut.patch",
                  "vdso.patch", "page-pieces.patch", "hvt-block-read.patch", "user-memory-zero.patch", "disk-fault.patch", "guest-asid.patch", "ocaml-inline.patch", "guest-read.patch"):
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime" / name)],
                        cwd=tree, check=True)
@@ -159,6 +159,17 @@ with (build / "kykeon-build.lock").open("a") as lock:
     if block_source.count(read_entry) != 1:
         sys.exit("Mirage block read entry point changed")
     block.write_text(block_source.replace(read_entry, read_chunk + "\n" + read_entry))
+
+    stage(("kernel_events.soma", "kernel_events.exp", "kernel_ready.soma", "kernel_ready.exp",
+           "process_wait_protocol.definition"), upstream)
+    overlay("kernel_events.patch")
+    for name in ("kernel_events", "kernel_ready"):
+        bindings = name + "_bindings"
+        extracted = extract(scheduler / (name + ".soma"), "browser_" + name, bindings.capitalize())
+        for suffix in ("ml", "mli"):
+            shutil.copy2(extracted / f"prog.{suffix}", tree / f"lx/{name}.{suffix}")
+        if name == "kernel_events":
+            shutil.copy2(extracted / "kernel_events_bindings.ml", tree / "lx")
 
     compiled = ["browser_scheduler_bindings", "browser_stack_bindings", "browser_kernel_memory_bindings"]
     for name in policies:

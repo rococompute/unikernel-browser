@@ -1,0 +1,89 @@
+--- a/kernel_events.soma
++++ b/kernel_events.soma
+@@ -49,0 +50 @@
++| Events_collect(table:H)(address maximum:PrimInt63.int)(continue:PrimInt63.int->event_action A)
+@@ -73,0 +75 @@
++Arguments Events_collect {A} table address maximum continue.
+@@ -91,0 +94 @@
++ if eq now zero then Events_entry_set entry Entry_last zero (Events_done tt) else
+@@ -96 +99 @@
+- Events_counter zero(fun counter=>Events_iter table(fun entry=>collect_entry entry counter address maximum)(Events_counter_get counter continue)).
++ Events_collect table address maximum continue.
+@@ -204,0 +208 @@
++Arguments Events_collect {P O H E C M A} table address maximum continue.
+@@ -277,9 +281,6 @@
+-Definition native_invoke {Owner A B:Type}(current:Owner)(primitive:unit->A)
+- (next:A->Native.program B):=Native.Invoke
+- (fun _=>let value:=primitive tt in Native.opaque(current,value))
+- (fun reply=>let '(_,value):=reply in next value).
+-Definition native_borrow {Owner A B:Type}(current:Owner)(body:Native.program A)
+- (next:A->Native.program B):=Native.Bind body(fun value=>
+- Native.Invoke(fun _=>Native.opaque(current,value))(fun reply=>let '(_,value):=reply in next value)).
+-Definition native_apply {A B R:Type}(body:A->B)(argument:A)(next:B->Native.program R):=
+- Native.Bind(Native.Pure_callback body)(fun callback=>Native.call_then callback argument next).
++Definition native_invoke {Owner A B:Type} (current:Owner) (primitive:unit->A) (next:A->Native.program B) :=
++  Native.Invoke primitive (fun value => Native.Invoke (fun _ => Native.opaque current) (fun _ => next value)).
++Definition native_borrow {Owner A B:Type} (current:Owner) (body:Native.program A) (next:A->Native.program B) :=
++  Native.Bind body (fun value => Native.Invoke (fun _ => Native.opaque current) (fun _ => next value)).
++Definition native_apply {A B R:Type} (body:A->B) argument (next:B->Native.program R) :=
++  Native.Invoke (fun _ => body argument) next.
+@@ -287,0 +289,27 @@
++Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
++  (at level 100,p at next level,right associativity).
++Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
++  (at level 100,effect at next level,right associativity).
++Definition sample counter address maximum (entry : E) :=
++  mask <-! NativeBindings.entry_get ops entry Entry_mask ;;
++  object <-! NativeBindings.entry_object ops entry ;;
++  now <-! NativeBindings.ready ops object mask ;;
++  let set := NativeBindings.entry_set ops entry in
++  if eq now zero then Native.Invoke (fun _ => set Entry_last zero) Native.Return else
++  report <-! NativeBindings.report ops entry ;; saved <-! NativeBindings.entry_get ops entry Entry_last ;;
++  let last := PrimInt63.land saved now in
++  _ <-! set Entry_last last ;; count <- Native.Read_reference counter ;;
++  if lt count maximum && negb (eq report zero) then
++    let slot := add address (PrimInt63.mul count 16%uint63) in
++    _ <-! NativeBindings.write32 ops slot report ;; data <-! NativeBindings.entry_get ops entry Entry_data ;;
++    _ <-! NativeBindings.write64 ops (add slot 8%uint63) data ;; _ <- Native.Write_reference counter (add count one) ;;
++    _ <-! set Entry_last (PrimInt63.lor last report) ;; generation <-! NativeBindings.generation ops object ;;
++    _ <-! set Entry_generation generation ;;
++    if eq (PrimInt63.land mask 1073741824%uint63) zero then Native.Return tt
++    else Native.Invoke (fun _ => set Entry_mask zero) Native.Return
++  else Native.Return tt.
++Definition visit_table table address maximum counter :=
++  visit <- Native.New_callback (fun _ => sample counter address maximum) ;;
++  _ <-! NativeBindings.iter ops table visit ;; Native.Read_reference counter.
++Definition collect_table table address maximum :=
++  counter <- Native.New_reference zero ;; visit_table table address maximum counter.
+@@ -321,0 +350,3 @@
++ |Events_collect table address maximum next =>
++   count <- collect_table table address maximum ;;
++   native_apply next count (fun following => Native.Return (Native.Continue following))
+--- a/kernel_events.exp
++++ b/kernel_events.exp
+@@ -3,3 +3,3 @@
+-Theorem collection_allocates_fresh_zero_count : forall P O H E C M A table address maximum(next:PrimInt63.int->@event_action P O H E C M A),
+- exists continue,collect table address maximum next=Events_counter zero continue.
+-Proof. intros. eexists. reflexivity. Qed.
++Theorem collection_allocates_fresh_zero_count : forall P O H E C M (ops : NativeBindings.effects P O H E C M) table address maximum,
++  collect_table ops table address maximum = Native.Bind (Native.New_reference zero) (visit_table ops table address maximum).
++Proof. reflexivity. Qed.
+@@ -37,2 +37,4 @@
+-Theorem collection_iterator_is_not_bounded_by_output_capacity : forall P O H E C M A table address maximum(next:PrimInt63.int->@event_action P O H E C M A),
+- collect table address maximum next=Events_counter zero(fun counter=>Events_iter table(fun entry=>collect_entry entry counter address maximum)(Events_counter_get counter next)).
++Theorem collection_iterator_is_not_bounded_by_output_capacity : forall P O H E C M (ops : NativeBindings.effects P O H E C M) table address maximum counter,
++  visit_table ops table address maximum counter =
++    Native.Bind (Native.New_callback (fun _ => sample ops counter address maximum))
++      (fun visit => Native.Invoke (fun _ => NativeBindings.iter ops table visit) (fun _ => Native.Read_reference counter)).
+--- a/kernel_ready.soma
++++ b/kernel_ready.soma
+@@ -174 +174 @@
+-Definition perform_then {A B} (current : request A) (finish : A -> Native.program B) :=
++Definition perform_with_fold {A B} (current : request A) (finish : A -> Native.program B) :=
+@@ -184,0 +185,6 @@
++
++Definition perform_then {A B} (initial : request A) (finish : A -> Native.program B) :=
++  Native.loop_then (fun current => Native.Return (match current with
++    | Done _ | Fold _ _ _ _ => Native.Finish current
++    | _ => Native.Continue (advance current) end)) initial (fun current =>
++      match current with Done value => finish value | _ => perform_with_fold current finish end).
