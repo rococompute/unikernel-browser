@@ -1,0 +1,41 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import browser_credentials_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation result := (promise word).
+Local Abbreviation fd_lookup := (word -> option descriptor).
+Local Abbreviation installer := (string -> word -> object_kind -> file * word).
+OCaml Native External Type hvm := "Kernel_proc_layout.Layout.hvm".
+OCaml Native External Type window := "Guest.space".
+OCaml Native External Type wakeup (V : Type) := "Lwt.u".
+OCaml Native External Type proc_state (A : Type; B : Type; C : Type; D : Type; E : Type; F : Type) := "Kernel_process.process_state".
+Local Abbreviation state := (proc_state (Native.table word descriptor) thread (wakeup unit) window hvm (Native.table word string)).
+OCaml Native Get state_of : proc -> state := "process_state".
+OCaml Native Get cwd_of : state -> string := "proc_cwd".
+OCaml Native Get fds_of : state -> Native.table word descriptor := "proc_fds".
+OCaml Native External Type control := "Browser_namespace.control".
+OCaml Native External Type weak (V : Type) := "Handles.t".
+OCaml Native External Value new_controls : word -> weak (namespace * control) := "Handles.create".
+OCaml Native External Value path_for : (unit -> string) -> (unit -> word) -> fd_lookup -> string -> string := "Browser_files.path".
+OCaml Native External Value proc_path : (unit -> word) -> fd_lookup -> string -> option string := "Browser_files.proc_fd_path".
+OCaml Native External Value get_fd : proc -> fd_lookup := "get_fd".
+OCaml Native External Value reg : thread -> word -> word := "reg".
+OCaml Native External Value set_reg : thread -> word -> word -> unit := "set_reg".
+OCaml Native External Value signed : word -> word := "s32".
+OCaml Native External Value make_fd : (word -> object_kind -> file) -> (bool -> file -> word) -> installer := "Browser_files.fd_for".
+OCaml Native External Callback allocate : forall (fl:word), object_kind -> file := "mkobj".
+OCaml Native External Callback install : forall (cloexec:bool), proc -> file -> word := "install_fd".
+OCaml Native External Value readable : fd_lookup -> word -> bool := "Browser_files.readable".
+OCaml Native External Value owns : proc -> word -> word -> bool := "Browser_maps.owns".
+OCaml Native External Value override : (thread -> word -> word) -> (thread -> word -> word -> unit) -> thread -> word -> word -> (unit -> result) -> result := "Browser_threads.with_register".
+OCaml Native External Value open_directory : installer -> (unit -> Native.table word descriptor) -> word -> word := "Browser_files.fd_directory".
+OCaml Native External Value delegates : word -> (word -> word) -> fd_lookup -> (word -> bool) -> bool := "Browser_namespace.descriptor_delegates".
+OCaml Native External Type reply (V : Type) := "Kernel_process_calls.reply".
+Local Abbreviation attempt := (Native.callback unit (option word)).
+OCaml Native External Callback wait : thread -> attempt -> promise (reply word) := "wait_until".
+OCaml Native External Value wait_all : (attempt -> promise (reply word)) -> Native.table word proc -> (unit -> word) -> (proc -> word) -> (unit -> word) -> word -> word -> result := "Browser_wait.wait_all".
+OCaml Native External Value procs : Native.table word proc := "procs".
+OCaml Native External Value ids : proc -> pid := "Browser_userns.ids".
+OCaml Native External Value translate : proc -> pid -> word := "Browser_userns.pid_for".
+OCaml Native External Value lookup : proc -> option namespace := "Browser_userns.lookup".

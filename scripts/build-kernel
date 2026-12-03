@@ -33,7 +33,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))
-    policies = ("browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall", "browser_guest_read", "browser_disk")
+    policies = ("browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall", "browser_guest_read", "browser_disk")
     # Derive the browser scheduler from Kykeon's checked action interpreter.
     scheduler = build / "scheduler-source"
     scheduler.mkdir(exist_ok=True)
@@ -88,7 +88,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
             with guest.open("a") as module:
                 module.write("\n" + (extracted / "browser_guest_read.assembly").read_text())
             products = {}
-        elif name in ("browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall"):
+        elif name in ("browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall"):
             products = {}  # These assemblies use the live kernel services below.
         elif name == "browser_abi":
             products = {bindings + ".ml": bindings + ".ml"}
@@ -155,7 +155,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     if credentials.count(dispatch) != 1:
         sys.exit("Namespace dispatch assembly site changed")
     dispatchers = [(build / name / (name + ".assembly")).read_text()
-                   for name in ("browser_member", "browser_entry")]
+                   for name in ("browser_ns_services", "browser_member", "browser_entry")]
     credentials = credentials.replace(dispatch, "\n".join(dispatchers))
     cow = "fun a0 -> make_cow_child"
     if text.count(cow) != 1:

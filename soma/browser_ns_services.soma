@@ -1,0 +1,41 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Import browser_credentials_native browser_ns_services_native.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Definition groups_text := String.append "allow"%string (String (ascii_of_nat 10) EmptyString).
+Definition driver := Native.Export (
+  create <- get new_controls tt ;; controls <- Native.Invoke (fun _ => create 8) Native.Return ;;
+  later <- get (delay node) tt ;; empty <- get empty_directory tt ;; file <- get (borrow (word * string) node) tt ;;
+  dir <- Native.Invoke (fun _ => later empty) Native.Return ;;
+  groups <- Native.Invoke (fun _ => later (fun _ => file new_file (33060,groups_text))) Native.Return ;;
+  owner <- get (borrow thread proc) tt ;; state <- get (borrow proc _) tt ;; cwd <- get (borrow _ string) tt ;;
+  tproc <- Native.Return (fun th => owner process_of th) ;; fd <- get get_fd tt ;; reg <- get reg tt ;; signed <- get signed tt ;;
+  path <- get path_for tt ;; proc_path <- get proc_path tt ;; let dirfd := fun th (_ : unit) => signed (reg th 0) in
+  let path := fun th => path (fun _ => cwd cwd_of (state state_of (tproc th))) (dirfd th) (fd (tproc th)) in
+  let proc_path := fun th => proc_path (dirfd th) (fd (tproc th)) in
+  alloc <- get (borrow (word * object_kind) browser_credentials_native.file) tt ;;
+  install_fd <- get (borrow (bool * (proc * browser_credentials_native.file)) word) tt ;; make <- get make_fd tt ;;
+  let fd_for := fun th => make (fun fl k => alloc allocate (fl,k)) (fun c obj => install_fd install (c,(tproc th,obj))) in
+  read <- get readable tt ;; let readable := fun th => read (fd (tproc th)) in owns <- get owns tt ;;
+  put <- get set_reg tt ;; override <- get override tt ;; open_dir <- get open_directory tt ;;
+  descriptors <- get (borrow _ (Native.table word descriptor)) tt ;;
+  directory <- Native.New_callback2 (fun _ th flags => Native.Promise_return
+    (open_dir (fd_for th) (fun _ => descriptors fds_of (state state_of (tproc th))) flags)) ;;
+  delegate <- get delegates tt ;; wait_for <- get (borrow (thread * Native.callback unit (option word)) _) tt ;;
+  wait_all <- get wait_all tt ;; processes <- get procs tt ;; identify <- get ids tt ;;
+  global <- get (borrow pid word) tt ;; translate <- get translate tt ;; ns <- get lookup tt ;;
+  unwrap <- get (require namespace) tt ;; uid <- get (borrow namespace (option word)) tt ;; show <- get display_id tt ;;
+  let waitid := fun th => wait_all (fun attempt => wait_for wait (th,attempt)) processes
+    (fun _ => global global_of (identify (tproc th))) (fun child => translate (tproc th) (identify child))
+    (fun _ => show (uid uid_of (unwrap (ns (tproc th))))) in
+  Native.Return (controls,dir,groups,path,fd_for,readable,(fun th => owns (tproc th)),proc_path,override reg put,
+    waitid,directory,(fun th nr => delegate nr (reg th) (fd (tproc th)) (readable th)))).
+Definition main := driver.
+OCaml Native Assembly driver As "(((((((((((controls,proc_dir),root_groups),path),fd_for),readable_file),owns_mapping),proc_fd_path),with_reg),waitid_all),open_fd_directory),delegates)".
+Verification Properties "root_groups_ends_in_newline" Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

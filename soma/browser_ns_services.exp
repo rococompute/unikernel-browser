@@ -1,0 +1,2 @@
+Theorem root_groups_ends_in_newline : String.get 5 groups_text = Some (ascii_of_nat 10).
+Proof. reflexivity. Qed.
