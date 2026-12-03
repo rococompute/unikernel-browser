@@ -1,0 +1,5 @@
+Theorem unmapped_id_is_overflow : visible None = 65534%uint63.
+Proof. reflexivity. Qed.
+Theorem host_observes_global_pid : forall (S : Type) same sender global local ancestors,
+  @pid_for S same None sender global local ancestors = global.
+Proof. reflexivity. Qed.

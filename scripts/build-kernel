@@ -4,6 +4,7 @@ import argparse
 import fcntl
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -32,19 +33,33 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))
-    policies = ("browser_namespace", "browser_spans", "browser_views")
+    policies = ("browser_namespace", "browser_spans", "browser_views", "browser_identity")
+    compiled = list(policies)
     for name in policies:
         policy = project / "soma" / f"{name}.soma"
         extracted = build / name
         subprocess.run([*opam, soma, "verify", policy], check=True)
-        subprocess.run([*opam, soma, "extract", policy, "-o", extracted], check=True)
-        for suffix in ("ml", "mli"):
-            shutil.copy2(extracted / f"prog.{suffix}", tree / "lx" / f"{name}.{suffix}")
+        bindings = name + "_bindings"
+        subprocess.run([*opam, soma, "extract", policy, "-o", extracted], check=True,
+                       env={**os.environ, "SOMA_OCAML_BINDINGS_MODULE": bindings.capitalize()})
+        if name == "browser_identity":
+            products = {f"{name}.assembly": f"{name}.ml",
+                        f"{name}.assembly-interface": f"{name}.mli"}
+            # Soma names the shared record layout by its schema hash.
+            manifest = (extracted / "native_algebraic.manifest").read_text().splitlines()
+            layouts = [shlex.split(line)[3] for line in manifest[1:]]
+            for filename in [bindings + ".ml", *layouts]:
+                products[filename] = filename
+                compiled.append(Path(filename).stem)
+        else:
+            products = {f"prog.{suffix}": f"{name}.{suffix}" for suffix in ("ml", "mli")}
+        for artifact, destination in products.items():
+            shutil.copy2(extracted / artifact, tree / "lx" / destination)
     modules = tree / "lx/build-info/native_modules.sexp"
     names = modules.read_text().strip()
     if not names.startswith("(") or not names.endswith(")"):
         sys.exit("Unexpected Kykeon module list")
-    modules.write_text(names[:-1] + "".join(f' "{name.capitalize()}"' for name in policies) + ")\n")
+    modules.write_text(names[:-1] + "".join(f' "{name.capitalize()}"' for name in compiled) + ")\n")
     memory = project / "runtime/aarch64"
     for source_file, flags, obj in (("memcpy.c", ["-O2", "-ffreestanding"], "browser_memcpy.o"),
                                     ("memset.S", ["-Dmemset=__wrap_memset"], "browser_memset.o")):

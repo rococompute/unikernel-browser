@@ -1,0 +1,25 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type vfs_node := "Vfs.node".
+OCaml Native Algebraic identity_layout := [
+  fs := { mutable root : option vfs_node };
+  ns := { fs : fs; parent_uid : word; parent_gid : word; depth : word;
+          mutable uid : option word; mutable gid : option word;
+          mutable deny_groups : bool; mutable permitted : word; mutable effective : word;
+          mutable no_new_privs : bool; identity : vfs_node };
+  pid_space := { node : vfs_node; mutable next : word };
+  pid := { global : word; local : word; space : option pid_space;
+           ancestors : list (pid_space * word) }
+].
+
+OCaml Native Get read_global : pid -> word := "global".
+OCaml Native Record Factory make_ns :
+  fs -> word -> word -> word -> option word -> option word -> bool -> word -> word ->
+  bool -> vfs_node -> ns :=
+  "fs" "parent_uid" "parent_gid" "depth" "uid" "gid" "deny_groups" "permitted" "effective"
+  "no_new_privs" "identity".
+OCaml Native Record Factory make_pid :
+  word -> word -> option pid_space -> list (pid_space * word) -> pid :=
+  "global" "local" "space" "ancestors".

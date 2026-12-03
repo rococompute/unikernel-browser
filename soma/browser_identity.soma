@@ -1,0 +1,35 @@
+From Soma Require Import Native OCaml.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import browser_identity_native.
+Definition flag := 268435456%uint63.
+Definition pid_flag := 536870912%uint63.
+Definition setgid := 64%uint63.
+Definition setuid := 128%uint63.
+Definition sys_chroot := 262144%uint63.
+Definition sys_admin := 2097152%uint63.
+Definition allowed_clone flags :=
+  PrimInt63.eqb flags (PrimInt63.lor flag 17%uint63) ||
+  PrimInt63.eqb flags (PrimInt63.lor (PrimInt63.lor flag pid_flag) 17%uint63).
+Definition visible (id : option PrimInt63.int) := match id with Some n => n | None => 65534%uint63 end.
+Definition initial_caps pid_admin := PrimInt63.lor setuid (PrimInt63.lor setgid
+  (PrimInt63.lor sys_chroot (if pid_admin : bool then sys_admin else 0%uint63))).
+Definition pid_for {S : Type} (same : S -> S -> bool) receiver sender global local ancestors :=
+  match receiver with None => global | Some space =>
+    if match sender with Some child => same space child | None => false end then local else
+    match find (fun entry => same (fst entry) space) ancestors with Some entry => snd entry | None => 0%uint63 end end.
+Definition global_pid (id : pid) := Native.Export (Native.Call_callback read_global id).
+Definition fresh fs pid_admin depth uid gid denied identity := Native.Export (
+  Native.Bind (Native.Call_callback make_ns tt) (fun make =>
+    let caps := initial_caps pid_admin in
+    Native.Return (make fs uid gid depth None None denied caps caps false identity))).
+Definition host_pid n := Native.Export (
+  Native.Bind (Native.Call_callback make_pid tt) (fun make => Native.Return (make n n None nil))).
+Definition child_pid global levels := Native.Export (
+  Native.Bind (Native.Call_callback make_pid tt) (fun make => Native.Return (
+    match levels with nil => None | cons (space,local) ancestors =>
+      Some (make global local (Some space) ancestors) end))).
+Definition main := (global_pid,flag,pid_flag,setgid,setuid,sys_chroot,sys_admin,allowed_clone,visible,initial_caps,@pid_for,fresh,host_pid,child_pid).
+OCaml Native Public Modules main With [Module "Layout" := browser_identity_native.pid].
+Verification Properties "unmapped_id_is_overflow" Invariants "host_observes_global_pid"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

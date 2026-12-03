@@ -2,37 +2,26 @@
    first child instruction. Neither descriptors nor UID mappings grant rights
    over a process in another namespace. *)
 module Browser_userns = struct
-  let flag = 0x10000000
-  let overflow = 65534
-  let setgid = 1 lsl 6
-  let setuid = 1 lsl 7
-  let sys_chroot = 1 lsl 18
-  let sys_admin = 1 lsl 21
-  type fs = { mutable root : Vfs.node option }
-  type ns = {
-    fs : fs;
-    parent_uid : int; parent_gid : int; depth : int;
-    mutable uid : int option; mutable gid : int option;
-    mutable deny_groups : bool; mutable permitted : int; mutable effective : int;
-    mutable no_new_privs : bool; identity : Vfs.node;
-  }
+  include Browser_identity.Layout
+  let flag = Browser_identity.flag
+  let pid_flag = Browser_identity.pid_flag
+  let setgid = Browser_identity.setgid
+  let setuid = Browser_identity.setuid
+  let sys_chroot = Browser_identity.sys_chroot
+  let sys_admin = Browser_identity.sys_admin
   module Members = Ephemeron.K1.Make(struct
     type t = proc
     let equal = (==)
     let hash p = p.process_state.Process.proc_pid
   end)
   let members : ns Members.t = Members.create 16
-  type pid_space = { node : Vfs.node; mutable next : int }
-  type pid = { global : int; local : int; space : pid_space option; ancestors : (pid_space * int) list }
   let processes : pid Members.t = Members.create 16
   let ids p = match Members.find_opt processes p with
     | Some id -> id
-    | None -> let n = p.process_state.Process.proc_pid in {global=n; local=n; space=None; ancestors=[]}
-  let pid_for receiver sender = match (ids receiver).space, sender.space with
-    | None, _ -> sender.global
-    | Some a, Some b when a == b -> sender.local
-    | Some a, _ -> (match List.find_opt (fun (space, _) -> space == a) sender.ancestors with
-      | Some (_, n) -> n | None -> 0)
+    | None -> Browser_identity.host_pid p.process_state.Process.proc_pid
+  let pid_for receiver sender =
+    Browser_identity.pid_for (==) (ids receiver).space sender.space
+      (Browser_identity.global_pid sender) sender.local sender.ancestors
   module Threads = Ephemeron.K1.Make(struct
     type t = thread
     let equal = (==)
@@ -46,23 +35,17 @@ module Browser_userns = struct
     Hashtbl.fold (fun global child found ->
       if child.process_state.Process.proc_ppid = (ids parent).global &&
          pid_for parent (ids child) = local then Some global else found) procs None
-  let pid_flag = 0x20000000
-  let allowed_clone flags = flags = flag lor 17 || flags = flag lor pid_flag lor 17
+  let allowed_clone = Browser_identity.allowed_clone
   let boot_pid_ns = lazy (Vfs.new_file ~mode:0o100444 "")
   let pending : (proc * ns * bool) Lwt.key = Lwt.new_key ()
   let fresh ?(fs={root=None}) ?(pid_admin=false) depth uid gid deny_groups =
-    let caps = setuid lor setgid lor sys_chroot lor (if pid_admin then sys_admin else 0) in
-    { fs;
-    parent_uid = uid; parent_gid = gid; depth; uid = None; gid = None;
-    deny_groups; permitted = caps; effective = caps;
-    no_new_privs = false; identity = Vfs.new_file ~mode:0o100444 "";
-  }
+    Browser_identity.fresh fs pid_admin depth uid gid deny_groups (Vfs.new_file ~mode:0o100444 "")
   let initial = lazy (Vfs.new_file ~mode:0o100444 "")
   let lookup = Members.find_opt members
   let attach = Members.replace members
   let threads p = List.fold_left (fun n t -> if t.alive then n + 1 else n)
       0 p.process_state.Process.proc_threads
-  let visible = Option.value ~default:overflow
+  let visible = Browser_identity.visible
 
   let make_child ?parent () =
     let child = new_proc ?parent () in
@@ -78,11 +61,8 @@ module Browser_userns = struct
        let levels = if new_pid then
            ({node=Vfs.new_file ~mode:0o100444 ""; next=2}, 1) :: inherited
          else inherited in
-       (match levels with
-        | [] -> ()
-        | (space,local) :: ancestors ->
-          Members.replace processes child {global=child.process_state.Process.proc_pid;
-                                            local; space=Some space; ancestors})
+       Option.iter (Members.replace processes child)
+         (Browser_identity.child_pid child.process_state.Process.proc_pid levels)
      | Some p, _ -> Option.iter (attach child) (lookup p)
      | _ -> ());
     child
