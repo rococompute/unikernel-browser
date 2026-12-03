@@ -1,0 +1,39 @@
+From Corelib Require Import PrimInt63.
+From Soma Require Import Native.
+From Stdlib Require Import Lists.List Bool.
+Import ListNotations.
+Import browser_allocator_cut_native.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation lt := PrimInt63.ltsb.
+Local Abbreviation le := PrimInt63.lesb.
+Section Ordered.
+Context {A : Type} (first stop : A -> word) (clip : word -> word -> A -> A)
+  (same_tail : list A -> list A -> bool).
+Fixpoint ordered previous (items : list A) :=
+  match items with [] => true | r::rest =>
+    let last := stop r in lt (first r) last && le previous (first r) && ordered last rest end.
+Fixpoint remove lo hi taken (items : list A) : list A * list A :=
+  match items with [] => ([],taken) | r::rest =>
+    let last := stop r in
+    if le hi (first r) then (items,taken) else
+    if le last lo then let '(tail,removed) := remove lo hi taken rest in
+      (if same_tail tail rest then items else r::tail,removed)
+    else let removed := clip lo hi r :: taken in
+      let '(tail,removed) := if lt hi last then (clip hi last r :: rest,removed)
+        else remove lo hi removed rest in
+      (if lt (first r) lo then clip (first r) lo r :: tail else tail,removed)
+  end.
+Definition choose (baseline : word -> word -> list A -> list A * list A) lo hi items :=
+  if lt lo hi && ordered 0 items then remove lo hi [] items else baseline lo hi items.
+End Ordered.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Definition driver := Native.Export (
+  first <- get first tt ;; stop <- get stop tt ;; clip <- get clip tt ;; same <- get same_tail tt ;;
+  base <- get baseline tt ;; Native.Return (choose first stop clip same base)).
+Definition main := driver.
+OCaml Native Assembly driver As "cut".
+Verification Properties "" Invariants "invalid_interval_uses_reference; ordered_suffix_remains_shared"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

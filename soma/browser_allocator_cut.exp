@@ -1,0 +1,6 @@
+Theorem invalid_interval_uses_reference : forall (A : Type) first stop clip same base lo hi (items : list A),
+  lt lo hi = false -> choose first stop clip same base lo hi items = base lo hi items.
+Proof. intros. unfold choose. now rewrite H. Qed.
+Theorem ordered_suffix_remains_shared : forall (A : Type) first stop clip same lo hi taken (r : A) rest,
+  le hi (first r) = true -> remove first stop clip same lo hi taken (r::rest) = (r::rest,taken).
+Proof. intros. cbn. now rewrite H. Qed.

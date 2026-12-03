@@ -1,0 +1,9 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type item := "range".
+OCaml Native External Value first : item -> word := "range_begin".
+OCaml Native External Value stop : item -> word := "ending".
+OCaml Native External Value clip : word -> word -> item -> item := "clipped".
+OCaml Native External Value baseline : word -> word -> list item -> list item * list item := "cut".
+OCaml Native External Value same_tail : list item -> list item -> bool := "Stdlib.(==)".

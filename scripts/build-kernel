@@ -24,7 +24,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     subprocess.run(["rsync", "-a", "--delete", "--exclude=/_build", "--exclude=/dist",
                     "--exclude=/.extract", "--exclude=/.receipts", f"{source}/", f"{tree}/"], check=True)
-    for name in ("el0.patch", "private-frames.patch", "user-cache.patch", "memory-pieces.patch", "allocator-cut.patch",
+    for name in ("el0.patch", "private-frames.patch", "user-cache.patch", "memory-pieces.patch",
                  "vdso.patch", "page-pieces.patch", "hvt-block-read.patch", "user-memory-zero.patch", "disk-fault.patch", "guest-asid.patch", "ocaml-inline.patch", "guest-read.patch"):
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime" / name)],
                        cwd=tree, check=True)
@@ -178,6 +178,18 @@ with (build / "kykeon-build.lock").open("a") as lock:
     if text.count(after_paths) != 1:
         sys.exit("Kykeon filesystem path definitions changed")
     filesystem.write_text(text.replace(after_paths, (extracted / "browser_path_parts.assembly").read_text() + "\n" + after_paths))
+
+    stage(("allocator.soma", "allocator.exp"), upstream)
+    overlay("allocator_range.patch")
+    base = extract(scheduler / "allocator.soma", "browser_allocator_base")
+    extracted = extract(local / "browser_allocator_cut.soma", "browser_allocator_cut")
+    text = (base / "prog.ml").read_text()
+    after_cut = "(** val reverse :"
+    if text.count(after_cut) != 1:
+        sys.exit("Kykeon allocator cut publication changed")
+    policy = tree / "lx/allocator_policy.ml"
+    policy.write_text(text.replace(after_cut, (extracted / "browser_allocator_cut.assembly").read_text() + "\n" + after_cut))
+    shutil.copy2(base / "prog.mli", policy.with_suffix(".mli"))
 
     compiled = ["browser_scheduler_bindings", "browser_stack_bindings", "browser_kernel_memory_bindings"]
     for name in policies:

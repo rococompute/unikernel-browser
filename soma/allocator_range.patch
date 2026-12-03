@@ -1,0 +1,12 @@
+--- a/allocator.soma
++++ b/allocator.soma
+@@ -63,0 +64 @@
++Definition range_begin (r : range) := start r.
+@@ -66 +67 @@
+-  let rs := start r in let re := ending r in
++  let rs := range_begin r in let re := ending r in
+--- a/allocator.exp
++++ b/allocator.exp
+@@ -71 +71 @@
+-  intros lo hi out taken r piece H. unfold cut_one in H.
++  intros lo hi out taken r piece H. unfold cut_one, range_begin in H.
