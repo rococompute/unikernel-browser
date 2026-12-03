@@ -1,0 +1,5 @@
+Theorem memfd_accepts_cloexec : forall clone, rejected 279 (fun _ => 1) clone = false.
+Proof. reflexivity. Qed.
+Theorem memfd_rejects_unsupported_flags : forall arg clone,
+  outside 1 (arg 1) = true -> rejected 279 arg clone = true.
+Proof. intros. unfold rejected. simpl. now rewrite H. Qed.

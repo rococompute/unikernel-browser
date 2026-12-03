@@ -1,0 +1,52 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import browser_packet_runtime_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation result := (promise word).
+Local Abbreviation handler := (thread -> word -> result).
+Local Abbreviation waiter := (Native.callback unit (option word) -> promise (reply word)).
+OCaml Native External Type socket := "Browser_stream.Layout.endpoint".
+OCaml Native External Type kind := "Kernel_objects.Layout.okind".
+OCaml Native External Value stream : reference (list socket) -> (obj -> unit) -> (kind -> obj) -> (word -> kind -> obj) -> (bool -> obj -> word) -> (unit -> unit) -> waiter -> (word -> option fd) -> (unit -> string) -> (unit -> word) -> (unit -> word) -> (word -> word) -> (word -> word) -> (unit -> result) -> word -> result := "Browser_stream.handle".
+OCaml Native External Callback allocate : kind -> obj := "mkobj".
+OCaml Native External Callback allocate_flags : forall (fl:word), kind -> obj := "mkobj".
+OCaml Native External Value packets : handler -> handler := "browser_packet_handle".
+OCaml Native External Value cleanup : unit -> unit := "browser_packet_sweep".
+OCaml Native External Value kernel : handler := "syscall".
+OCaml Native External Value namespace_calls : handler -> handler := "Browser_credentials.handle".
+OCaml Native External Value data_calls : handler -> handler := "Browser_data.handle".
+OCaml Native External Value allowed_clone : word -> bool := "Browser_userns.allowed_clone".
+OCaml Native External Value signed : word -> word := "s32".
+OCaml Native External Type high := "Kernel_proc_layout.Layout.hvm".
+OCaml Native External Type window := "Guest.space".
+OCaml Native External Type wakeup (A : Type) := "Lwt.u".
+OCaml Native External Type proc_state (A : Type; B : Type; C : Type; D : Type; E : Type; F : Type) := "Kernel_process.process_state".
+Local Abbreviation state := (proc_state (Native.table word fd) thread (wakeup unit) window high (Native.table word string)).
+OCaml Native Get state_of : proc -> state := "process_state".
+OCaml Native Get current_dir : state -> string := "proc_cwd".
+OCaml Native Get mask_of : state -> word := "proc_umask".
+OCaml Native Get number : state -> word := "proc_pid".
+OCaml Native Get root : state -> word := "proc_space".
+OCaml Native Get tid : thread -> word := "tid".
+OCaml Native External Value readonly : word -> word -> bool := "Browser_abi_bindings.Browser_abi_native.explicit_readonly".
+OCaml Native External Value readonly_span : proc -> word -> bool := "Browser_data.readonly".
+OCaml Native External Value high_base : word := "Guest.high_base".
+OCaml Native External Value tracing : reference bool := "trace".
+OCaml Native External Value read64 : word -> word := "Guest.get_u64".
+OCaml Native Case errno : exception_value -> option word := "Vfs.Err" 1.
+OCaml Native Tag fault : exception_value -> bool := "Guest.Fault" 0.
+OCaml Native External Type formatter := "Format.formatter".
+OCaml Native External Type tags := "Logs.Tag.set".
+OCaml Native External Type format4 (A : Type; B : Type; C : Type; D : Type) := "format4".
+Local Abbreviation fmt := (format4 (word -> word -> word -> unit) formatter unit unit).
+OCaml Native Callable recv_format Optional header tags := forall (header:option string) (tags:option tags), fmt -> word -> word -> word -> unit.
+OCaml Native External Callback print_recv : recv_format -> word -> word -> word -> unit :=
+  "Fun.id" With "recvmsg[%d] bytes=%d control_bytes=%d" After 1.
+OCaml Native External Callback log_info : Native.callback recv_format unit -> unit := "Logs.info".
+OCaml Native External Type gc := "Gc.control".
+OCaml Native External Value gc_config : unit -> gc := "Gc.get".
+OCaml Native External Value set_gc : gc -> unit := "Gc.set".
+OCaml Native Copy nursery : gc -> word -> gc := "minor_heap_size".
+OCaml Native Copy overhead : gc -> word -> gc := "space_overhead".
+OCaml Native External Value word_bits : word := "Sys.word_size".

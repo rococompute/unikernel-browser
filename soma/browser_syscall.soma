@@ -1,0 +1,68 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import browser_packet_runtime_native browser_syscall_native.
+Import ListNotations.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation result := (promise word).
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Definition eq := PrimInt63.eqb.
+Definition outside allowed flags := negb (eq (PrimInt63.land flags (PrimInt63.lxor 0x7fffffffffffffff allowed)) 0).
+Definition rejected nr (arg : word -> word) (clone : word -> bool) :=
+  (eq nr 220 && negb (eq (PrimInt63.land (arg 0) 0x7e020000) 0) && negb (clone (arg 0))) ||
+  (eq nr 279 && outside 1 (arg 1)) || (eq nr 19 && outside 0x80801 (arg 1)).
+Definition stream_calls endpoints th nr :=
+  p <- get owner th ;; run <- get stream tt ;; close <- get close_obj tt ;; make <- get (borrow kind obj) tt ;;
+  flags <- get (borrow (word * kind) obj) tt ;; install <- get (borrow (bool * (proc * obj)) word) tt ;;
+  changed <- get notify tt ;; poll <- get (borrow (thread * Native.callback unit (option word)) _) tt ;;
+  fd <- get fd_for tt ;; state <- get (borrow proc _) tt ;; dir <- get (borrow _ string) tt ;; field <- get (borrow _ word) tt ;;
+  signed <- get signed tt ;; reg <- get regs tt ;; base <- get kernel tt ;;
+  Native.tail_invoke (fun _ => run endpoints close (make allocate) (fun f k => flags allocate_flags (f,k))
+    (fun c o => install install_fd (c,(p,o))) changed (fun attempt => poll wait (th,attempt)) (fd p)
+    (fun _ => dir current_dir (state state_of p)) (fun _ => field mask_of (state state_of p))
+    (fun _ => field number (state state_of p)) signed (reg th) (fun _ => base th nr) nr).
+Definition syscall (dispatch : thread -> word -> result) th nr := Native.Protect (
+  reg <- get regs tt ;; let arg := reg th in let out := if eq nr 261 then arg 3 else if eq nr 163 then arg 1 else 0 in
+  p <- get owner th ;; state <- get (borrow proc _) tt ;; field <- get (borrow _ word) tt ;;
+  ro <- get readonly tt ;; span <- get readonly_span tt ;; base <- get high_base tt ;; ns <- get membership tt ;;
+  let protected := fun addr => ro (field root (state state_of p)) addr ||
+    (PrimInt63.lesb base addr && (match ns p with None => false | Some _ => true end) && span p addr) in
+  rc <- (if negb (eq out 0) && (protected out || protected (PrimInt63.add out 15)) then Native.Promise_return (PrimInt63.sub 0 14)
+         else Native.tail_invoke (fun _ => dispatch th nr)) ;;
+  rc <- (if existsb (eq nr) [24;57;93;94;221;436] then sweep <- get cleanup tt ;;
+    Native.Promise_map (fun _ => rc) (fun value => Native.Export (_ <- Native.Invoke sweep Native.Return ;; Native.Return value))
+    else Native.Return rc) ;;
+  trace <- get tracing tt ;; enabled <- Native.Read_reference trace ;;
+  if enabled && eq nr 212 then let msg := arg 1 in
+    Native.Promise_map (fun _ => rc) (fun count => Native.Export (
+      _ <- (if PrimInt63.lesb 0 count then Native.Protect (
+        report <- Native.New_callback (fun _ out =>
+          id <- get tid th ;; read <- get read64 tt ;; n <-! read (PrimInt63.add msg 40) ;;
+          get print_recv (out,(id,(count,n)))) ;; get log_info report)
+        (fun ex => caught <- get fault ex ;; if caught then Native.Return tt else Native.Throw ex)
+        else Native.Return tt) ;; Native.Return count))
+    else Native.Return rc)
+  (fun ex => n <- get errno ex ;; match n with Some code => Native.Promise_return (PrimInt63.sub 0 code)
+    | None => caught <- get fault ex ;; if caught then Native.Promise_return (PrimInt63.sub 0 14) else Native.Throw ex end).
+Definition driver := Native.Export (
+  endpoints <- Native.New_reference (@nil socket) ;;
+  unix <- Native.New_callback2 (fun _ => stream_calls endpoints) ;;
+  thread_fn <- get (borrow thread _) tt ;; call <- get (borrow word result) tt ;;
+  packet <- get packets tt ;; reg <- get regs tt ;; clone <- get allowed_clone tt ;;
+  inner <- Native.New_callback2 (fun _ th nr => if rejected nr (reg th) clone then Native.Promise_return (PrimInt63.sub 0 22)
+    else Native.tail_invoke (fun _ => packet (fun t n => call (thread_fn unix t) n) th nr)) ;;
+  data <- get data_calls tt ;; namespaces <- get namespace_calls tt ;;
+  let dispatch := data (namespaces (fun t n => call (thread_fn inner t) n)) in
+  run <- Native.New_callback2 (fun _ => syscall dispatch) ;;
+  config <- get gc_config tt ;; previous <- Native.Invoke config Native.Return ;; bits <- get word_bits tt ;;
+  updated <- get nursery (previous,PrimInt63.div 16777216 (PrimInt63.div bits 8)) ;;
+  configured <- get overhead (updated,300) ;; apply <- get set_gc tt ;; _ <-! apply configured ;; Native.Return run).
+Definition main := driver.
+OCaml Native Assembly driver As "syscall".
+Verification Properties "memfd_accepts_cloexec" Invariants "memfd_rejects_unsupported_flags"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
