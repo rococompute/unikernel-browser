@@ -285,6 +285,17 @@ module Browser_credentials = struct
 
   external allocated_file_range : Guest.ctx -> int -> bool = "browser_allocated_file_range" [@@noalloc]
 
+  let delegates th nr =
+    let kind fd : Browser_namespace.descriptor_kind = match get_fd th.proc fd with
+      | Some {obj={k=Epoll _; _}; _} -> EpollFd
+      | Some {obj={k=Event _; _}; _} -> EventFd
+      | Some {obj={k=Sockpair _; _}; _} -> PairFd
+      | Some {obj={k=Tty _ | PipeW _; _}; _} -> OutputFd
+      | _ -> OtherFd in
+    let proc_fd_dir fd = match get_fd th.proc fd with
+      | Some entry -> entry.obj.opath = "/proc/self/fd" | None -> false in
+    Browser_namespace.delegates nr (reg th) kind proc_fd_dir (readable_file th)
+
   let dispatch fallback th nr raw normalized proc_fd =
     let a = reg th in
     let member = lookup th.proc in
@@ -470,20 +481,7 @@ module Browser_credentials = struct
                 end else begin set_reg th 0 old_arg; poll () end
               end)
           in poll ()) (fun () -> if !restore then th.sigmask <- previous; Lwt.return_unit)
-      | 20 when a 0 land (lnot 0x80000) = 0 -> fallback th nr
-      | 21 | 22 when (match get_fd th.proc (a 0) with
-          | Some {obj={k=Epoll _; _}; _} -> true | _ -> false) -> fallback th nr
-      | 19 when a 1 land (lnot 0x80801) = 0 -> fallback th nr
-      | 63 | 64 when (match get_fd th.proc (a 0) with
-          | Some {obj={k=Event _; _}; _} -> true | _ -> false) -> fallback th nr
-      | 59 when a 1 land (lnot 0x80800) = 0 -> fallback th nr
-      | 199 when a 0 = 1 && a 2 = 0 &&
-                 List.mem (a 1 land (lnot 0x80800)) [1; 5] -> fallback th nr
-      | (206 | 63 | 64) when (match get_fd th.proc (a 0) with
-          | Some {obj={k=Sockpair _; _}; _} -> true | _ -> false) -> fallback th nr
-      | 212 when (match get_fd th.proc (a 0) with Some { obj = { k = Sockpair _; _ }; _ } -> true | _ -> false) -> fallback th nr
-      | 211 when (match get_fd th.proc (a 0) with Some { obj = { k = Sockpair _; _ }; _ } -> true | _ -> false) ->
-        fallback th nr
+      | _ when delegates th nr -> fallback th nr
       | 131 when a 0 = (ids th.proc).local ->
         (match List.find_opt (fun t -> t.alive && thread_id t = a 1)
             th.proc.process_state.Process.proc_threads with
@@ -499,7 +497,6 @@ module Browser_credentials = struct
       | 96 -> Lwt.map (fun rc -> if rc < 0 then rc else thread_id th) (fallback th nr)
       | 78 when Lazy.force normalized = "/proc/self/exe" -> fallback th nr
       | 293 | 435 -> ret (-38)
-      | 278 | 99 | 214 -> fallback th nr
       | 222 ->
         let addr, size, flags = a 0, a 1, a 3 in
         if flags = 1 && List.mem (a 2) [1;3] && size > 0 && size <= !Mem.hi - Mem.lo &&
@@ -566,16 +563,6 @@ module Browser_credentials = struct
            ret (if protect_private_pages th.proc.process_state.Process.proc_space frames (a 2 = 3)
                 then 0 else -13))
       | 215 | 226 | 233 when owns_mapping th (a 0) (a 1) -> fallback th nr
-      | 67 when readable_file th (a 0) -> fallback th nr
-      | 66 when (match get_fd th.proc (a 0) with Some { obj = { k = Tty _ | PipeW _; _ }; _ } -> true | _ -> false) -> fallback th nr
-      | 261 when a 0 = 0 && a 2 = 0 -> fallback th nr
-      | 25 when a 1 = 4 && a 2 land (lnot 0x20803) = 0 &&
-                (match get_fd th.proc (a 0) with
-                 | Some {obj={k=Sockpair _; _}; _} -> true | _ -> false) -> fallback th nr
-      | 25 when List.mem (a 1) [0; 1; 2; 3; 1030] -> fallback th nr
-      | 61 when (match get_fd th.proc (a 0) with Some fd -> fd.obj.opath = "/proc/self/fd" | _ -> false) -> fallback th nr
-      | 23 | 24 | 57 | 80 | 93 | 94 | 113 | 132 | 160 | 134 | 135 | 139 | 169 | 436 ->
-        fallback th nr
       | 174 | 175 -> ret (visible ns.uid)
       | 176 | 177 -> ret (visible ns.gid)
       | 148 | 150 ->

@@ -199,8 +199,32 @@ Definition wait_attempt (ops : wait_operations) buf options children : Native.en
       Native.Invoke (fun _ => clear_info ops buf) (fun _ => Native.Return (Some 0%uint63)) end end).
 End Wait.
 
-Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan, run_capability, @wait_attempt).
+Inductive descriptor_kind := OtherFd | EpollFd | EventFd | PairFd | OutputFd.
+Definition one_of n values := existsb (eq n) values.
+Definition only_flags flags allowed := eq (mask flags (complement allowed)) 0%uint63.
+Definition delegates nr (arg : word -> word) (kind : word -> descriptor_kind)
+    (proc_fd_dir readable : word -> bool) :=
+  let fd_kind := fun _ : unit => kind (arg 0%uint63) in
+  let pair := fun _ : unit => match fd_kind tt with PairFd => true | _ => false end in
+  if eq nr 20%uint63 then only_flags (arg 0%uint63) 524288%uint63 else
+  if one_of nr [21;22]%uint63 then match fd_kind tt with EpollFd => true | _ => false end else
+  if eq nr 19%uint63 then only_flags (arg 1%uint63) 526337%uint63 else
+  if one_of nr [63;64]%uint63 then match fd_kind tt with PairFd | EventFd => true | _ => false end else
+  if eq nr 59%uint63 then only_flags (arg 1%uint63) 526336%uint63 else
+  if eq nr 199%uint63 then eq (arg 0%uint63) 1%uint63 && eq (arg 2%uint63) 0%uint63 &&
+    one_of (mask (arg 1%uint63) (complement 526336%uint63)) [1;5]%uint63 else
+  if one_of nr [206;211;212]%uint63 then pair tt else
+  if eq nr 67%uint63 then readable (arg 0%uint63) else
+  if eq nr 66%uint63 then match fd_kind tt with OutputFd => true | _ => false end else
+  if eq nr 261%uint63 then eq (arg 0%uint63) 0%uint63 && eq (arg 2%uint63) 0%uint63 else
+  if eq nr 25%uint63 then
+    (eq (arg 1%uint63) 4%uint63 && only_flags (arg 2%uint63) 133123%uint63 && pair tt) ||
+    one_of (arg 1%uint63) [0;1;2;3;1030]%uint63 else
+  if eq nr 61%uint63 then proc_fd_dir (arg 0%uint63) else
+  one_of nr [23;24;57;80;93;94;99;113;132;134;135;139;160;169;214;278;436]%uint63.
 
-Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; first_ready_child_selected"
+Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan, run_capability, @wait_attempt, delegates).
+
+Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; first_ready_child_selected; eventfd_rejects_unknown_flags"
   Invariants "unaligned_mapping_rejected; empty_snapshot_skipped"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
