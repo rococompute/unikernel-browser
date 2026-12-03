@@ -639,3 +639,19 @@ Replacing the scalar zero-page check with four vector accumulators took 365.0 ms
 Across 432 release screenshots from `leafcheck-` through `highres-`, 90 took over 500 ms. The guest reported a median of 44,749 system calls in these runs versus 34,902.5 in the other 342. Time between the frame measurement and guest completion differed by only 0.1 ms between the groups (2.3 and 2.2 ms).
 
 An earlier diagnostic recorded syscall counts in 25 ms intervals for 30 screenshots, five of which exceeded 500 ms. In successive 100 ms intervals from startup through 400 ms, Chromium made median counts of 3,948, 9,090, 8,674 and 8,928 calls in the faster group versus 3,948, 9,145, 8,498 and 8,599 in the slower group. In the next two intervals Chromium made 6,296 and 2,670 calls in the slower group. Together these measurements locate additional Chromium activity late in startup. They cannot determine whether that activity causes the frame delay.
+
+### Locating the screenshot delay within navigation
+
+In 48 Kykeon launches with JavaScript timing markers, seven screenshots exceeded 500 ms. The largest difference lay between the end of the local HTML response and entry into its inline script. The following are independent phase medians in milliseconds. The 24 interleaved Apple launches used the same instrumented page, Xvfb launcher, and frame verifier. All 72 frames passed. [Per-launch measurements](renderer-startup.csv) use the prefix `tailnav-`.
+
+| Platform and group | Launch to navigation | Navigation to response end | Response end to script entry | Script entry to last draw command | Last draw to verified pixels | Total |
+|---|---:|---:|---:|---:|---:|---:|
+| Kykeon, 41 frames at or below 500 ms | 194.0 | 53.2 | 59.2 | 3.2 | 51.1 | 360.4 |
+| Kykeon, seven frames over 500 ms | 192.4 | 62.2 | 241.2 | 2.2 | 32.2 | 529.6 |
+| Preloaded Apple, all 24 frames | 132.1 | 43.1 | 29.0 | 7.2 | 56.3 | 270.1 |
+
+### Fork page-table traversal and frame alignment
+
+Reusing both leaf page-table pointers and the child record array throughout each generic fork snapshot run took 374.9 ms for the screenshot and 346.2 ms for DOM. The release took 356.5 and 348.2 ms, and Apple took 308.4 and 354.0 ms. The prototype also increased the screenshot peak from 622.9 to 656.9 MiB. All 126 launches passed under the prefix `snapshotwalk-`.
+
+Three instrumented launches per workload examined copies into newly allocated immutable frames. For the screenshot, a median 18,088 of 22,654 copied pages belonged to contiguous source and destination runs at least 64 KiB long. Only 5,400 pages belonged to 64 KiB or larger bodies aligned at both ends to the host's 16 KiB page size. For DOM the corresponding counts were 27,027 of 32,889 and 5,500. This limits how much of the existing copy stream a host-page copy primitive could handle without changing frame placement. Separately, the vector zero-page check detected every single-bit modification in a 4 KiB page at both boundaries of a guard-paged host allocation.
