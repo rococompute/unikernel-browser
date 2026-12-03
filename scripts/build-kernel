@@ -120,6 +120,18 @@ with (build / "kykeon-build.lock").open("a") as lock:
         extracted = extract(scheduler / (name + ".soma"), name, bindings.capitalize())
         publish_policy(extracted, name, bindings)
 
+    for module in ("kernel_exec_clone_root", "kernel_runtime_root", "kernel_exec_provider", "kernel_exec_elf",
+                   "kernel_clone_provider", "kernel_runtime_logging", "kernel_runtime_provider"):
+        stage((module + ".soma", module + ".exp"), upstream)
+    stage(("kernel_exec_clone_root_primitives.definition", "kernel_runtime_root_primitives.definition",
+           "kernel_clone_provider_primitives.definition", "kernel_deferred_logging_primitives.definition",
+           "kernel_exec_elf_native.definition", "kernel_exec_provider_primitives.definition",
+           "kernel_runtime_logging_primitives.definition", "kernel_runtime_provider_primitives.definition",
+           "exec_callables.definition", "kernel_program_labels.definition"), upstream)
+    overlay("kernel_providers.patch")
+    for root in ("kernel_exec_clone_root", "kernel_runtime_root"):
+        extract(scheduler / (root + ".soma"), root)
+
     compiled = ["browser_scheduler_bindings", "browser_stack_bindings", "browser_kernel_memory_bindings"]
     for name in policies:
         bindings = name + "_bindings"
@@ -193,33 +205,35 @@ with (build / "kykeon-build.lock").open("a") as lock:
         stubs.write((project / "runtime/shared_frames.c").read_text())
         stubs.write((vdso / "install.c").read_text())
     kernel = tree / "lx/kernel.ml"
+    # Use the exact fragments that Kykeon published into this kernel. Insertion
+    # and replacement operate on whole assemblies, including their lexical scope.
+    def assembly(name):
+        return (build / name / (name + ".assembly")).read_text()
+
+    def product(group, pattern):
+        fragments = list((source / "lx/.products" / group).glob(pattern))
+        if len(fragments) != 1:
+            sys.exit(f"Expected one prepared Kykeon {group}/{pattern} fragment. Regenerate soma-products.")
+        return fragments[0].read_text()
+
     text = kernel.read_text()
-    anchor = "module Runtime = Kernel_runtime\n"
-    if text.count(anchor) != 1:
-        sys.exit("Kykeon kernel layout changed; check the browser syscall integration")
-    extension = (build / "browser_syscall/browser_syscall.assembly").read_text()
-    creation = "module Exec = Kernel_exec\n"
-    if text.count(creation) != 1:
-        sys.exit("Kykeon process factory changed; check namespace inheritance")
-    process_services = "\n".join((build / name / (name + ".assembly")).read_text() for name in
-                           ("browser_userns", "browser_memory", "browser_data_views", "browser_data_calls", "browser_segment", "browser_loader"))
-    packets = (build / "browser_packet_runtime/browser_packet_runtime.assembly").read_text()
-    credentials = "\n".join((build / name / (name + ".assembly")).read_text() for name in
-                            ("browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry"))
-    cow = "fun a0 -> make_cow_child"
-    if text.count(cow) != 1:
-        sys.exit("Kykeon clone provider changed; check deferred text inheritance")
-    text = text.replace(cow, "fun a0 -> browser_copy_space")
-    provider = "fun a0 -> Kernel_exec_elf.providers"
-    if text.count(provider) != 1:
-        sys.exit("Kykeon ELF loader changed; check data-segment accounting")
-    text = text.replace(provider, "fun a0 -> browser_providers")
-    fault_page = "fun a0 -> hvm_page\n"
-    if text.count(fault_page) != 1:
-        sys.exit("Kykeon fault handler changed; check protected guest pages")
-    text = text.replace(fault_page, "fun a0 -> browser_demand_page\n")
-    text = text.replace(creation, process_services + "\n" + creation)
-    kernel.write_text(text.replace(anchor, credentials + "\n" + packets + "\n" + extension + "\n" + anchor))
+    for root in ("kernel_exec_clone_root", "kernel_runtime_root"):
+        previous = product(root, "product_*_rendered_*.ml")
+        if text.count(previous) != 1:
+            sys.exit(f"Kykeon kernel does not contain its published {root} fragment")
+        text = text.replace(previous, assembly(root))
+    groups = {
+        "exec": ("browser_userns", "browser_memory", "browser_data_views", "browser_data_calls",
+                 "browser_segment", "browser_loader"),
+        "runtime": ("browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry",
+                    "browser_packet_runtime", "browser_syscall"),
+    }
+    for alias, services in groups.items():
+        previous = product("kernel_module_aliases_root", f"product_*_{alias}_rendered_*.ml")
+        if text.count(previous) != 1:
+            sys.exit(f"Kykeon kernel does not contain its published {alias} module aliases")
+        text = text.replace(previous, "\n".join([*(assembly(name) for name in services), previous]))
+    kernel.write_text(text)
     # Align LOAD permissions for native 16 KiB stage-2 pages on Apple Silicon.
     # This only changes the browser kernel link, including on older tenders.
     rules = tree / "dune.build"

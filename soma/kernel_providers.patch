@@ -1,0 +1,13 @@
+--- a/kernel_exec_clone_root_primitives.definition
++++ b/kernel_exec_clone_root_primitives.definition
+@@ -22 +22 @@
+-OCaml Native External Value elf_entry : elf_signature := "Kernel_exec_elf.providers".
++OCaml Native External Value elf_entry : elf_signature := "browser_providers".
+@@ -86 +86 @@
+-OCaml Native External Value cow_value : cow_factory := "make_cow_child".
++OCaml Native External Value cow_value : cow_factory := "browser_copy_space".
+--- a/kernel_runtime_root_primitives.definition
++++ b/kernel_runtime_root_primitives.definition
+@@ -74 +74 @@
+-OCaml Native External Value page_value : proc -> PrimInt63.int -> PrimInt63.int := "hvm_page".
++OCaml Native External Value page_value : proc -> PrimInt63.int -> PrimInt63.int := "browser_demand_page".
