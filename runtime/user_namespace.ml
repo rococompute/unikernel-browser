@@ -9,20 +9,12 @@ module Browser_userns = struct
   let setuid = Browser_identity.setuid
   let sys_chroot = Browser_identity.sys_chroot
   let sys_admin = Browser_identity.sys_admin
-  module Members = Ephemeron.K1.Make(struct
-    type t = proc
-    let equal = (==)
-    let hash p = p.process_state.Process.proc_pid
-  end)
+  module Members = Browser_tables.Members
   let members : ns Members.t = Members.create 16
   let processes : pid Members.t = Members.create 16
   let ids = Browser_pid.ids (Members.find_opt processes)
   let pid_for = Browser_pid.visible_id ids
-  module Threads = Ephemeron.K1.Make(struct
-    type t = thread
-    let equal = (==)
-    let hash t = t.tid
-  end)
+  module Threads = Browser_tables.Threads
   let tids = Threads.create 16
   let thread_id = Browser_pid.tid ids (Threads.find_opt tids)
   let local_child = Browser_pid.local_child ids procs pid_for

@@ -7,13 +7,13 @@ module Browser_data = struct
   module Members = Browser_userns.Members
   open Browser_spans
   type view = Browser_views.view
-  module Address = Map.Make(Int)
+  module Address = Browser_tables.Address
   type spans = span Address.t Browser_spans.spans
 
   let sort = List.stable_sort (fun a b -> Int.compare a.lo b.lo)
   let ordered tree = List.map snd (Address.bindings tree)
-  let prior key tree = Option.map snd (Address.find_last_opt (fun k -> k < key) tree)
-  let at_or_before key tree = Option.map snd (Address.find_last_opt (fun k -> k <= key) tree)
+  let prior = Browser_tables.preceding false
+  let at_or_before = Browser_tables.preceding true
   let starting_between lo hi tree before =
     let rec collect acc seq = match seq () with
       | Seq.Cons ((start,s), rest) when start < hi -> collect (s::acc) rest

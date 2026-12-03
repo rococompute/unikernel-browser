@@ -1,0 +1,6 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type address_map (A : Type) := "Address.t".
+OCaml Native External Value last : forall (A : Type), (word -> bool) -> address_map A -> option (word * A) := "Address.find_last_opt".
+OCaml Native External Type span := "Browser_spans.span".

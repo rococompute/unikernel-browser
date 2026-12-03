@@ -1,0 +1,2 @@
+Theorem hash_uses_object_key : forall key, hash key = 0%uint63.
+Proof. reflexivity. Qed.

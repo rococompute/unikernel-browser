@@ -1,0 +1,10 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import browser_frames_native browser_key_native.
+Definition t := obj.
+Definition equal := Native.Export (Native.Call_callback (physical t) tt).
+Definition hash (key : t) := 0%uint63.
+Definition main := (equal,hash).
+OCaml Native Static Assembly main As "Checked" With [Type "t" := t; Value "equal" := equal; Value "hash" := hash].
+Verification Properties "" Invariants "hash_uses_object_key"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

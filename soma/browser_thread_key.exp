@@ -1,0 +1,2 @@
+Theorem hash_uses_thread_key : forall key, hash key = Native.Export (Native.Call_callback thread_id key).
+Proof. reflexivity. Qed.

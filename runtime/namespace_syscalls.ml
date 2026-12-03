@@ -1,12 +1,7 @@
 module Browser_credentials = struct
   open Browser_abi_bindings.Browser_abi_native
   open Browser_userns
-  type control = Browser_namespace.control = Uid | Gid | Groups
-  module Handles = Ephemeron.K1.Make(struct
-    type t = obj
-    let equal = (==)
-    let hash _ = 0
-  end)
+  module Handles = Browser_tables.Objects
   let demand_page = Browser_frames.demand_page hvm_page Browser_data.stack_guard
     (fun p -> lookup p <> None) Browser_data.readonly
 

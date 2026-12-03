@@ -1,0 +1,2 @@
+Theorem hash_uses_process_key : forall key, hash key = Native.Export (Native.Bind (Native.Call_callback process_view key) (Native.Call_callback process_id)).
+Proof. reflexivity. Qed.

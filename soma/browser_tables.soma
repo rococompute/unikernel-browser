@@ -1,0 +1,17 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import browser_tables_native.
+Local Abbreviation word := PrimInt63.int.
+Definition before inclusive key n := if inclusive : bool then PrimInt63.lesb n key else PrimInt63.ltsb n key.
+Definition preceding inclusive key (tree : address_map span) := Native.Export (
+  Native.Bind (Native.Call_callback (last span) tt) (fun find => Native.Return (option_map snd (find (before inclusive key) tree)))).
+Definition main := @preceding.
+OCaml Native Static Assembly main As "Checked" With [Value "preceding" := preceding].
+OCaml Native Lexical Scope main.
+OCaml Native Lexical Environment main Prefix []
+  Modules [Module "Objects" := "Ephemeron.K1.Make" Apply ["Browser_object_key"];
+           Module "Members" := "Ephemeron.K1.Make" Apply ["Browser_process_key"];
+           Module "Threads" := "Ephemeron.K1.Make" Apply ["Browser_thread_key"];
+           Module "Address" := "Map.Make" Apply ["Int"]] Local [].
+Verification Properties "" Invariants "strict_search_excludes_equal_address"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

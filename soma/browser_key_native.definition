@@ -1,0 +1,10 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import browser_frames_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation state := (process_state (Native.table word fd) thread (wakeup unit) window high (Native.table word string)).
+OCaml Native External Type obj := "Kernel_objects.Layout.obj".
+OCaml Native External Value physical : forall (A : Type), A -> A -> bool := "Stdlib.(==)".
+OCaml Native Get process_id : state -> word := "proc_pid".
+OCaml Native Get thread_id : thread -> word := "tid".
