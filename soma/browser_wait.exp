@@ -1,0 +1,6 @@
+Theorem first_ready_child_selected : forall (A : Type) (status : A -> option word) c value rest,
+  status c = Some value -> first_exited status (c :: rest) = Some (c,value).
+Proof. intros. simpl. now rewrite H. Qed.
+
+Theorem successful_wait_preserves_result : forall rc, reply_value (Native.Ok rc) = rc.
+Proof. reflexivity. Qed.

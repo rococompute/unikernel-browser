@@ -1,0 +1,87 @@
+(** Namespace child selection, wait status publication and PID translation. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Import browser_frames_native browser_wait_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation eq := PrimInt63.eqb.
+Local Abbreviation mask := PrimInt63.land.
+Local Abbreviation sub := PrimInt63.sub.
+Local Abbreviation add := PrimInt63.add.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "'raw' f" := (get f tt) (at level 8).
+Definition wait_status status :=
+  let signal := mask status 127%uint63 in
+  if eq signal 0%uint63 then (1%uint63, PrimInt63.lsr status 8%uint63)
+  else (2%uint63, signal).
+
+Local Notation "x <-! effect ;; next" := (Native.Invoke (fun _ => effect) (fun x => next))
+  (at level 100, effect at next level, right associativity).
+Section Wait.
+Context {child : Type}.
+Record wait_operations := WaitOperations {
+  child_status : child -> option word;
+  clear_info : word -> unit;
+  write_info : word -> word -> unit;
+  local_pid : child -> word;
+  caller_uid : unit -> word;
+  reap : child -> Native.program unit
+}.
+Fixpoint first_exited (status : child -> option word) (children : list child) :=
+  match children with
+  | [] => None
+  | c :: rest => match status c with Some value => Some (c,value) | None => first_exited status rest end end.
+Definition wait_attempt (ops : wait_operations) buf options children : Native.program (option word) :=
+  match first_exited (child_status ops) children with
+  | Some (c,status) =>
+    let '(code,value) := wait_status status in
+    _ <-! clear_info ops buf ;;
+    _ <-! write_info ops buf 17%uint63 ;;
+    _ <-! write_info ops (add buf 8%uint63) code ;;
+    pid <-! local_pid ops c ;;
+    _ <-! write_info ops (add buf 16%uint63) pid ;;
+    uid <-! caller_uid ops tt ;;
+    _ <-! write_info ops (add buf 20%uint63) uid ;;
+    _ <-! write_info ops (add buf 24%uint63) value ;;
+    Native.Bind (reap ops c) (fun _ => Native.Return (Some 0%uint63))
+  | None => match children with
+    | [] => Native.Return (Some (sub 0%uint63 10%uint63))
+    | _ :: _ => if eq (mask options 1%uint63) 0%uint63 then Native.Return None else
+      Native.Invoke (fun _ => clear_info ops buf) (fun _ => Native.Return (Some 0%uint63)) end end.
+End Wait.
+Local Abbreviation state := (process_state (Native.table word fd) thread (wakeup unit) window high (Native.table word string)).
+Definition reply_value (result : Native.result word (Native.result unit (Native.result unit unit))) :=
+  match result with Native.Ok n => n | Native.Error _ => sub 0%uint63 4%uint63 end.
+Definition wait_all (wait : Native.callback unit (option word) -> promise (reply word))
+    (table : Native.table word proc) (global : unit -> word) (local : proc -> word)
+    (uid : unit -> word) buf options := Native.Export (
+  view <- raw (borrow proc state) ;; parent_of <- raw (borrow state word) ;;
+  done_flag <- raw (borrow state bool) ;; exit_status <- raw (borrow state (option word)) ;;
+  collect <- raw fold ;; zero <- raw fill ;; write <- raw write32 ;; mark <- raw with_reaped ;;
+  let ops := @WaitOperations proc (fun c => exit_status status_of (view process_view c))
+    (fun addr => zero addr 0%uint63 128%uint63) write local uid
+    (fun c => current <- get process_view c ;; get publish_state (c,mark current true)) in
+  attempt <- Native.New_callback (fun _ (_ : unit) =>
+    children <-! collect (fun _ child rest =>
+      let st := view process_view child in
+      if eq (parent_of ppid st) (global tt) && negb (done_flag reaped st)
+      then child :: rest else rest) table [] ;;
+    wait_attempt ops buf options children) ;;
+  inspect <- raw classify ;;
+  Native.Promise_map (fun _ => wait attempt) (fun answer => Native.Export (Native.Return (reply_value (inspect answer))))).
+Definition parent_pid p (table : Native.table word proc) (local : proc -> word) (isolated : unit -> bool) :=
+  Native.Export (st <- get process_view p ;; n <- get ppid st ;; parent <- Native.Table_find_opt table n ;;
+    match parent with Some p => Native.tail_invoke (fun _ => local p)
+    | None => Native.Return (if isolated tt then 0%uint63 else n) end).
+Definition wait_child (resolve : unit -> option word) (local : unit -> word)
+    (fallback : word -> promise word) := Native.Export (
+  match resolve tt with None => Native.Promise_return (sub 0%uint63 10%uint63)
+  | Some global => pid <-! local tt ;;
+    Native.Promise_map (fun _ => fallback global) (fun rc =>
+      Native.Export (Native.Return (if PrimInt63.ltsb 0%uint63 rc then pid else rc))) end).
+Definition main := (wait_all,parent_pid,wait_child).
+Verification Properties "first_ready_child_selected" Invariants "successful_wait_preserves_result"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

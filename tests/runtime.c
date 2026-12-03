@@ -681,14 +681,19 @@ static int check_reaper(void) {
     int status;
     if (waitpid(sibling, &status, 0) != sibling || status != 0 || private_page[0] != 42)
         return 19;
+    siginfo_t info;
+    memset(&info, 0xa5, sizeof(info));
+    if (waitid(P_ALL, 0, &info, WEXITED | WNOHANG) || info.si_pid || info.si_signo)
+        return 65;
     private_page[0] = 17;
     private_page[4096] = 19;
     close(sync[0]);
     if (send(sync[1], "C", 1, MSG_NOSIGNAL) != 1) return 13;
     close(sync[1]);
-    siginfo_t info = {0};
     if (waitid(P_ALL, 0, &info, WEXITED) || info.si_pid != worker ||
         info.si_code != CLD_EXITED || info.si_status != 37) return 14;
+    if (waitid(P_ALL, 0, &info, WEXITED | WNOHANG) != -1 || errno != ECHILD)
+        return 66;
     if (private_page[1] != 0 || private_page[4096] != 19) return 17;
     munmap((void *)private_page, 8192);
     int rc = check_fork_protection();

@@ -77,21 +77,9 @@ module Browser_credentials = struct
       } in
       Clone.launch ops Guest.r_sp Guest.r_tpidr th flags stack ptid tls ctid
 
-  let waitid_all th buf options =
-    let ops = Browser_namespace.{
-      child_status = (fun c -> c.process_state.Process.proc_status);
-      clear_info = (fun addr -> Guest.memset addr 0 128);
-      write_info = Guest.set_u32;
-      local_pid = (fun child -> pid_for th.proc (ids child));
-      caller_uid = (fun () -> visible (Option.get (lookup th.proc)).uid);
-      reap = (fun child -> child.process_state <- Process.with_reaped child.process_state true)
-    } in
-    let attempt () =
-      let children = Hashtbl.fold (fun _ child cs ->
-        if child.process_state.Process.proc_ppid = (ids th.proc).global &&
-           not child.process_state.Process.proc_reaped then child :: cs else cs) procs [] in
-      Browser_namespace.wait_attempt ops buf options children in
-    Lwt.map (function `Ok n -> n | _ -> -4) (wait_until th attempt)
+  let waitid_all th = Browser_wait.wait_all (wait_until th) procs
+    (fun () -> (ids th.proc).global) (fun child -> pid_for th.proc (ids child))
+    (fun () -> visible (Option.get (lookup th.proc)).uid)
 
   let open_fd_directory th flags = ret (Browser_files.fd_directory (fd_for th)
     (fun () -> th.proc.process_state.Process.proc_fds) flags)
@@ -203,13 +191,8 @@ module Browser_credentials = struct
             ((if shared_fs || (new_pid && not (Members.mem snapshotted th.proc)) then do_clone else fork_in_namespace) th (a 0) (a 1) (a 2) (a 3) (a 4)))
       | WaitAll ->
         waitid_all th (a 2) (a 3)
-      | WaitChild ->
-        (match local_child th.proc (s32 (a 0)) with
-         | None -> ret (-10)
-         | Some global ->
-           let local = a 0 in
-           Lwt.map (fun rc -> if rc > 0 then local else rc)
-             (with_reg th 0 global (fun () -> fallback th nr)))
+      | WaitChild -> Browser_wait.wait_child (fun () -> local_child th.proc (s32 (a 0)))
+          (fun () -> a 0) (fun global -> with_reg th 0 global (fun () -> fallback th nr))
       | SetRoot ->
         ns.fs.root <- Some (Browser_files.empty_directory ()); ret 0
       | ExecImage -> Browser_files.exec_image a (fun () -> th.proc.process_state.Process.proc_cwd)
@@ -222,10 +205,8 @@ module Browser_credentials = struct
           (fun p -> (ids p).global) nr
       | GetPid -> ret (ids th.proc).local
       | GetTid -> ret (thread_id th)
-      | GetParent ->
-        let parent = th.proc.process_state.Process.proc_ppid in
-        ret (match Hashtbl.find_opt procs parent with
-          | Some p -> pid_for th.proc (ids p) | None -> if (ids th.proc).space = None then parent else 0)
+      | GetParent -> ret (Browser_wait.parent_pid th.proc procs (fun p -> pid_for th.proc (ids p))
+          (fun () -> (ids th.proc).space <> None))
       | SetTid -> Lwt.map (fun rc -> if rc < 0 then rc else thread_id th) (fallback th nr)
       | MemberMmap ->
         let addr, size, flags = a 0, a 1, a 3 in

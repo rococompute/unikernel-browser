@@ -24,10 +24,6 @@ Theorem unsupported_version_updates_header : forall nr hdr data member,
   CapWrite hdr 537396514%uint63 (CapResult (sub 0%uint63 22%uint63)).
 Proof. reflexivity. Qed.
 
-Theorem first_ready_child_selected : forall (A : Type) (status : A -> option word) c value rest,
-  status c = Some value -> first_exited status (c :: rest) = Some (c,value).
-Proof. intros. simpl. now rewrite H. Qed.
-
 Theorem eventfd_rejects_unknown_flags : forall kind proc_dir readable,
   delegates 19%uint63 (fun _ => 4%uint63) kind proc_dir readable = false.
 Proof. reflexivity. Qed.

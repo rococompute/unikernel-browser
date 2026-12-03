@@ -40,11 +40,6 @@ Definition capset_permitted effective permitted available :=
   eq (mask permitted (complement available)) 0%uint63 &&
   eq (mask effective (complement permitted)) 0%uint63.
 
-Definition wait_status status :=
-  let signal := mask status 127%uint63 in
-  if eq signal 0%uint63 then (1%uint63, PrimInt63.lsr status 8%uint63)
-  else (2%uint63, signal).
-
 Inductive control := Uid | Gid | Groups.
 Definition field name :=
   if String.eqb name "/proc/self/uid_map" then Some Uid else
@@ -143,41 +138,6 @@ Fixpoint cap_program ops action : Native.program word := match action with
       (fun clean => cap_program ops (next clean))
   | CapInstall e p => Native.Bind (cap_install ops e p) (fun _ => Native.Return 0%uint63)
   end.
-Section Wait.
-Context {child : Type}.
-Record wait_operations := WaitOperations {
-  child_status : child -> option word;
-  clear_info : word -> unit;
-  write_info : word -> word -> unit;
-  local_pid : child -> word;
-  caller_uid : unit -> word;
-  reap : child -> unit
-}.
-Fixpoint first_exited (status : child -> option word) (children : list child) :=
-  match children with
-  | [] => None
-  | c :: rest => match status c with Some value => Some (c,value) | None => first_exited status rest end end.
-Local Notation "x <-! effect ;; next" := (Native.Invoke (fun _ => effect) (fun x => next))
-  (at level 100, effect at next level, right associativity).
-Definition wait_attempt (ops : wait_operations) buf options children : Native.entry (option word) :=
-  Native.Export (match first_exited (child_status ops) children with
-  | Some (c,status) =>
-    let '(code,value) := wait_status status in
-    _ <-! clear_info ops buf ;;
-    _ <-! write_info ops buf 17%uint63 ;;
-    _ <-! write_info ops (add buf 8%uint63) code ;;
-    pid <-! local_pid ops c ;;
-    _ <-! write_info ops (add buf 16%uint63) pid ;;
-    uid <-! caller_uid ops tt ;;
-    _ <-! write_info ops (add buf 20%uint63) uid ;;
-    _ <-! write_info ops (add buf 24%uint63) value ;;
-    _ <-! reap ops c ;;
-    Native.Return (Some 0%uint63)
-  | None => match children with
-    | [] => Native.Return (Some (sub 0%uint63 10%uint63))
-    | _ :: _ => if eq (mask options 1%uint63) 0%uint63 then Native.Return None else
-      Native.Invoke (fun _ => clear_info ops buf) (fun _ => Native.Return (Some 0%uint63)) end end).
-End Wait.
 
 Inductive descriptor_kind := OtherFd | EpollFd | EventFd | PairFd | OutputFd.
 Definition one_of n values := existsb (eq n) values.
@@ -548,8 +508,8 @@ Definition member_route ops nr :=
   else if eq nr 56%uint63 then OpenMemberFile
   else if eq nr 79%uint63 then if held_descriptor ops tt then StatDescriptor else MemberBase
   else if one_of nr [63;64]%uint63 then ControlIO else denied.
-Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, run_capability, @wait_attempt, descriptor_delegates, open_member, member_io, read_identity, write_identity, lock_privileges, read_privileges, unshare_user, mmap_action_for, shared_file_access, protection_for, entry_route, member_route).
+Definition main := (owns_mapping, map_permitted, capset_permitted, field, open_path, mapping_line, run_capability, descriptor_delegates, open_member, member_io, read_identity, write_identity, lock_privileges, read_privileges, unshare_user, mmap_action_for, shared_file_access, protection_for, entry_route, member_route).
 
-Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; first_ready_child_selected; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
+Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
   Invariants "unaligned_mapping_rejected; path_descriptor_cannot_back_shared_write; rooted_exec_denied; unknown_prctl_denied"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
