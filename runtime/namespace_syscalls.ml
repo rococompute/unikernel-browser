@@ -525,7 +525,11 @@ module Browser_credentials = struct
               fl land 0x200000 = 0 && (fl land 3 = 2 || (fl land 3 = 0 && not writable)) &&
               (match node.kind with Vfs.File _ -> true | _ -> false) ->
             let backing = match shared_lookup node.Vfs.ino offset (Mem.round_up size) with
-              | Some addr -> ret addr | None -> fallback th nr in
+              | Some addr -> ret addr
+              | None ->
+                (* The low allocator supplies the physical backing of every
+                   alias. Fill it outside the caller's private CoW view. *)
+                Guest.with_space None (fun () -> fallback th nr) in
             Lwt.map (fun addr -> if addr < 0 then addr
               else Browser_data.file_view th.proc addr size writable) backing
           | _ -> ret (-13)
