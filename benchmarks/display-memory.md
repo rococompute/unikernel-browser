@@ -1,6 +1,8 @@
 # Chromium time and memory on Apple M4 Pro
 
-Two comparisons of the [archive offset index used during fork](#remembering-archive-offsets-during-fork) put Kykeon within 0.7–1.6% of preloaded Apple Container for the verified screenshot and 0.3–4.5% for headless JavaScript. Kykeon used less peak physical memory for both workloads in both comparisons.
+The [fork range comparison](#skipping-fork-ranges-with-complete-backing-records) measured screenshot startup 0.2% and 1.9% slower than preloaded Apple Container in two independent batches. Headless JavaScript took 0.4% and 2.3% longer. Median peak VM-process footprint was 35–36% lower for the screenshot and 44% lower for headless JavaScript.
+
+Two earlier comparisons of the [archive offset index used during fork](#remembering-archive-offsets-during-fork) put Kykeon within 0.7–1.6% of preloaded Apple Container for the verified screenshot and 0.3–4.5% for headless JavaScript. Kykeon used less peak physical memory for both workloads in both comparisons.
 
 The [guest scheduling comparison](#guest-scheduling-and-namespace-child-startup) at `fe23be2` measured 336.7 ms to the first verified frame on Kykeon and 317.1 ms on preloaded Apple Container. Median peak VM-process footprints were 653.7 and 990.2 MiB. An independent repeat measured a 5.7% screenshot time gap.
 
@@ -508,3 +510,18 @@ The revised index allocates offset storage on the first read into each 2 MiB ban
 | Headless DOM, 24 timing rounds | 387.2 ms | 390.0 ms | 373.4 ms | 534.1 / 960.3 MiB |
 
 The first comparison included aligned archive variants and five separate footprint rounds. The repeat used every launch order of four configurations once per workload, followed by four footprint rounds. All 564 launches across the sweep and the two comparisons passed. The revised build saved 19.7 and 24.0 ms on the screenshot. It saved 9.9 ms on DOM in the first comparison and took 2.8 ms longer in the repeat. The largest slowdown relative to preloaded Apple was 1.6% in the first comparison and 4.5% in the repeat. The CSV uses the tags `originwide-`, `origincheck-`, and `originrepeat-`.
+
+### Skipping fork ranges with complete backing records
+
+A namespace fork first transfers the deferred ELF segments into the child's address space. A subsequent scan of overlapping ranges checked each child's backing record again. The runtime now records whether the first pass populated every slot in each segment. It can then enumerate a contiguous run in the parent and skip that part of the child's scan. A segment containing a hole still takes the ordinary per-page path. The initial transfer still inspects the parent's current mappings and protections.
+
+| Workload and batch | Previous Kykeon | Revised Kykeon | Preloaded Apple | Revised Kykeon / Apple peak footprint |
+|---|---:|---:|---:|---:|
+| Screenshot, first | 429.8 ms | 409.7 ms | 408.8 ms | 645.8 / 989.4 MiB |
+| Screenshot, repeat | 409.0 ms | 411.2 ms | 403.4 ms | 630.6 / 990.9 MiB |
+| Headless DOM, first | 402.7 ms | 397.5 ms | 396.0 ms | 534.6 / 960.8 MiB |
+| Headless DOM, repeat | 431.4 ms | 431.8 ms | 422.2 ms | 534.0 / 960.5 MiB |
+
+Each batch ran all 24 launch orders of the previous kernel, revised kernel, an earlier prototype, and preloaded Apple once per workload. Each configuration then ran four separate footprint trials per workload. The first batch met the 1% startup target for both workloads. The repeat missed it for both. Compared with the previous kernel, the revised kernel saved 20.1 ms on the screenshot and 5.2 ms on DOM in the first batch. It took 2.2 ms and 0.5 ms longer respectively in the repeat.
+
+The CSV includes the initial prototype trials under `completeseg-` and `segrepeat-`, and the two batches above under `segentry-` and `segconfirm-`. In the latter two batches `candidate` checks at range entry and `prior` also checks within each scan. All 810 launches passed the workload checks.

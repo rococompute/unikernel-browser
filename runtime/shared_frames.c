@@ -24,7 +24,10 @@ struct snap_batch {
     struct snap_page *pages[SNAP_BATCH];
 };
 /* The PIE loader defers at most one R and one RX load segment. */
-struct deferred_segment { uintptr_t start, stop; };
+struct deferred_segment {
+    uintptr_t start, stop;
+    int all_recorded;
+};
 
 struct snap_root {
     struct snap_root *next;
@@ -248,6 +251,19 @@ value browser_low_count(value root)
     return Val_long(r ? r->low_count : 0);
 }
 
+/* A populated low slot keeps nonzero backing metadata until its root is
+ * released. The mutable PTE can still change independently. */
+static uintptr_t recorded_stop(const struct snap_root *root, uintptr_t page)
+{
+    if (!root) return page;
+    for (unsigned i = 0; i < root->deferred_count; ++i) {
+        const struct deferred_segment *s = &root->deferred[i];
+        if (s->all_recorded && page >= s->start && page < s->stop)
+            return s->stop;
+    }
+    return page;
+}
+
 /* Enumerate populated runs without constructing one managed object per page. */
 value browser_low_run(value root, value cursor)
 {
@@ -259,11 +275,15 @@ value browser_low_run(value root, value cursor)
         uintptr_t *band = r->low[n / 512];
         if (!band) { start += (512 - n % 512) * 4096; continue; }
         if (!band[n % 512]) { start += 4096; continue; }
-        size_t i = n % 512 + 1;
-        while (i < 512 && band[i]) ++i;
+        uintptr_t stop = recorded_stop(r, start);
+        if (stop == start) {
+            size_t i = n % 512 + 1;
+            while (i < 512 && band[i]) ++i;
+            stop = start + (i - n % 512) * 4096;
+        }
         value pair = caml_alloc_tuple(2);
         Store_field(pair, 0, Val_long(start));
-        Store_field(pair, 1, Val_long((i - n % 512) * 4096));
+        Store_field(pair, 1, Val_long(stop - start));
         return caml_alloc_some(pair);
     }
     return Val_int(0);
@@ -620,7 +640,7 @@ value browser_exec_disk(value vroot, value vstart, value vstop, value voffset, v
     }
     r->low_count += (stop - first) / 4096;
     if (Bool_val(deferred))
-        r->deferred[r->deferred_count++] = (struct deferred_segment){first, stop};
+        r->deferred[r->deferred_count++] = (struct deferred_segment){first, stop, 1};
     return Val_true;
 }
 
@@ -790,6 +810,7 @@ value browser_inherit_text(value parent, value child)
     if (!dest) return Val_false;
     for (unsigned i = 0; i < source->deferred_count; ++i) {
         struct deferred_segment segment = source->deferred[i];
+        segment.all_recorded = 1;
         for (uintptr_t page = segment.start; page < segment.stop;) {
             size_t n = inherit_file_pages(Long_val(parent), Long_val(child), page, segment.stop, dest);
             if (n) {
@@ -798,10 +819,12 @@ value browser_inherit_text(value parent, value child)
             }
             if (Long_val(snapshot_page(parent, child, Val_long(page), Val_long(0), 1)) <= 0)
                 return Val_false;
+            uintptr_t *record = low_slot(Long_val(child), page, 0);
+            if (!record || !*record) segment.all_recorded = 0;
             page += 4096;
         }
+        dest->deferred[i] = segment;
     }
-    memcpy(dest->deferred, source->deferred, sizeof(dest->deferred));
     dest->deferred_count = source->deferred_count;
     return Val_true;
 }
@@ -811,6 +834,12 @@ value browser_inherit_text(value parent, value child)
 value browser_snapshot_run(value parent, value child, value first, value end)
 {
     uintptr_t page = Long_val(first), stop = Long_val(end);
+    struct snap_root *dest = snap_root_for(Long_val(child), 0);
+    while (page < stop) {
+        uintptr_t recorded = recorded_stop(dest, page);
+        if (recorded == page) break;
+        page = recorded < stop ? recorded : stop;
+    }
     while (page < stop) {
         /* Overlapping fork ranges can revisit leaves already recorded for
          * this child. Each such leaf already owns its backing and permissions. */
