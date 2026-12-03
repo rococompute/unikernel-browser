@@ -701,3 +701,20 @@ A fresh build of `ee43b1c` passed all six runtime and exec checks and the standa
 A separate diagnostic on the preceding fork kernel enabled the loading and user-timing trace categories with a 2 MiB buffer. Fifteen of 16 Kykeon launches took more than 150 ms from the local response ending to the inline script starting. In those 15, the median time from response end to navigation commit end was 244.6 ms. Script entry followed 1.9 ms later. In four interleaved Apple launches, the corresponding medians were 26.6 and 6.3 ms. The address-bar renderer emitted a median of 150 loader-start events during the response-to-script interval in the delayed Kykeon runs and 17.5 on Apple. The trace identifies the renderer by its address-bar navigation URL. The event counts show concurrent work and cannot establish how long the calculator would have waited without it.
 
 The [per-launch navigation measurements](navigation-commit.csv) match response timestamps to the calculator page's Navigation Timing because the initial document can reuse the same frame ID. Tracing increased the frequency of long response-to-script intervals compared with the page-only diagnostic. These trace durations are excluded from release benchmarks.
+
+### When a newly created guest thread starts
+
+Kykeon's synchronous call to start an asynchronous guest thread can run guest code before returning to its creator. Across three instrumented runs per workload, the slowest such call in each screenshot took 22.2–23.6 ms. For headless DOM the range was 8.2–9.1 ms. The measurements are inclusive of nested starts.
+
+A prototype made a new thread yield once if the Lwt scheduler already had paused work. It started the thread immediately when the queue was empty. A second variant yielded on every start. Each timing median covers 24 runs and each peak covers four separate runs.
+
+| Workload | Release / conditional yield / unconditional yield / Apple (ms) | Conditional peak / Apple peak (MiB) |
+|---|---:|---:|
+| Verified screenshot | 380.35 / 364.10 / 538.95 / 364.45 | 646.85 / 989.60 |
+| Headless DOM | 364.75 / 363.75 / 382.20 / 365.80 | 531.15 / 960.40 |
+
+The conditional variant saved 16.25 ms on the screenshot and 1.00 ms on DOM relative to the release. It met the 1% target in this initial comparison. The unconditional variant delayed the median screenshot by 158.60 ms. All 224 launches passed under the CSV prefix `spawnready-`.
+
+### Reusing memory for large X11 socket reads
+
+A prototype reused a 2 MiB scratch buffer when a scalar read could consume an entire queued pathname-stream payload of at least 512 KiB. Three instrumented screenshot runs used it eight or nine times each, moving 10,240,000–13,888,000 bytes. None of the three headless runs used it. In 18 interleaved timing runs per case the screenshot took 374.8 ms versus 385.8 ms for the release and 363.8 ms on Apple. DOM took 369.1, 366.6 and 365.95 ms respectively. Median prototype peak footprints were 629.6 and 526.5 MiB, versus 989.9 and 960.3 MiB on Apple, across three separate runs per case. All 126 launches passed under `scratchdrainab-`.
