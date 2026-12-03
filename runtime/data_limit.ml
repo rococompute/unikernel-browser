@@ -6,7 +6,7 @@ module Browser_data = struct
   let ret = Lwt.return
   module Members = Browser_userns.Members
   open Browser_spans
-  type view = Browser_views.view = { start:int; stop:int; backing:int; writable:bool }
+  type view = Browser_views.view
   module Address = Map.Make(Int)
   type spans = span Address.t Browser_spans.spans
 
@@ -45,54 +45,22 @@ module Browser_data = struct
 
   let down = Browser_views.down
   let up = Browser_views.up
-  let checked_end lo length = match Browser_views.checked_end lo length with
-    | None -> raise (Vfs.Err 22)
-    | Some stop -> stop
+  let checked_end = Browser_views.checked_stop
   let cut = Browser_spans.cut Address.empty Address.add Address.remove sort prior starting_between
   let remove spans lo hi = cut spans lo hi (fun _ -> [])
   let writable p addr = matches (get p).vm.spans addr (fun s -> s.charged)
   let readonly p addr = matches (get p).vm.spans addr (fun s -> s.readonly)
   let stack_guard p addr = matches (get p).vm.spans addr (fun s -> s.stack_guard)
-  let heap p = let s = p.process_state in max 0 (up s.Process.proc_brk - s.Process.proc_brk_lo)
-  let view_page p addr =
-    if addr < Guest.high_base then None else
-    match Members.find_opt table p with None -> None | Some state ->
-    match Browser_views.page_at addr state.vm.views with
-    | None -> None
-    | Some ((page,frame),writable) ->
-      if not (map_shared_page p.process_state.Process.proc_space page frame writable)
-      then raise Guest.Fault;
-      Some frame
+  let heap = Browser_views.heap_size
+  let () = Browser_views.install_lookup
+    (fun p -> Option.map (fun state -> state.vm.views) (Members.find_opt table p))
 
-  let () = Kernel_shared_maps.file_page := view_page
-
-  let reserve_high p length =
-    let high = ensure_hvm p in
-    let ranges = high.high_state.Memory.space_resv in
-    match Browser_views.reserve (List.sort compare) Guest.high_top high.high_state.Memory.space_next_va length ranges with
-    | Invalid -> raise (Vfs.Err 22)
-    | Exhausted -> raise (Vfs.Err 12)
-    | Reserve (start,stop) ->
-      high.high_state <- Memory.space_with_resv high.high_state ((start,stop-start)::ranges);
-      high.high_state <- Memory.space_with_next_va high.high_state stop;
-      start
-
-  let file_view p backing length writable =
-    let start = reserve_high p length in
-    let stop = checked_end start length and vm = (get p).vm in
-    vm.views <- {start;stop;backing;writable}::vm.views;
-    start
-
-  let remove_views p lo hi =
-    let vm = (get p).vm in
-    vm.views <- List.concat_map (fun v ->
-      match Browser_views.cut_view lo hi v with
-      | Keep -> [v]
-      | Unmap (first,last,survivors) ->
-        for n = 0 to (last-first)/4096-1 do
-          Guest.space_unmap p.process_state.Process.proc_space (first+4096*n)
-        done;
-        survivors) vm.views
+  let reserve_high = Browser_views.reserve_high ensure_hvm
+  let vm_for p = (get p).vm
+  let views vm = vm.views
+  let set_views vm items = vm.views <- items
+  let file_view = Browser_views.file_view vm_for views set_views ensure_hvm
+  let remove_views = Browser_views.remove_views vm_for views set_views
 
   let limit_call th = Browser_limits.data_limit (reg th) (fun () -> (Browser_userns.ids th.proc).local)
     (fun () -> get th.proc) (fun state -> state.soft) (fun state -> state.hard)

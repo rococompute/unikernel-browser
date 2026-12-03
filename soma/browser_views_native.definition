@@ -1,0 +1,17 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import browser_frames_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation ranges := (list (word * word)).
+Local Abbreviation state := (space_state (Native.table word word)).
+OCaml Native Get reservations : state -> ranges := "space_resv".
+OCaml Native Get next_address : state -> word := "space_next_va".
+OCaml Native External Value with_ranges : state -> ranges -> state := "Kernel_memory.space_with_resv".
+OCaml Native External Value with_next : state -> word -> state := "Kernel_memory.space_with_next_va".
+OCaml Native External Value high_top : word := "Guest.high_top".
+OCaml Native External Value compare_ranges : (word * word) -> (word * word) -> word := "Stdlib.compare".
+OCaml Native External Value sort_ranges : ((word * word) -> (word * word) -> word) -> ranges -> ranges := "List.sort".
+OCaml Native Constructor vfs_error : word -> exception_value := "Vfs.Err" 1.
+OCaml Native External Value map_page : word -> word -> word -> bool -> bool := "Browser_abi_bindings.Browser_abi_native.map_shared_page".
+OCaml Native External Value unmap : word -> word -> unit := "Guest.space_unmap".
+OCaml Native External Value file_page : reference (Native.callback proc (Native.callback word (option word))) := "Kernel_shared_maps.file_page".

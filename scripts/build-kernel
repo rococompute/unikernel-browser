@@ -83,7 +83,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
                 products[layout] = layout
         else:
             products = {f"prog.{suffix}": f"{name}.{suffix}" for suffix in ("ml", "mli")}
-        if name in ("browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_namespace", "browser_unix_io", "browser_threads", "browser_frames"):
+        if name in ("browser_views", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_namespace", "browser_unix_io", "browser_threads", "browser_frames"):
             products[bindings + ".ml"] = bindings + ".ml"
         if name in ("browser_namespace", "browser_frames", "browser_disk"):
             manifest = (extracted / "native_callables.manifest").read_text().splitlines()

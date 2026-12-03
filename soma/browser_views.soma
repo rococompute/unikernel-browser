@@ -1,6 +1,8 @@
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool.
+From Soma Require Import Native Handles.
 Import ListNotations.
+Import browser_frames_native browser_views_native.
 Definition word := PrimInt63.int.
 Definition le := PrimInt63.lesb.
 Definition lt := PrimInt63.ltsb.
@@ -47,6 +49,70 @@ Definition reserve (sort : list (word * word) -> list (word * word)) top next_va
     | Some first => match checked_end first length with
       | None => Invalid
       | Some final => if lt top final then Exhausted else Reserve first final end end end.
-Definition main := (page_at, cut_view, reserve, checked_end, down).
+Local Open Scope uint63_scope.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Definition fail {A : Type} errno : Native.program A :=
+  ex <- get vfs_error errno ;; Native.Throw ex.
+Definition require_end lo len := match checked_end lo len with
+  | None => fail 22 | Some stop => Native.Return stop end.
+Definition checked_stop lo len := Native.Export (require_end lo len).
+Definition heap_size p := Native.Export (
+  st <- get process_view p ;; brk <- get heap_top st ;; lo <- get heap_low st ;;
+  let bytes := sub (up brk) lo in Native.Return (if lt bytes 0 then 0 else bytes)).
+Definition resolve_page (lookup : proc -> option (list view)) p addr :=
+  base <- get high_base tt ;;
+  if lt addr base then Native.Return None else
+    found <-! lookup p ;;
+    match found with None => Native.Return None | Some views =>
+      match page_at addr views with None => Native.Return None | Some (page,frame,write) =>
+        state <- get process_view p ;; root <- get root_of state ;; map <- get map_page tt ;;
+        ok <-! map root page frame write ;;
+        if ok then Native.Return (Some frame) else ex <- get fault tt ;; Native.Throw ex end end.
+Definition install_lookup lookup := Native.Export (
+  provider <- Native.New_callback2 (fun _ => resolve_page lookup) ;;
+  slot <- get file_page tt ;; Native.Write_reference slot provider).
+Definition reserve_program (ensure : proc -> high) p length :=
+  h <-! ensure p ;; state <- get high_state h ;; ranges <- get reservations state ;;
+  bound <- get high_top tt ;; current <- get high_state h ;; next <- get next_address current ;;
+  sort <- get sort_ranges tt ;; compare <- get compare_ranges tt ;;
+  match reserve (sort compare) bound next length ranges with
+  | Invalid => fail 22 | Exhausted => fail 12 | Reserve first last =>
+    extend <- get with_ranges tt ;; advance <- get with_next tt ;;
+    before <- get high_state h ;; _ <- get publish_high (h,extend before ((first,sub last first)::ranges)) ;;
+    after <- get high_state h ;; _ <- get publish_high (h,advance after last) ;;
+    Native.Return first end.
+Definition reserve_high ensure p len := Native.Export (reserve_program ensure p len).
+Section Views.
+Context {VM : Type}.
+Variable current_vm : proc -> VM.
+Variable read_views : VM -> list view.
+Variable publish : VM -> list view -> unit.
+Definition file_view ensure p physical length write := Native.Export (
+  first <- reserve_program ensure p length ;; last <- require_end first length ;;
+  vm <-! current_vm p ;; old <-! read_views vm ;;
+  _ <-! publish vm (View first last physical write :: old) ;; Native.Return first).
+Definition unmap_range p first last :=
+  let count := PrimInt63.divs (sub last first) 4096 in
+  f <- get unmap tt ;;
+  Native.Loop (fun i => if lt i count then
+    st <- get process_view p ;; root <- get root_of st ;;
+    _ <-! f root (add first (PrimInt63.mul 4096 i)) ;; Native.Return (Native.Continue (add i 1))
+    else Native.Return (Native.Finish tt)) 0.
+Definition remove_views p lo hi := Native.Export (
+  vm <-! current_vm p ;; old <-! read_views vm ;;
+  updated <- Native.Loop (fun cursor =>
+    let '(rest,acc) := cursor in match rest with
+    | [] => Native.Return (Native.Finish (rev_append acc []))
+    | v :: next => match cut_view lo hi v with
+      | Keep => Native.Return (Native.Continue (next,v::acc))
+      | Unmap first last survivors => _ <- unmap_range p first last ;;
+        Native.Return (Native.Continue (next,rev_append survivors acc)) end end) (old,[]) ;;
+  Native.tail_invoke (fun _ => publish vm updated)).
+End Views.
+Definition main := (checked_stop, down, up, heap_size, install_lookup, reserve_high, @file_view, @remove_views).
 Verification Properties "cut_preserves_backing; reservation_skips_occupied_pages"
   Invariants "empty_reservation_invalid" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
