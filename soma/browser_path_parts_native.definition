@@ -1,0 +1,5 @@
+From Soma Require Import Native.
+From Stdlib Require Import Strings.String Strings.Ascii.
+OCaml Native External Callback starts : forall (prefix : string), string -> bool := "String.starts_with".
+OCaml Native External Value split : ascii -> string -> list string := "String.split_on_char".
+OCaml Native External Value as_function : forall (A B : Type), Native.callback A B -> A -> B := "Fun.id".

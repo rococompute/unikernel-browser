@@ -1,0 +1,12 @@
+From Soma Require Import Native.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Import browser_path_parts_native.
+Definition slash := ascii_of_nat 47.
+Definition root := String slash EmptyString.
+Definition paths := Native.Export (
+  Native.Bind (Native.Call_callback (as_function _ bool) tt) (fun call =>
+  Native.Bind (Native.Call_callback split tt) (fun parts =>
+    Native.Return (fun text => call starts (root,text),parts slash)))).
+Definition main := paths.
+OCaml Native Assembly paths As "(absolute,path_parts)".
+Verification Properties "root_is_a_single_slash" Invariants "" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -24,7 +24,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     subprocess.run(["rsync", "-a", "--delete", "--exclude=/_build", "--exclude=/dist",
                     "--exclude=/.extract", "--exclude=/.receipts", f"{source}/", f"{tree}/"], check=True)
-    for name in ("el0.patch", "private-frames.patch", "user-cache.patch", "filesystem-paths.patch", "memory-pieces.patch", "allocator-cut.patch",
+    for name in ("el0.patch", "private-frames.patch", "user-cache.patch", "memory-pieces.patch", "allocator-cut.patch",
                  "vdso.patch", "page-pieces.patch", "hvt-block-read.patch", "user-memory-zero.patch", "disk-fault.patch", "guest-asid.patch", "ocaml-inline.patch", "guest-read.patch"):
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime" / name)],
                        cwd=tree, check=True)
@@ -170,6 +170,14 @@ with (build / "kykeon-build.lock").open("a") as lock:
             shutil.copy2(extracted / f"prog.{suffix}", tree / f"lx/{name}.{suffix}")
         if name == "kernel_events":
             shutil.copy2(extracted / "kernel_events_bindings.ml", tree / "lx")
+
+    extracted = extract(local / "browser_path_parts.soma", "browser_path_parts")
+    filesystem = tree / "lx/kernel_filesystem.ml"
+    text = filesystem.read_text()
+    after_paths = "(** val compare_range :"
+    if text.count(after_paths) != 1:
+        sys.exit("Kykeon filesystem path definitions changed")
+    filesystem.write_text(text.replace(after_paths, (extracted / "browser_path_parts.assembly").read_text() + "\n" + after_paths))
 
     compiled = ["browser_scheduler_bindings", "browser_stack_bindings", "browser_kernel_memory_bindings"]
     for name in policies:
