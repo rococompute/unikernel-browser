@@ -404,3 +404,17 @@ Revision `d4249a7` resolves a canonical numeric name in that held directory agai
 | Apple Container, fresh VM | 758.4 ms | 685.8 MiB | 925.4 ms | 687.5 MiB |
 
 All 164 workload verifications passed. The child logged the fatal descriptor lookup error in 15 of 18 headless launches on the previous build and zero of 18 on the fixed build. Each platform had 20 screenshot timings, 15 DOM timings and three separate peak measurements per workload. The fixed guest took 5.3% longer for the screenshot and 7.3% longer for DOM than preloaded Apple. Its peak footprints were 35.7% and 41.3% lower. Fixing the child startup failure did not reduce overall launch time in this comparison. The CSV contains these measurements under `fdstat-`.
+
+### Address-bar work in headless DOM mode
+
+Three of six headless Chromium startup traces recorded navigations to both address-bar popup pages in addition to the calculator and Chromium's headless command page. In 36 separately instrumented launches, the fastest twelve reached DOM output in a median 386.3 ms and the slowest twelve in 523.6 ms. Before emitting the DOM, child processes that registered a thread named `Compositor` accounted for a median 8,226.5 syscalls in the faster group and 14,745 in the slower group. Those totals include the page renderer.
+
+Revision `2f7f8c9` passes `--disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup` in the headless calculator launcher and Linux comparison. In 16 interleaved timings per configuration, Kykeon's headless median fell from 507.1 to 383.1 ms (24.5%). Preloaded Apple's fell from 470.3 to 362.9 ms (22.8%). The separate peak footprint measurements fell from 563.2 to 553.7 MiB on Kykeon and from 980.8 to 960.7 MiB on Apple. Every launch returned the expected DOM with a successful exit. The headful workload continues to use the default address-bar UI.
+
+| Platform | Verified screenshot | Peak footprint | Headless DOM | Peak footprint |
+|---|---:|---:|---:|---:|
+| Kykeon | 373.1 ms | 634.4 MiB | 384.7 ms | 554.3 MiB |
+| Apple Container, preloaded | 343.1 ms | 992.5 MiB | 367.9 ms | 960.7 MiB |
+| Apple Container, fresh VM | 726.2 ms | 681.4 MiB | 844.0 ms | 658.0 MiB |
+
+The independent three-platform comparison used 20 timings and three separate footprint measurements for each workload and platform. All 138 launches passed. The screenshot took 8.7% longer and DOM took 4.6% longer on Kykeon than on preloaded Apple. Kykeon's peak footprints were 36.1% and 42.3% lower. The CSV contains the 76 control launches under `headpopup-` and the 138 independent measurements under `popupfinal-`.
