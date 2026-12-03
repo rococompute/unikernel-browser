@@ -1,0 +1,84 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import browser_credentials_native browser_member_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation result := (promise word).
+Local Abbreviation handler := (thread -> word -> result).
+Local Abbreviation path := (unit -> string).
+Local Abbreviation proc_path := (unit -> option string).
+Local Abbreviation ops := (effects proc thread context (promise unit) (wakeup unit)).
+OCaml Native External Type action := "Browser_namespace.entry_action".
+OCaml Native External Value member : entry -> namespace -> thread -> word -> handler -> bool -> path -> path -> proc_path -> (unit -> result) -> (string -> unit) -> path -> result := "member_call".
+OCaml Native External Value choose : word -> (word -> word) -> bool -> bool -> word -> path -> path -> proc_path -> (string -> string) -> (unit -> bool) -> (unit -> bool) -> (unit -> bool) -> (word -> bool) -> action := "Browser_namespace.entry_route".
+OCaml Native External Value serve : entry -> word -> (word -> word) -> option namespace -> path -> (unit -> result) -> (namespace -> result) -> action -> result := "Browser_namespace.serve_entry".
+OCaml Native External Value paths : word -> (word -> word) -> (string -> string) -> (string -> option string) -> (path -> path -> proc_path -> result) -> result := "Browser_namespace.with_paths".
+OCaml Native External Value normalize : thread -> string -> string := "path".
+OCaml Native External Value proc_fd_path : thread -> string -> option string := "proc_fd_path".
+OCaml Native External Value lookup : proc -> option namespace := "Browser_userns.lookup".
+OCaml Native External Value fd_for : thread -> string -> word -> object_kind -> file * word := "fd_for".
+OCaml Native External Value descriptor_for : proc -> word -> option descriptor := "get_fd".
+OCaml Native External Value signed : word -> word := "s32".
+OCaml Native External Value held_dir : (word -> option descriptor) -> word -> bool := "Browser_files.held_fd_dir".
+OCaml Native External Type cow := "Kernel_clone.cow_view".
+OCaml Native Get cow_state : ops -> (proc -> cow) := "cow_state".
+OCaml Native External Value allowed : cow -> bool := "Kernel_clone.cow_allowed".
+OCaml Native External Value stat : (word -> option descriptor) -> (word -> result) -> (unit -> result) -> bool -> string -> result := "Browser_files.stat_fd".
+OCaml Native External Value fork : thread -> word -> word -> word -> word -> word -> result := "fork_in_namespace".
+OCaml Native External Value dir : delayed node := "proc_dir".
+OCaml Native External Value groups : delayed node := "root_groups".
+OCaml Native External Value boot : delayed node := "Browser_userns.boot_pid_ns".
+OCaml Native External Value initial : delayed node := "Browser_userns.initial".
+OCaml Native External Value count_threads : proc -> word := "Browser_userns.threads".
+OCaml Native External Value open_dir : thread -> word -> result := "open_fd_directory".
+OCaml Native External Value reserve : proc -> word -> word := "Browser_data.reserve_high".
+OCaml Native External Callback fresh : forall (pid_admin:bool), word -> word -> word -> bool -> namespace := "Browser_userns.fresh".
+OCaml Native External Value start_ns : key (Native.triple proc namespace bool) -> thread -> bool -> (bool -> namespace) -> (unit -> bool) -> (unit -> result) -> (unit -> result) -> result := "Browser_clone.start_namespace".
+OCaml Native External Value tracing : reference bool := "trace".
+OCaml Native External Callback log_caps : Native.callback cap_format unit -> unit := "Logs.info".
+OCaml Native External Value caps : (word -> word) -> (unit -> word) -> (unit -> word) -> reference bool -> (Native.callback cap_format unit -> unit) -> option namespace -> word -> word := "Browser_namespace.run_capability".
+OCaml Native Get kernel_tid : thread -> word := "tid".
+OCaml Native External Value host_file : (word -> word) -> (word -> option descriptor) -> (word -> word -> word -> option word) -> (word -> word -> bool -> word) -> (unit -> result) -> result := "Browser_maps.host_file".
+OCaml Native External Type hvm := "Kernel_proc_layout.Layout.hvm".
+OCaml Native External Type window := "Guest.space".
+OCaml Native External Type proc_state (A : Type; B : Type; C : Type; D : Type; E : Type; F : Type) := "Kernel_process.process_state".
+Local Abbreviation state := (proc_state (Native.table word descriptor) thread (wakeup unit) window hvm (Native.table word string)).
+OCaml Native Get state_of : proc -> state := "process_state".
+OCaml Native Get exe : state -> string := "proc_exe".
+OCaml Native Get cwd : state -> string := "proc_cwd".
+OCaml Native Get ctx : thread -> context := "ctx".
+OCaml Native External Value execve : thread -> string -> list string -> list string -> result := "do_execve".
+OCaml Native External Value range : context -> word -> bool := "Browser_abi_bindings.Browser_abi_native.allocated_file_range".
+OCaml Native External Value mem_hi : reference word := "Mem.hi".
+OCaml Native External Value mem_lo : word := "Mem.lo".
+OCaml Native External Value clone_flags : word -> bool := "Browser_userns.allowed_clone".
+OCaml Native External Type timestamp := "float".
+OCaml Native External Type filesystem (T : Type) := "Kernel_filesystem.filesystem_intrinsics".
+OCaml Native External Value fs : filesystem timestamp := "filesystem_native".
+OCaml Native Get render_stat : filesystem timestamp -> (word -> string -> word -> word -> word -> string) := "render_stat".
+OCaml Native External Value basename : string -> string := "Filename.basename".
+Local Abbreviation fmt := (format4 (word -> string -> unit) formatter unit unit).
+OCaml Native Callable open_format Optional header tags := forall (header:option string) (tags:option tags), fmt -> word -> string -> unit.
+OCaml Native External Callback print_open : open_format -> word -> string -> unit := "Fun.id" With "userns[%d] open %S" After 1.
+OCaml Native External Callback log_open : Native.callback open_format unit -> unit := "Logs.info".
+OCaml Native Record Factory build_entry :
+  (word -> option descriptor) ->
+  (word -> word) ->
+  (string -> word -> object_kind -> file * word) ->
+  (unit -> node) ->
+  (unit -> node) ->
+  (unit -> node) ->
+  (unit -> node) ->
+  (unit -> pid) ->
+  (unit -> word) ->
+  (word -> result) ->
+  (bool -> string -> result) ->
+  (word -> word) ->
+  (unit -> result) ->
+  (bool -> result) ->
+  (unit -> word) ->
+  (unit -> result) ->
+  (unit -> string) ->
+  (string -> list string -> list string -> result) ->
+  (word -> bool) -> entry :=
+  "descriptor_for" "signed_fd" "install_file" "held_proc" "host_groups" "host_pid_node" "host_user_node" "caller_ids" "thread_count" "descriptor_directory" "stat_descriptor" "reserve_stack" "fork_process" "new_namespace_call" "capabilities" "host_mapping" "executable" "execute" "existing_extent".

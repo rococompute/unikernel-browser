@@ -1,0 +1,59 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import browser_credentials_native browser_member_native browser_entry_native.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation result := (promise word).
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Definition present {A : Type} (x : option A) := match x with Some _ => true | None => false end.
+Definition rooted member := match member with None => Native.Return false | Some ns =>
+  fs <- get fs_of ns ;; root <- get namespace_root fs ;; Native.Return (present root) end.
+Definition dispatch (fallback : thread -> word -> result) th nr raw normalized proc_path :=
+  args <- get reg tt ;; let a := args th in p <- get process_of th ;; find <- get lookup tt ;;
+  member_ns <- Native.Invoke (fun _ => find p) Native.Return ;; rooted <- rooted member_ns ;;
+  descriptors <- get descriptor_for tt ;; sign <- get signed tt ;; held <- get held_dir tt ;;
+  e <- get clone_ops tt ;; cow <- get (borrow _ _) tt ;; allowed <- get allowed tt ;;
+  let cow_ok := fun _ : unit => allowed (cow cow_state e p) in
+  override <- get with_reg tt ;; stat <- get stat tt ;; let base := fun _ : unit => fallback th nr in
+  let stat_fd := stat (descriptors p) (fun fd => override th 0 fd (fun _ => override th 1 (a 2) (fun _ => fallback th 80))) base in
+  clone <- get fork tt ;; let fork := fun _ : unit => clone th (a 0) (a 1) (a 2) (a 3) (a 4) in
+  install <- get fd_for tt ;; force <- get (force node) tt ;; dir <- get dir tt ;; groups <- get groups tt ;;
+  boot <- get boot tt ;; initial <- get initial tt ;; ids <- get identify tt ;; threads <- get count_threads tt ;;
+  open_dir <- get open_dir tt ;; reserve <- get reserve tt ;; start <- get start_ns tt ;; key <- get pending tt ;;
+  create <- get (borrow (bool * (word * (word * (word * bool)))) namespace) tt ;;
+  capabilities <- get caps tt ;; tid <- get tid tt ;; kernel_id <- get (borrow thread word) tt ;;
+  trace <- get tracing tt ;; logger <- get (borrow (Native.callback cap_format unit) unit) tt ;;
+  host <- get host_file tt ;; shared <- get shared tt ;; view <- get view tt ;;
+  state <- get (borrow proc _) tt ;; text <- get (borrow _ string) tt ;; exec <- get execve tt ;;
+  context <- get ctx th ;; range <- get range tt ;; make <- get build_entry tt ;;
+  let entries := make (descriptors p) sign (install th) (fun _ => force dir) (fun _ => force groups)
+    (fun _ => force boot) (fun _ => force initial) (fun _ => ids p) (fun _ => threads p) (open_dir th)
+    stat_fd (reserve p) fork (fun flag => start key th flag (fun admin => create fresh (admin,(1,(1000,(1000,false))))) cow_ok fork base)
+    (fun _ => capabilities a (fun _ => tid th) (fun _ => kernel_id kernel_tid th) trace (logger log_caps) member_ns nr)
+    (fun _ => host a (descriptors p) shared (view p) base) (fun _ => text exe (state state_of p)) (exec th) (range context) in
+  log <- Native.New_callback (fun _ path => enabled <- Native.Read_reference trace ;;
+    if enabled then render <- Native.New_callback (fun _ out => n <- get kernel_tid th ;; get print_open (out,(n,path))) ;;
+      get log_open render else Native.Return tt) ;;
+  report <- get (borrow string unit) tt ;; basename <- get basename tt ;; fs <- get fs tt ;; render <- get render_stat fs ;;
+  local <- get (borrow pid word) tt ;; serve_member <- get member tt ;;
+  let call_member := fun ns => serve_member entries ns th nr fallback rooted (fun _ => text cwd (state state_of p))
+    normalized proc_path fork (report log) (fun _ => render (local local_of (ids p)) (basename (text exe (state state_of p))) 0 0 0) in
+  ceiling <- get mem_hi tt ;; high <- Native.Read_reference ceiling ;; low <- get mem_lo tt ;;
+  parent <- get dirname tt ;; cstring <- get (borrow word string) tt ;; clone_flags <- get clone_flags tt ;;
+  choose <- get choose tt ;; run <- get serve tt ;;
+  Native.tail_invoke (fun _ => run entries nr a member_ns raw base call_member
+    (choose nr a (present member_ns) rooted (PrimInt63.sub high low) raw normalized proc_path parent
+      (fun _ => held (descriptors p) (sign (a 0))) cow_ok (fun _ => String.eqb (cstring guest_path (a 0)) "/proc/self/exe"%string) clone_flags)).
+Definition handle fallback th nr := Native.Export (
+  args <- get reg tt ;; path <- get normalize tt ;; proc_fd <- get proc_fd_path tt ;; run <- get paths tt ;;
+  route <- Native.lexical_callback3 (fun raw normalized held => dispatch fallback th nr raw normalized held) ;;
+  cb1 <- get (borrow (unit -> string) _) tt ;; cb2 <- get (borrow (unit -> string) _) tt ;;
+  cb3 <- get (borrow (unit -> option string) result) tt ;;
+  Native.tail_invoke (fun _ => run nr (args th) (path th) (proc_fd th) (fun a b c => cb3 (cb2 (cb1 route a) b) c))).
+Definition main := handle.
+OCaml Native Assembly handle As "handle".
+Verification Properties "" Invariants "absent_namespace_has_no_root"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

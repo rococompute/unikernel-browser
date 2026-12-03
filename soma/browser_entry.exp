@@ -1,0 +1,2 @@
+Theorem absent_namespace_has_no_root : forall (ns : option namespace), ns = None -> rooted ns = Native.Return false.
+Proof. intros. subst. reflexivity. Qed.
