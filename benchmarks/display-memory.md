@@ -389,3 +389,18 @@ Single-flag traces on Chromium 156 showed that disabling `WebUIOmniboxPopup` rem
 The test rotated four cases, with 16 timing runs and three separate footprint runs per case. Both platforms ran the same browser flags for each configuration, and all 76 runs verified the full calculator screenshot. Removing the two navigations saved 60.4 ms on Kykeon and 66.8 ms on Apple, leaving a larger absolute platform gap (130.4 ms against 124.1 ms). The control establishes that the address-bar work costs startup time on both platforms. It does not explain the remaining difference. This test did not exercise interactive address-bar behavior. The release retains Chromium's defaults. Trial names start with `popcontrol-` for this comparison and `nativebox-` for the earlier flags with a leading `k`.
 
 A direct release recheck after the address-bar control used default Chromium settings and rotated only Kykeon and preloaded Apple. All 80 runs passed. Across 17 timing runs per workload and platform, screenshot medians were 388.9 and 345.9 ms (Kykeon 12.4% slower), and headless DOM medians were 542.5 and 460.3 ms (17.9% slower). Three separate footprint measurements per case gave 621.2 and 991.0 MiB for screenshots, and 554.0 and 983.6 MiB for headless DOM. The previous four-way series had put Kykeon's headless DOM ahead. The timing advantage did not reproduce. The CSV contains the direct comparisons under `releaserepeat-`.
+
+### Descriptor lookup during headless child startup
+
+A traced Chromium child opened `/proc/self/fd` and called `fstatat` on the name `0` through that directory descriptor. The guest reported `ENOENT` even though the child held descriptor zero. Chromium logged a fatal error in `proc_util.cc`. The parent could still serialize the correct DOM and exit successfully.
+
+Revision `d4249a7` resolves a canonical numeric name in that held directory against the caller's descriptor table and reuses the guest's `fstat` implementation. A regression test that failed with `ENOENT` on the previous build now checks live descriptor metadata and the error for a closed descriptor. The runtime and both exec probes passed with normal and forced block extents. The standard JavaScript guest produced the expected DOM and exited successfully.
+
+| Platform | Verified screenshot | Peak footprint | Headless DOM | Peak footprint |
+|---|---:|---:|---:|---:|
+| Kykeon, previous release | 385.4 ms | 620.3 MiB | 442.0 ms | 581.4 MiB |
+| Kykeon, descriptor lookup fixed | 399.5 ms | 636.8 MiB | 499.0 ms | 573.7 MiB |
+| Apple Container, preloaded | 379.5 ms | 990.5 MiB | 465.2 ms | 978.0 MiB |
+| Apple Container, fresh VM | 758.4 ms | 685.8 MiB | 925.4 ms | 687.5 MiB |
+
+All 164 workload verifications passed. The child logged the fatal descriptor lookup error in 15 of 18 headless launches on the previous build and zero of 18 on the fixed build. Each platform had 20 screenshot timings, 15 DOM timings and three separate peak measurements per workload. The fixed guest took 5.3% longer for the screenshot and 7.3% longer for DOM than preloaded Apple. Its peak footprints were 35.7% and 41.3% lower. Fixing the child startup failure did not reduce overall launch time in this comparison. The CSV contains these measurements under `fdstat-`.
