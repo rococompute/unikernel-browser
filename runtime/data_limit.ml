@@ -94,25 +94,9 @@ module Browser_data = struct
          Require an unambiguous match before using its virtual address. *)
       let candidates = ref (Browser_spans.candidates elf etype headers) in
       let previous = ref None in
-      let fresh_image bias = match !previous with
-        | Some (first_bias,_) -> bias = first_bias
-        | None -> p.process_state.Process.proc_space = 0 && p.process_state.proc_hvm = None in
-      let read file off addr len =
-        let ordinary () = Vfs.pread_guest file off addr len in
-        match List.find_opt (fun (h:Elf.phdr) -> off = h.off && len = h.filesz) !candidates with
-        | Some h when file == node && addr >= h.vaddr && Guest.current_space () = None &&
-            fresh_image (addr-h.vaddr) ->
-          attempted := true;
-          candidates := List.filter ((!=) h) !candidates;
-          (match install_segment ~deferred:true ?previous:(Option.map snd !previous)
-                   p node (addr-h.vaddr) headers h with
-           | None -> ordinary ()
-           | Some (lo,hi) ->
-             previous := Some (addr-h.vaddr, (lo,hi));
-             Lwt.bind (Vfs.pread_guest file off addr (lo-addr)) (fun head ->
-               Lwt.map (fun tail -> head + hi-lo + tail)
-                 (Vfs.pread_guest file (off+hi-addr) hi (addr+len-hi))))
-        | _ -> ordinary () in
+      let read = Browser_elf.read_segment
+        (fun previous bias h -> install_segment ~deferred:true ?previous p node bias headers h)
+        p node attempted candidates previous in
       let load_image () = Lwt.with_value Elf.segment_reader (Some read) (fun () -> load p node) in
       let failed exn =
         (* An invalid interpreter can fail after the main segment was read.

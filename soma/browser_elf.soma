@@ -1,5 +1,5 @@
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import Bool.
+From Stdlib Require Import Bool List.
 From Soma Require Import Native Handles.
 Import browser_frames_native browser_views_native browser_elf_native.
 Local Open Scope uint63_scope.
@@ -64,5 +64,41 @@ Definition copy_space (clone : proc -> proc -> bool) drop close processes parent
         _ <- Native.Table_replace table root ranges ;; Native.Return true end
     else retire_child drop close processes child
   else Native.Return false).
-Definition main := (install_segment, copy_space).
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition fresh_image p (previous : option (word * (word * word))) bias :=
+  match previous with Some (old,_) => Native.Return (eq old bias) | None =>
+    st <- get process_view p ;; root <- get root_of st ;;
+    if eq root 0 then high <- get high_of st ;;
+      Native.Return (match high with None => true | Some _ => false end)
+    else Native.Return false end.
+(* The reader sees file offsets. The candidate list has already excluded
+   ambiguous headers. Consume each matched header before trying installation. *)
+Definition read_segment (bind_segment : option (word * word) -> word -> phdr -> option (word * word))
+    p node attempted candidates previous file off addr len := Native.Export (
+  read <- get pread tt ;; let ordinary := fun _ : unit => read file off addr len in
+  items <- Native.Read_reference candidates ;; field <- get borrow_word tt ;;
+  match find (fun h => eq off (field offset h) && eq len (field file_size h)) items with
+  | None => Native.tail_invoke ordinary
+  | Some h =>
+    same <- get same_file tt ;; va <- get virtual_address h ;;
+    let bias := sub addr va in
+    eligible <- (if same file node && le va addr then
+      current <- get guest_space tt ;; active <-! current tt ;;
+      match active with Some _ => Native.Return false | None =>
+        prior <- Native.Read_reference previous ;; fresh_image p prior bias end
+      else Native.Return false) ;;
+    if eligible then
+      _ <- Native.Write_reference attempted true ;;
+      identical <- get same_header tt ;;
+      _ <- Native.Write_reference candidates (filter (fun other => negb (identical h other)) items) ;;
+      prior <- Native.Read_reference previous ;;
+      result <-! bind_segment (option_map snd prior) bias h ;;
+      match result with None => Native.tail_invoke ordinary | Some (lo,hi) =>
+        _ <- Native.Write_reference previous (Some (bias,(lo,hi))) ;;
+        Native.Promise_bind (fun _ => read file off addr (sub lo addr)) (fun head => Native.Export (
+          Native.Promise_map (fun _ => read file (sub (add off hi) addr) hi (sub (add addr len) hi))
+            (fun tail => Native.Export (Native.Return (add (sub (add head hi) lo) tail))))) end
+    else Native.tail_invoke ordinary end).
+Definition main := (install_segment, copy_space, read_segment).
 Verification Properties "first_segment_keeps_translation" Invariants "gap_stops_at_second_segment" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
