@@ -110,6 +110,16 @@ with (build / "kykeon-build.lock").open("a") as lock:
     extracted = extract(scheduler / "kernel_memory.soma", "browser_kernel_memory", "Browser_kernel_memory_bindings")
     publish_policy(extracted, "kernel_memory", "browser_kernel_memory_bindings")
 
+    stage(("kernel_image.soma", "kernel_image.exp", "kernel_image_native.definition",
+           "kernel_memory_root.soma", "kernel_memory_root.exp", "kernel_memory_root_primitives.definition",
+           "kernel_memory_provider_primitives.definition", "kernel_high_provider_primitives.definition"), upstream)
+    stage(("browser_private_chunks.definition",), local)
+    overlay("private_chunks.patch")
+    for name in ("kernel_image", "kernel_memory_root"):
+        bindings = name + "_bindings"
+        extracted = extract(scheduler / (name + ".soma"), name, bindings.capitalize())
+        publish_policy(extracted, name, bindings)
+
     compiled = ["browser_scheduler_bindings", "browser_stack_bindings", "browser_kernel_memory_bindings"]
     for name in policies:
         bindings = name + "_bindings"

@@ -1,0 +1,25 @@
+--- a/kernel_image.soma
++++ b/kernel_image.soma
+@@ -5 +5 @@
+-Import kernel_image_native.
++Import kernel_image_native browser_private_chunks.
+@@ -176,0 +177 @@
++  Native.Bind (Native.Call_callback (as_function _ bool) tt) (fun call =>
+@@ -179 +180 @@
+-      let result := iter (fun '(address, length) => release ops address length) ranges in
++      let result := iter (fun '(address, length) => if call release_private (address,length) then tt else release ops address length) ranges in
+@@ -181 +182 @@
+-      (fun _ => next)).
++      (fun _ => next))).
+--- a/kernel_memory_root.soma
++++ b/kernel_memory_root.soma
+@@ -6 +6 @@
+-Import kernel_memory_root_primitives.
++Import kernel_memory_root_primitives browser_private_chunks.
+@@ -22 +22,5 @@
+-  let memory := make_memory (as_allocator alloc_aligned) invalid fault zero copy map unmap in
++  claim <- raw (as_function _ PrimInt63.int) ;;
++  let private_chunk := fun alignment size =>
++    let address := claim claim_private (alignment,size) in
++    if PrimInt63.eqb address 0%uint63 then None else Some address in
++  let memory := make_memory private_chunk invalid fault zero copy map unmap in

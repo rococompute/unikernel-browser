@@ -133,40 +133,6 @@
 +
  /* Raw console output, bypassing OCaml channels. */
  extern void solo5_console_write(const char *buf, size_t size);
---- a/lx/kernel_image.ml
-+++ b/lx/kernel_image.ml
-@@ -871,4 +871,6 @@
-     (('a1, 'a3) image_action, 'a2) Soma_effect.progress Soma_effect.t **)
- 
-+external release_private_chunk : int -> int -> bool = "browser_frame_release"
-+
- let release_ranges ops ranges next =
-   Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic iter_ranges),
-@@ -878,4 +880,5 @@
-         Obj.magic iter (fun pat ->
-           let (address, length) = pat in
-+          if release_private_chunk address length then () else
-           (if Gradual_rt.is_exc_value ops
-            then
---- a/lx/kernel_memory_root.ml
-+++ b/lx/kernel_memory_root.ml
-@@ -219,4 +219,9 @@
-     Uint63.t) * (hvm -> Uint63.t -> Uint63.t -> Uint63.t -> unit))) * ((proc
-     -> hvm) * child_factory))) Soma_effect.entry **)
-+
-+external frame_alloc : int -> int -> int = "browser_claim_chunk"
-+
-+let allocate_private_chunk alignment size =
-+  match frame_alloc alignment size with 0 -> None | address -> Some address
- 
- let providers invalid =
-@@ -241,5 +246,5 @@
-     ((Obj.magic guest_fault), (Obj.magic ()))), (fun fault ->
-     let memory =
--      Obj.magic make_memory0 (Obj.magic as_allocator alloc_aligned) invalid
-+      Obj.magic make_memory0 allocate_private_chunk invalid
-         fault zero copy0 map0 unmap0
-     in
 --- a/lx/guest_memory.ml
 +++ b/lx/guest_memory.ml
 @@ -1504,5 +1504,8 @@
