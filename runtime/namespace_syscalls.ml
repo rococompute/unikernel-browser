@@ -1,6 +1,6 @@
 module Browser_credentials = struct
   open Browser_userns
-  type control = Uid | Gid | Groups
+  type control = Browser_namespace.control = Uid | Gid | Groups
   module Handles = Ephemeron.K1.Make(struct
     type t = obj
     let equal = (==)
@@ -18,9 +18,7 @@ module Browser_credentials = struct
         | _ -> raise (Vfs.Err 9) in
     Vfs.normalize ~cwd path
 
-  let field = function
-    | "/proc/self/uid_map" -> Some Uid | "/proc/self/gid_map" -> Some Gid
-    | "/proc/self/setgroups" -> Some Groups | _ -> None
+  let field = Browser_namespace.field
 
   let content ns = function
     | Groups -> if ns.deny_groups then "deny\n" else "allow\n"
@@ -35,14 +33,12 @@ module Browser_credentials = struct
               (key = Gid) ns.deny_groups)
     then -1 else
     let words = String.split_on_char ' ' (String.trim text) |> List.filter ((<>) "") in
-    let decimal s = s <> "" && String.for_all (fun c -> c >= '0' && c <= '9') s in
-    match words with
-    | [a; b; "1"] when decimal a && decimal b ->
-      (match int_of_string_opt a, int_of_string_opt b with
-       | Some id, Some outside when id < 0xffffffff && outside = parent ->
-         (if key = Uid then ns.uid <- Some id else ns.gid <- Some id); String.length text
-       | _ -> -1)
-    | _ -> -22
+    match Browser_namespace.mapping_line int_of_string_opt parent words with
+    | InvalidText -> -22
+    | PermissionDenied -> -1
+    | Install id ->
+      (if key = Uid then ns.uid <- Some id else ns.gid <- Some id);
+      String.length text
 
   let control_io th ns nr file key =
     let a = reg th in
@@ -607,27 +603,25 @@ module Browser_credentials = struct
       | 56 ->
         let name = Lazy.force normalized and flags = a 2 in
         if !trace then Logs.info (fun m -> m "userns[%d] open %S" th.tid name);
-        if name = "/proc/self/stat" && (ids th.proc).space <> None && flags land 3 = 0 then
-          let comm = Filename.basename th.proc.process_state.Process.proc_exe in
-          let text = filesystem_native.Kernel_filesystem.render_stat (ids th.proc).local comm 0 0 0 in
-          ret (snd (fd_for th name flags (Reg (Vfs.new_file ~mode:0o100444 text))))
-        else if List.mem name ["/proc/self/stat"; "/proc/self/maps"; "/proc/self/cmdline"] &&
-            flags land (3 lor 0x40 lor 0x200) = 0 then fallback th nr
-        else if name = "/dev/null" then ret (snd (fd_for th name flags Null))
-        else if List.mem name ["/dev/urandom"; "/dev/random"] && flags land 3 = 0 then
-          ret (snd (fd_for th name flags Rand))
-        else if name = "/proc/self/fd" && flags land 3 = 0 then open_fd_directory th flags
-        else if name = "/proc" && flags land 3 = 0 then
-          ret (snd (fd_for th name flags (Dirh (Lazy.force proc_dir, ref None))))
-        else (match field name with
-          | None when flags land (3 lor 0x40 lor 0x200 lor 0x410000) = 0 ->
-            (match Vfs.lookup ~cwd:"/" name with
-             | Some ({ kind = Vfs.File _; mode; _ } as node) when mode land 4 <> 0 ->
-               ret (snd (fd_for th name flags (Reg node)))
-             | _ -> ret (-2))
-          | None -> ret (-2) | Some key ->
-          let f, fd = fd_for th name flags Null in
-          Handles.replace controls f (ns, key); ret fd)
+        (match Browser_namespace.open_path name flags (fun () -> (ids th.proc).space <> None) with
+         | LocalStat ->
+           let comm = Filename.basename th.proc.process_state.Process.proc_exe in
+           let text = filesystem_native.Kernel_filesystem.render_stat (ids th.proc).local comm 0 0 0 in
+           ret (snd (fd_for th name flags (Reg (Vfs.new_file ~mode:0o100444 text))))
+         | BaseOpen -> fallback th nr
+         | NullDevice -> ret (snd (fd_for th name flags Null))
+         | RandomDevice -> ret (snd (fd_for th name flags Rand))
+         | DescriptorDirectory -> open_fd_directory th flags
+         | ProcDirectory -> ret (snd (fd_for th name flags (Dirh (Lazy.force proc_dir, ref None))))
+         | ControlFile key ->
+           let f, fd = fd_for th name flags Null in
+           Handles.replace controls f (ns, key); ret fd
+         | LookupFile ->
+           (match Vfs.lookup ~cwd:"/" name with
+            | Some ({ kind = Vfs.File _; mode; _ } as node) when mode land 4 <> 0 ->
+              ret (snd (fd_for th name flags (Reg node)))
+            | _ -> ret (-2))
+         | Missing -> ret (-2))
       | 79 when (match Lazy.force proc_fd with Some p -> Filename.dirname p = "/proc/self/fd" | None -> false) ->
         (match int_of_string_opt (Filename.basename (Lazy.force normalized)) with
          | Some fd when get_fd th.proc fd <> None ->

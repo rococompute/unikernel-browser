@@ -1,5 +1,6 @@
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import List Bool.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Open Scope string_scope.
 Import ListNotations.
 
 Definition word := PrimInt63.int.
@@ -42,8 +43,50 @@ Definition wait_status status :=
   if eq signal 0%uint63 then (1%uint63, PrimInt63.lsr status 8%uint63)
   else (2%uint63, signal).
 
-Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status).
+Inductive control := Uid | Gid | Groups.
+Definition field name :=
+  if String.eqb name "/proc/self/uid_map" then Some Uid else
+  if String.eqb name "/proc/self/gid_map" then Some Gid else
+  if String.eqb name "/proc/self/setgroups" then Some Groups else None.
 
-Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial"
+Inductive open_action :=
+| LocalStat | BaseOpen | NullDevice | RandomDevice | DescriptorDirectory
+| ProcDirectory | ControlFile (key : control) | LookupFile | Missing.
+Definition open_path name flags in_pid_namespace :=
+  let no_bits bits := eq (mask flags bits) 0%uint63 in
+  let read := no_bits 3%uint63 in
+  let stat := String.eqb name "/proc/self/stat" in
+  if stat && in_pid_namespace tt && read then LocalStat else
+  if (stat || String.eqb name "/proc/self/maps" || String.eqb name "/proc/self/cmdline")
+      && no_bits 579%uint63 then BaseOpen else
+  if String.eqb name "/dev/null" then NullDevice else
+  if (String.eqb name "/dev/random" || String.eqb name "/dev/urandom") && read then RandomDevice else
+  if String.eqb name "/proc/self/fd" && read then DescriptorDirectory else
+  if String.eqb name "/proc" && read then ProcDirectory else
+  match field name with
+  | Some key => ControlFile key
+  | None => if no_bits 4260419%uint63 then LookupFile else Missing
+  end.
+
+Inductive map_write := InvalidText | PermissionDenied | Install (inside : word).
+Definition ascii_digit a :=
+  Nat.leb 48 (nat_of_ascii a) && Nat.leb (nat_of_ascii a) 57.
+Fixpoint digits text := match text with
+  | EmptyString => true | String a rest => ascii_digit a && digits rest end.
+Definition decimal text := negb (String.eqb text "") && digits text.
+Definition mapping_line (parse_number : string -> option word) parent fields :=
+  match fields with
+  | a :: b :: count :: [] =>
+    if String.eqb count "1" && decimal a && decimal b then
+      match parse_number a, parse_number b with
+      | Some id, Some outside =>
+        if lt id 4294967295%uint63 && eq outside parent then Install id else PermissionDenied
+      | _, _ => PermissionDenied end
+    else InvalidText
+  | _ => InvalidText end.
+
+Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line).
+
+Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id"
   Invariants "unaligned_mapping_rejected"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

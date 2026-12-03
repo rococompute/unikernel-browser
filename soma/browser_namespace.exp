@@ -10,3 +10,11 @@ Theorem unaligned_mapping_rejected : forall sort lo limit address size mappings,
   aligned address = false ->
   owns_mapping sort lo limit address size mappings = false.
 Proof. intros. unfold owns_mapping. rewrite H. destruct (lt address lo); reflexivity. Qed.
+
+Theorem writable_null_is_available : forall pid_namespace,
+  open_path "/dev/null" 1%uint63 pid_namespace = NullDevice.
+Proof. reflexivity. Qed.
+
+Theorem mapping_requires_one_id : forall parse parent a b,
+  mapping_line parse parent [a; b; "2"] = InvalidText.
+Proof. reflexivity. Qed.
