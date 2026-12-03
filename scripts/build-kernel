@@ -33,7 +33,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))
-    policies = ("browser_namespace", "browser_spans", "browser_views", "browser_identity", "browser_abi")
+    policies = ("browser_namespace", "browser_spans", "browser_views", "browser_identity", "browser_abi", "browser_unix_io")
     compiled = []
     for name in policies:
         policy = project / "soma" / f"{name}.soma"
@@ -55,6 +55,8 @@ with (build / "kykeon-build.lock").open("a") as lock:
                 products[layout] = layout
         else:
             products = {f"prog.{suffix}": f"{name}.{suffix}" for suffix in ("ml", "mli")}
+        if name == "browser_unix_io":
+            products[bindings + ".ml"] = bindings + ".ml"
         compiled.extend(Path(path).stem for path in products.values() if path.endswith(".ml"))
         for artifact, destination in products.items():
             shutil.copy2(extracted / artifact, tree / "lx" / destination)

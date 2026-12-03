@@ -1,0 +1,4 @@
+Theorem unnamed_socket_only_reports_family : name_bytes "" = family.
+Proof. reflexivity. Qed.
+Theorem nul_ends_path : forall suffix, path_prefix (String nul suffix) = "".
+Proof. reflexivity. Qed.

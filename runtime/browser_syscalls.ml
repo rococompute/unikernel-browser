@@ -27,24 +27,6 @@ module Browser_unix = struct
         false
       end) !endpoints
 
-  let pathname ~connecting addr len =
-    if addr = 0 then Error 14
-    else if len <= 2 || len > 110 then Error 22
-    else if Guest.peek addr 2 <> "\001\000" then Error 22
-    else let path = Guest.peek (addr + 2) (len - 2) in
-      (* No abstract listener can be bound in this guest. XCB retries
-         the filesystem socket when that endpoint refuses a connection. *)
-      if path.[0] = '\000' then Error (if connecting then 111 else 95)
-      else Ok (List.hd (String.split_on_char '\000' path))
-
-  let write_name addr lenp path =
-    if addr = 0 || lenp = 0 then Error 14
-    else let bytes = "\001\000" ^ (if path = "" then "" else path ^ "\000") in
-      let n = min (Guest.get_u32 lenp) (String.length bytes) in
-      Guest.poke addr (String.sub bytes 0 n);
-      Guest.set_u32 lenp (String.length bytes);
-      Ok ()
-
   let bind e process path =
     let cwd = process.process_state.Process.proc_cwd in
     if e.address <> None then -22
@@ -90,7 +72,7 @@ module Browser_unix = struct
         | None -> None
         | Some file ->
           let peer = List.find (fun endpoint -> endpoint.file == file) !endpoints in
-          if addr <> 0 then ignore (write_name addr lenp (Option.get peer.peer));
+          if addr <> 0 then ignore (Browser_unix_io.write_name addr lenp (Option.get peer.peer));
           ignore (Queue.pop e.pending);
           (match e.file.k with Sockpair s ->
             Buffer.truncate s.rx.pbuf (Queue.length e.pending); s.rx.pgen <- s.rx.pgen + 1
@@ -101,33 +83,9 @@ module Browser_unix = struct
       if e.file.fl land 0x800 <> 0 then ret (Option.value (take ()) ~default:(-11))
       else Lwt.map (function `Ok fd -> fd | _ -> -4) (wait_until th take)
 
-  (* Keep the pipe's writable threshold for poll and epoll. Once writable,
-     accept up to 2 MiB of queued data so X11 can send a large image in
-     fewer calls. Copy only the accepted prefix of the vector. *)
-  let stream_write_limit = 2 * 1024 * 1024
-
   let writev th tx =
-    let a = reg th in
-    let count = a 2 in
-    if count < 0 || count > 1024 then ret (-22) else
-    let queued = Buffer.length tx.pbuf in
-    let room = if queued >= Kernel_policy.pipe_capacity then 0 else stream_write_limit - queued in
-    let rec gather i total copied chunks =
-      if i = count then
-        if copied = 0 && total > 0 then ret (-11)
-        else begin
-          List.iter (Buffer.add_string tx.pbuf) (List.rev chunks);
-          tx.pgen <- tx.pgen + 1;
-          notify (); ret copied
-        end
-      else
-        let ptr = a 1 + 16 * i in
-        let addr = Guest.get_u64 ptr and len = Guest.get_u64 (ptr + 8) in
-        if len < 0 || len > max_int - total then ret (-22) else
-        let n = min len (room - copied) in
-        let chunks = if n = 0 then chunks else Guest.peek addr n :: chunks in
-        gather (i+1) (total+len) (copied+n) chunks in
-    gather 0 0 0 []
+    ret (Browser_unix_io.writev (reg th) tx.pbuf Kernel_policy.pipe_capacity
+      (fun () -> tx.pgen <- tx.pgen + 1; notify ()))
 
   let handle fallback th nr =
     let a = reg th in
@@ -156,7 +114,7 @@ module Browser_unix = struct
            (try match nr with
             | 200 | 203 ->
               collect ();
-              (match pathname ~connecting:(nr = 203) (a 1) (a 2) with Error n -> ret (-n) | Ok path ->
+              (match Browser_unix_io.sockaddr (nr = 203) (a 1) (a 2) with Error n -> ret (-n) | Ok path ->
                 let cwd = th.proc.process_state.Process.proc_cwd in
                 ret (if nr = 200 then bind e th.proc path else connect e cwd path))
             | 201 ->
@@ -166,7 +124,7 @@ module Browser_unix = struct
             | 204 | 205 ->
               (match (if nr = 204 then Some (name e) else e.peer) with
                | None -> ret (-107)
-               | Some path -> (match write_name (a 1) (a 2) path with Ok () -> ret 0 | Error n -> ret (-n)))
+               | Some path -> ret (Browser_unix_io.write_name (a 1) (a 2) path))
             | 209 when a 1 = 1 && a 2 = 30 -> (* SOL_SOCKET / SO_ACCEPTCONN *)
               if a 4 = 0 then ret (-14)
               else let len = min 4 (Guest.get_u32 (a 4)) in

@@ -1,0 +1,13 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Value read32 : word -> word := "Guest.get_u32".
+OCaml Native External Value read64 : word -> word := "Guest.get_u64".
+OCaml Native External Value write32 : word -> word -> unit := "Guest.set_u32".
+OCaml Native External Value read_bytes : word -> word -> string := "Guest.peek".
+OCaml Native External Value write_bytes : word -> string -> unit := "Guest.poke".
+OCaml Native External Value substring : string -> word -> word -> string := "String.sub".
+OCaml Native External Value length : string -> word := "String.length".
+OCaml Native External Value buffer_length : Native.text_buffer -> word := "Buffer.length".
+OCaml Native External Value append_bytes : Native.text_buffer -> string -> unit := "Buffer.add_string".

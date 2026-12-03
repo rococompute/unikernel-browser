@@ -1,0 +1,75 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii List Bool.
+Import browser_unix_native.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "'raw' f" := (Native.Call_callback f tt) (at level 8).
+Definition eq := PrimInt63.eqb.
+Definition lt := PrimInt63.ltsb.
+Definition le := PrimInt63.lesb.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition minimum x y := if lt x y then x else y.
+Definition nul := ascii_of_nat 0.
+Definition family := String (ascii_of_nat 1) (String nul "").
+Fixpoint path_prefix text := match text with EmptyString => "" | String c rest =>
+  if Ascii.eqb c nul then "" else String c (path_prefix rest) end.
+Definition sockaddr connecting addr len := Native.Export (
+  if eq addr 0 then Native.Return (Native.Error 14) else
+  if le len 2 || lt 110 len then Native.Return (Native.Error 22) else
+  peek <- raw read_bytes ;;
+  Native.Invoke (fun _ => peek addr 2) (fun domain =>
+  if negb (String.eqb domain family) then Native.Return (Native.Error 22) else
+  Native.Invoke (fun _ => peek (add addr 2) (sub len 2)) (fun text =>
+    match String.get 0%nat text with
+    | Some c => if Ascii.eqb c nul then Native.Return (Native.Error (if connecting : bool then 111 else 95))
+      else Native.Return (Native.Ok (path_prefix text))
+    | None => Native.Return (Native.Error 22) end))).
+Definition name_bytes path := family ++
+  (if String.eqb path "" then "" else path ++ String nul "").
+Definition write_name addr lenp path := Native.Export (
+  if eq addr 0 || eq lenp 0 then Native.Return (sub 0 14) else
+  get <- raw read32 ;; put <- raw write32 ;; poke <- raw write_bytes ;;
+  slice <- raw substring ;; size <- raw length ;;
+  let bytes := name_bytes path in
+  Native.Invoke (fun _ => get lenp) (fun limit =>
+  Native.Invoke (fun _ => poke addr (slice bytes 0 (minimum limit (size bytes)))) (fun _ =>
+  Native.Invoke (fun _ => put lenp (size bytes)) (fun _ => Native.Return 0)))).
+(* Stage the accepted prefix of every vector before appending to the pipe.
+   A bad trailing length must leave the pipe and its generation untouched. *)
+Record gather := Cursor { index : word; total : word; copied : word; chunks : list string }.
+Fixpoint emit (append : string -> unit) items : Native.program unit :=
+  match items with
+  | [] => Native.Return tt
+  | head :: tail => Native.Invoke (fun _ => append head) (fun _ => emit append tail)
+  end.
+Definition writev (arg : word -> word) buf capacity (changed : unit -> unit) := Native.Export (
+  let count := arg 2 in
+  if lt count 0 || lt 1024 count then Native.Return (sub 0 22) else
+  used <- raw buffer_length ;; get <- raw read64 ;; peek <- raw read_bytes ;; append <- raw append_bytes ;;
+  Native.Invoke (fun _ => used buf) (fun queued =>
+    let room := if le capacity queued then 0 else sub 2097152 queued in
+    Native.Loop (fun cursor =>
+      if eq (index cursor) count then
+        if eq (copied cursor) 0 && lt 0 (total cursor) then Native.Return (Native.Finish (sub 0 11))
+        else _ <- emit (append buf) (rev_append (chunks cursor) []) ;;
+          Native.Invoke changed (fun _ => Native.Return (Native.Finish (copied cursor)))
+      else let ptr := add (arg 1) (PrimInt63.mul 16 (index cursor)) in
+        Native.Invoke (fun _ => get ptr) (fun addr =>
+        Native.Invoke (fun _ => get (add ptr 8)) (fun len =>
+          if lt len 0 || lt (sub 4611686018427387903 (total cursor)) len
+          then Native.Return (Native.Finish (sub 0 22)) else
+          let n := minimum len (sub room (copied cursor)) in
+          let advance items := Native.Return (Native.Continue
+            (Cursor (add (index cursor) 1) (add (total cursor) len) (add (copied cursor) n) items)) in
+          if eq n 0 then advance (chunks cursor) else
+          Native.Invoke (fun _ => peek addr n) (fun bytes => advance (bytes :: chunks cursor)))))
+      (Cursor 0 0 0 []))).
+Definition main := (sockaddr,write_name,writev).
+Verification Properties "unnamed_socket_only_reports_family" Invariants "nul_ends_path"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
