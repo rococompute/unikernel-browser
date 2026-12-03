@@ -462,7 +462,38 @@ Definition member_route ops nr :=
   else if eq nr 56%uint63 then OpenMemberFile
   else if eq nr 79%uint63 then if held_descriptor ops tt then StatDescriptor else MemberBase
   else if one_of nr [63;64]%uint63 then ControlIO else denied.
-Definition main := (map_permitted, capset_permitted, field, open_path, mapping_line, run_capability, descriptor_delegates, open_member, member_io, read_identity, write_identity, lock_privileges, read_privileges, unshare_user, entry_route, member_route).
+Definition present {A : Type} (x : option A) := match x with None => false | Some _ => true end.
+Definition route_member ns nr a rooted (ids : unit -> pid) (cwd normalized : unit -> string)
+    (proc_path : unit -> option string) writable owned (frame : word -> option word) base :=
+  Native.Export (
+    cap <- Native.Call_callback effective_of ns ;; chroot <- native_value chroot_cap ;; admin <- native_value admin_cap ;;
+    pid_local <- native_value (borrow pid word) ;; space <- native_value (borrow pid (option pid_space)) ;;
+    lineage <- native_value (borrow pid (list (pid_space * word))) ;; count <- native_value count_ancestors ;;
+    text <- native_value (borrow word string) ;; norm <- native_value (borrow (string * string) string) ;;
+    parent <- native_value dirname ;;
+    let path := fun _ : unit => text guest_path (a 0%uint63) in
+    Native.Return (member_route (MemberInputs a (fun _ => present (space space_of (ids tt)))
+      (fun _ => count (lineage ancestors_of (ids tt))) (fun _ => pid_local local_of (ids tt))
+      (has_bits cap chroot) (has_bits cap admin) rooted
+      (fun _ => norm normalize_at (cwd tt, path tt)) path normalized
+      (fun _ => match proc_path tt with Some p => String.eqb (parent p) "/proc/self/fd" | None => false end)
+      writable owned (fun page => present (frame page)) base) nr)).
+
+(** Keep the guest string and both interpretations lazy. A syscall that only
+    needs the raw bytes must never attempt directory resolution. *)
+Definition with_paths nr (a : word -> word) (normalize : string -> string)
+    (proc_path : string -> option string)
+    (dispatch : (unit -> string) -> (unit -> string) -> (unit -> option string) -> Soma.Handles.promise word) :=
+  Native.Export (if one_of nr [48;56;78;79]%uint63 then
+    text <- native_value (borrow word string) ;; later <- native_value (delay string) ;;
+    optional <- native_value (delay (option string)) ;; read <- native_value (force string) ;;
+    read_opt <- native_value (force (option string)) ;;
+    raw <- Native.Invoke (fun _ => later (fun _ => text guest_path (a 1%uint63))) Native.Return ;;
+    name <- Native.Invoke (fun _ => later (fun _ => normalize (read raw))) Native.Return ;;
+    fd <- Native.Invoke (fun _ => optional (fun _ => proc_path (read raw))) Native.Return ;;
+    Native.tail_invoke (fun _ => dispatch (fun _ => read raw) (fun _ => read name) (fun _ => read_opt fd))
+  else Native.tail_invoke (fun _ => dispatch (fun _ => "") (fun _ => "") (fun _ => None))).
+Definition main := (map_permitted, capset_permitted, field, open_path, mapping_line, run_capability, descriptor_delegates, open_member, member_io, read_identity, write_identity, lock_privileges, read_privileges, unshare_user, entry_route, member_route, route_member, with_paths).
 
 Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
   Invariants "rooted_exec_denied; unknown_prctl_denied"

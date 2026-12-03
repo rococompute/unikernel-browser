@@ -68,7 +68,7 @@ module Browser_credentials = struct
       (fun fd -> with_reg th 0 fd (fun () -> with_reg th 1 (a 2) (fun () -> fallback th 80)))
       (fun () -> fallback th nr) canonical in
     match Browser_namespace.entry_route nr a (member <> None) rooted (!Mem.hi - Mem.lo)
-            (fun () -> Lazy.force raw) (fun () -> Lazy.force normalized) (fun () -> Lazy.force proc_fd)
+            raw normalized proc_fd
             Filename.dirname held_fd_dir cow_allowed (fun () -> Guest.cstring (a 0) = "/proc/self/exe")
             allowed_clone with
     | EntryError errno -> ret (-errno)
@@ -81,7 +81,7 @@ module Browser_credentials = struct
       let root = Option.get (Option.get member).fs.root in
       ret (snd (fd_for th "/" (a 2) (Dirh (root, ref None))))
     | OpenFdDir -> open_fd_directory th (a 2)
-    | StatFdEntry -> stat_fd true (Lazy.force raw)
+    | StatFdEntry -> stat_fd true (raw ())
     | HostStack -> ret (Browser_data.reserve_high th.proc (a 1))
     | HostFork -> fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4)
     | FreshNamespace new_pid ->
@@ -115,25 +115,10 @@ module Browser_credentials = struct
       let ns = Option.get member in
       (* Dispatch namespaced operations explicitly. The base kernel assumes
          a single UID and cannot enforce these credentials on its own. *)
-      let inputs : Browser_namespace.member_inputs = {
-        arg = a;
-        pid_namespace = (fun () -> (ids th.proc).space <> None);
-        ancestor_count = (fun () -> List.length (ids th.proc).ancestors);
-        current_pid = (fun () -> (ids th.proc).local);
-        can_chroot = ns.effective land sys_chroot <> 0;
-        can_admin = ns.effective land sys_admin <> 0;
-        is_rooted = rooted;
-        root_name = (fun () -> Vfs.normalize ~cwd:th.proc.process_state.Process.proc_cwd (Guest.cstring (a 0)));
-        chdir_name = (fun () -> Guest.cstring (a 0));
-        normal_name = (fun () -> Lazy.force normalized);
-        held_descriptor = (fun () -> match Lazy.force proc_fd with
-          | Some p -> Filename.dirname p = "/proc/self/fd" | None -> false);
-        writable_at = Browser_data.writable th.proc;
-        owned_at = owns_mapping th;
-        private_at = (fun page -> private_frame th.proc page <> None);
-        base_allowed = (fun () -> delegates th nr)
-      } in
-      match Browser_namespace.member_route inputs nr with
+      match Browser_namespace.route_member ns nr a rooted (fun () -> ids th.proc)
+        (fun () -> th.proc.process_state.Process.proc_cwd) normalized proc_fd
+        (Browser_data.writable th.proc) (owns_mapping th) (private_frame th.proc)
+        (fun () -> delegates th nr) with
       | MemberReturn value -> ret value
       | MemberBase -> fallback th nr
       | LaunchThread ->
@@ -175,7 +160,7 @@ module Browser_credentials = struct
       | UnshareUser -> ret (Browser_namespace.unshare_user ns (fun () -> threads th.proc)
           (fun () -> (ids th.proc).space <> None) (attach th.proc))
       | OpenMemberFile ->
-        let name = Lazy.force normalized and flags = a 2 in
+        let name = normalized () and flags = a 2 in
         if !trace then Logs.info (fun m -> m "userns[%d] open %S" th.tid name);
         Browser_namespace.open_member name flags (fun () -> (ids th.proc).space <> None)
           (fd_for th) (fun () ->
@@ -183,17 +168,10 @@ module Browser_credentials = struct
             filesystem_native.Kernel_filesystem.render_stat (ids th.proc).local comm 0 0 0)
           (fun () -> Lazy.force proc_dir) (open_fd_directory th)
           (fun file key -> Handles.replace controls file (ns,key)) (fun () -> fallback th nr)
-      | StatDescriptor -> stat_fd false (Lazy.force normalized)
+      | StatDescriptor -> stat_fd false (normalized ())
       | ControlIO -> Browser_namespace.member_io a ns nr (get_fd th.proc)
           (Handles.find_opt controls) (readable_file th) (fun () -> fallback th nr)
 
-  (* All path checks for one syscall read the same guest bytes. Force the
-     directory lookup only on branches that need a normalized path. *)
   let handle fallback th nr =
-    match nr with
-    | 48 | 56 | 78 | 79 ->
-      let raw = lazy (Guest.cstring (reg th 1)) in
-      dispatch fallback th nr raw (lazy (path th (Lazy.force raw)))
-        (lazy (proc_fd_path th (Lazy.force raw)))
-    | _ -> dispatch fallback th nr (lazy "") (lazy "") (lazy None)
+    Browser_namespace.with_paths nr (reg th) (path th) (proc_fd_path th) (dispatch fallback th nr)
 end
