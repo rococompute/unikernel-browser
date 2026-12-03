@@ -4,7 +4,7 @@ Boot the Linux arm64 build of ungoogled Chromium in a Solo5/HVT guest on Apple S
 
 ## Build and run
 
-Use an Apple Silicon Mac with Apple Container running and a built sibling Kykeon checkout with its Solo5 opam switch. Set `KYKEON` to an absolute checkout path to use a different location. Building downloads the browser and Debian runtime packages.
+Use an Apple Silicon Mac with Apple Container running and a built sibling Kykeon checkout with its Solo5 opam switch. The browser requires Kykeon commit `926e75e` or a later revision containing its Unix socket open handling. After updating Kykeon, run `make -C ../kykeon/unikernel soma-products` to regenerate its kernel sources. The browser build also uses the sibling Soma compiler at `../soma/_build/install/default/bin/soma`, or the executable specified by `SOMA`. Set `KYKEON` to an absolute checkout path to use a different location. Building downloads the browser and Debian runtime packages.
 
 ```sh
 scripts/build
