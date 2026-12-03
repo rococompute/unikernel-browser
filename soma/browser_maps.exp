@@ -1,0 +1,8 @@
+Theorem unaligned_mapping_rejected : forall sort lo limit address size mappings,
+  aligned address = false ->
+  owns_mapping sort lo limit address size mappings = false.
+Proof. intros. unfold owns_mapping. rewrite H. destruct (lt address lo); reflexivity. Qed.
+
+Theorem path_descriptor_cannot_back_shared_write : forall writable,
+  shared_file_access 0x200002%uint63 writable = false.
+Proof. reflexivity. Qed.

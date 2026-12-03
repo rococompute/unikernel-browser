@@ -1,0 +1,136 @@
+(** Namespace mmap, shared file aliases and page protection. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import ListNotations.
+Import browser_frames_native browser_files_native browser_views_native browser_maps_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation eq := PrimInt63.eqb.
+Local Abbreviation le := PrimInt63.lesb.
+Local Abbreviation lt := PrimInt63.ltsb.
+Local Abbreviation mask := PrimInt63.land.
+Local Abbreviation add := PrimInt63.add.
+Local Abbreviation sub := PrimInt63.sub.
+Definition one_of n values := existsb (eq n) values.
+Definition complement x := PrimInt63.lxor x 9223372036854775807%uint63.
+Definition aligned x := eq (mask x 4095%uint63) 0%uint63.
+Definition rounded x := mask (add x 4095%uint63) (complement 4095%uint63).
+
+Fixpoint advance (cursor stop : word) (ranges : list (word * word)) :=
+  match ranges with
+  | [] => cursor
+  | (base, len) :: rest =>
+    let edge := add base len in
+    let next := if le base cursor && lt cursor edge then edge else cursor in
+    if le stop next then stop else advance next stop rest
+  end.
+
+Definition owns_mapping (sort_by_base : list (word * word) -> list (word * word)) low limit address size ranges :=
+  if lt address low || negb (aligned address) || le size 0%uint63 ||
+     lt limit address || lt (sub limit address) size then false else
+  let stop := add address (rounded size) in
+  let cursor := advance address stop ranges in
+  le stop cursor || (lt address cursor && le stop (advance cursor stop (sort_by_base ranges))).
+
+Inductive mmap_action :=
+| SharedFile (writable : bool) | MappingError (errno : word)
+| ReserveStack | AddNoReserve | BaseMmap.
+Definition mmap_action_for flags prot size offset limit (readable owned : unit -> bool) :=
+  let anonymous := negb (eq (mask flags 32%uint63) 0%uint63) in
+  let fixed := negb (eq (mask flags 0x100010%uint63) 0%uint63) in
+  if eq flags 1%uint63 && one_of prot [1;3]%uint63 && lt 0%uint63 size &&
+     le size limit && le 0%uint63 offset && aligned offset then SharedFile (eq prot 3%uint63)
+  else if negb (eq (mask flags 3%uint63) 2%uint63) || (negb anonymous && negb (readable tt))
+    then MappingError 13%uint63
+  else if fixed && negb (owned tt) then MappingError 12%uint63
+  else if negb fixed && eq (mask flags 0x20020%uint63) 0x20020%uint63 && eq prot 0%uint63 then ReserveStack
+  else if negb fixed && anonymous && eq prot 0%uint63 && le 67108864%uint63 size then AddNoReserve
+  else BaseMmap.
+Definition shared_file_access flags writable :=
+  let mode := mask flags 3%uint63 in
+  eq (mask flags 0x200000%uint63) 0%uint63 &&
+    (eq mode 2%uint63 || (eq mode 0%uint63 && negb writable)).
+
+Inductive protection := ResidentFrames | PrivateFrames | BaseProtection | DenyProtection.
+Definition protection_for addr size prot high limit (owned readonly snapshot : unit -> bool) :=
+  if le high addr && one_of prot [1;3]%uint63 && owned tt && snapshot tt then ResidentFrames
+  else if aligned addr && lt 0%uint63 size && le size limit &&
+    (eq prot 1%uint63 || (eq prot 3%uint63 && (le size 4096%uint63 || readonly tt))) &&
+    snapshot tt then PrivateFrames
+  else if owned tt then BaseProtection else DenyProtection.
+
+Local Open Scope uint63_scope.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Definition available := hi <- get mem_high tt ;; last <- Native.Read_reference hi ;;
+  lo <- get mem_low tt ;; Native.Return (sub last lo).
+Definition owns p address size := Native.Export (
+  state <- get process_view p ;; base <- get high_base tt ;;
+  bounds <- (if le base address then top <- get high_top tt ;; h <- get high_of state ;;
+    ranges <- (match h with Some h => st <- get high_state h ;; get reservations st
+      | None => Native.Return [] end) ;; Native.Return (top,ranges)
+    else hi <- get mem_high tt ;; limit <- Native.Read_reference hi ;; ranges <- get maps_of state ;;
+      Native.Return (limit,ranges)) ;;
+  lo <- get mem_low tt ;; sort <- get sort_ranges tt ;; cmp <- get compare_word tt ;;
+  Native.Return (owns_mapping (sort (fun a b => cmp (fst a) (fst b))) lo (fst bounds) address size (snd bounds))).
+Section Mapping.
+Variable arg : word -> word.
+Variable lookup : word -> option browser_files_native.fd.
+Variable backing : word -> word -> word -> option word.
+Variable file_view : word -> word -> bool -> word.
+Variable fallback : unit -> promise word.
+Definition lookup_file :=
+  found <-! lookup (arg 4) ;; match found with None => Native.Return None | Some fd =>
+    obj <- get object_of fd ;; k <- get kind_of obj ;; n <- get regular k ;;
+    match n with None => Native.Return None | Some n => flags <- get flags_of obj ;;
+      Native.Return (Some (n,flags)) end end.
+Definition host_file := Native.Export (
+  found <- lookup_file ;;
+  match found with Some (n,fl) =>
+    let mode := mask fl 3 in
+    if eq mode 1 then Native.tail_invoke fallback else
+    if eq (arg 2) 3 && negb (eq mode 2) then Native.Promise_return (sub 0 13) else
+      id <- get inode n ;; up <- get round_up tt ;; cached <-! backing id (arg 5) (up (arg 1)) ;;
+      match cached with Some addr => mapped <-! file_view addr (arg 1) (eq (arg 2) 3) ;;
+        Native.Promise_return mapped | None => Native.tail_invoke fallback end
+  | None => Native.tail_invoke fallback end).
+Definition member_file size write offset :=
+  let denied := Native.Promise_return (sub 0 13) in
+  found <- lookup_file ;; match found with None => denied | Some (n,fl) =>
+    if shared_file_access fl write then k <- get node_type n ;; ok <- get ordinary k ;;
+      if ok then id <- get inode n ;; up <- get round_up tt ;; cached <-! backing id offset (up size) ;;
+        result <- (match cached with Some addr => Native.Promise_return addr | None =>
+          outside <- get scope tt ;; Native.tail_invoke (fun _ => outside None fallback) end) ;;
+        Native.Promise_map (fun _ => result) (fun addr => Native.Export (
+          if lt addr 0 then Native.Return addr else Native.tail_invoke (fun _ => file_view addr size write)))
+      else denied else denied end.
+Definition member_mmap (readable : word -> bool) (owned : word -> word -> bool)
+    (reserve : word -> word) (override_flags : word -> promise word) := Native.Export (
+  let addr := arg 0 in let size := arg 1 in let flags := arg 3 in
+  limit <- available ;;
+  match mmap_action_for flags (arg 2) size (arg 5) limit (fun _ => readable (arg 4)) (fun _ => owned addr size) with
+  | SharedFile write => member_file size write (arg 5)
+  | MappingError errno => Native.Promise_return (sub 0 errno)
+  | ReserveStack => addr <-! reserve size ;; Native.Promise_return addr
+  | AddNoReserve => Native.tail_invoke (fun _ => override_flags (PrimInt63.lor flags 0x4000))
+  | BaseMmap => Native.tail_invoke fallback end).
+Definition member_protect p (owned : word -> word -> bool) (saved : unit -> bool)
+    (frame : word -> option word) := Native.Export (
+  base <- get high_base tt ;; limit <- available ;;
+  view <- get (borrow proc _) tt ;; root <- get (borrow _ word) tt ;; ro <- get readonly tt ;;
+  match protection_for (arg 0) (arg 1) (arg 2) base limit
+    (fun _ => owned (arg 0) (arg 1)) (fun _ => ro (root root_of (view process_view p)) (arg 0)) saved with
+  | BaseProtection => Native.tail_invoke fallback
+  | DenyProtection => Native.Promise_return (sub 0 1)
+  | ResidentFrames => protect <- get protect_resident tt ;;
+    result <-! protect frame p (arg 0) (arg 1) (fun _ => eq (arg 2) 3) ;; Native.Promise_return result
+  | PrivateFrames => protect <- get protect_range tt ;; let addr := arg 0 in let size := arg 1 in
+    result <-! protect frame (fun _ => owned addr size) p addr size (fun _ => eq (arg 2) 3) ;;
+    match result with Some rc => Native.Promise_return rc | None => Native.tail_invoke fallback end end).
+End Mapping.
+Definition main := (owns,host_file,member_mmap,member_protect).
+Verification Properties "path_descriptor_cannot_back_shared_write" Invariants "unaligned_mapping_rejected"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

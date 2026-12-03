@@ -13,25 +13,6 @@ Definition mask := PrimInt63.land.
 Definition add := PrimInt63.add.
 Definition sub := PrimInt63.sub.
 Definition complement x := PrimInt63.lxor x 9223372036854775807%uint63.
-Definition aligned x := eq (mask x 4095%uint63) 0%uint63.
-Definition rounded x := mask (add x 4095%uint63) (complement 4095%uint63).
-
-Fixpoint advance (cursor stop : word) (ranges : list (word * word)) :=
-  match ranges with
-  | [] => cursor
-  | (base, len) :: rest =>
-    let edge := add base len in
-    let next := if le base cursor && lt cursor edge then edge else cursor in
-    if le stop next then stop else advance next stop rest
-  end.
-
-Definition owns_mapping (sort_by_base : list (word * word) -> list (word * word)) low limit address size ranges :=
-  if lt address low || negb (aligned address) || le size 0%uint63 ||
-     lt limit address || lt (sub limit address) size then false else
-  let stop := add address (rounded size) in
-  let cursor := advance address stop ranges in
-  le stop cursor || (lt address cursor && le stop (advance cursor stop (sort_by_base ranges))).
-
 Definition map_permitted already_mapped effective capability gid deny_groups :=
   negb already_mapped && negb (eq (mask effective capability) 0%uint63) &&
   (negb gid || deny_groups).
@@ -350,33 +331,6 @@ Definition open_member name flags (in_pid_namespace : unit -> bool)
       else Native.Promise_return (sub 0%uint63 2%uint63) end
   | Missing => Native.Promise_return (sub 0%uint63 2%uint63) end).
 
-Inductive mmap_action :=
-| SharedFile (writable : bool) | MappingError (errno : word)
-| ReserveStack | AddNoReserve | BaseMmap.
-Definition mmap_action_for flags prot size offset limit (readable owned : unit -> bool) :=
-  let anonymous := negb (eq (mask flags 32%uint63) 0%uint63) in
-  let fixed := negb (eq (mask flags 0x100010%uint63) 0%uint63) in
-  if eq flags 1%uint63 && one_of prot [1;3]%uint63 && lt 0%uint63 size &&
-     le size limit && le 0%uint63 offset && aligned offset then SharedFile (eq prot 3%uint63)
-  else if negb (eq (mask flags 3%uint63) 2%uint63) || (negb anonymous && negb (readable tt))
-    then MappingError 13%uint63
-  else if fixed && negb (owned tt) then MappingError 12%uint63
-  else if negb fixed && eq (mask flags 0x20020%uint63) 0x20020%uint63 && eq prot 0%uint63 then ReserveStack
-  else if negb fixed && anonymous && eq prot 0%uint63 && le 67108864%uint63 size then AddNoReserve
-  else BaseMmap.
-Definition shared_file_access flags writable :=
-  let mode := mask flags 3%uint63 in
-  eq (mask flags 0x200000%uint63) 0%uint63 &&
-    (eq mode 2%uint63 || (eq mode 0%uint63 && negb writable)).
-
-Inductive protection := ResidentFrames | PrivateFrames | BaseProtection | DenyProtection.
-Definition protection_for addr size prot high limit (owned readonly snapshot : unit -> bool) :=
-  if le high addr && one_of prot [1;3]%uint63 && owned tt && snapshot tt then ResidentFrames
-  else if aligned addr && lt 0%uint63 size && le size limit &&
-    (eq prot 1%uint63 || (eq prot 3%uint63 && (le size 4096%uint63 || readonly tt))) &&
-    snapshot tt then PrivateFrames
-  else if owned tt then BaseProtection else DenyProtection.
-
 Inductive namespace_node := RootGroups | PidNode | UserNode.
 Inductive entry_action :=
 | EntryError (errno : word) | HeldProc | EmptyRoot | OpenFdDir | StatFdEntry
@@ -508,8 +462,8 @@ Definition member_route ops nr :=
   else if eq nr 56%uint63 then OpenMemberFile
   else if eq nr 79%uint63 then if held_descriptor ops tt then StatDescriptor else MemberBase
   else if one_of nr [63;64]%uint63 then ControlIO else denied.
-Definition main := (owns_mapping, map_permitted, capset_permitted, field, open_path, mapping_line, run_capability, descriptor_delegates, open_member, member_io, read_identity, write_identity, lock_privileges, read_privileges, unshare_user, mmap_action_for, shared_file_access, protection_for, entry_route, member_route).
+Definition main := (map_permitted, capset_permitted, field, open_path, mapping_line, run_capability, descriptor_delegates, open_member, member_io, read_identity, write_identity, lock_privileges, read_privileges, unshare_user, entry_route, member_route).
 
 Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
-  Invariants "unaligned_mapping_rejected; path_descriptor_cannot_back_shared_write; rooted_exec_denied; unknown_prctl_denied"
+  Invariants "rooted_exec_denied; unknown_prctl_denied"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

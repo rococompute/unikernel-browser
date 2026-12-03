@@ -6,11 +6,6 @@ Theorem gid_requires_setgroups_denial : forall mapped effective capability,
   map_permitted mapped effective capability true false = false.
 Proof. intros. unfold map_permitted. apply andb_false_r. Qed.
 
-Theorem unaligned_mapping_rejected : forall sort lo limit address size mappings,
-  aligned address = false ->
-  owns_mapping sort lo limit address size mappings = false.
-Proof. intros. unfold owns_mapping. rewrite H. destruct (lt address lo); reflexivity. Qed.
-
 Theorem writable_null_is_available : forall pid_namespace,
   open_path "/dev/null" 1%uint63 pid_namespace = NullDevice.
 Proof. reflexivity. Qed.
@@ -33,10 +28,6 @@ Theorem installed_gid_prevents_setgroups_change : forall ops size text parent ef
   control_write ops Groups size text true parent effective capability denied =
     Native.Return (sub 0%uint63 1%uint63).
 Proof. intros. unfold control_write. now rewrite H. Qed.
-
-Theorem path_descriptor_cannot_back_shared_write : forall writable,
-  shared_file_access 0x200002%uint63 writable = false.
-Proof. reflexivity. Qed.
 
 Theorem rooted_exec_denied : forall arg limit raw normalized proc_path dirname held cow exe clone,
   entry_route 221%uint63 arg true true limit raw normalized proc_path dirname held cow exe clone =

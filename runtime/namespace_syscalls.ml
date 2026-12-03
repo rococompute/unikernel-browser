@@ -18,16 +18,7 @@ module Browser_credentials = struct
 
   let readable_file th = Browser_files.readable (get_fd th.proc)
 
-  let owns_mapping th address size =
-    let state = th.proc.process_state in
-    let limit, mappings =
-      if address >= Guest.high_base then Guest.high_top,
-        (match state.Process.proc_hvm with
-         | None -> [] | Some h -> Kernel_memory.reservations h.high_state)
-      else !Mem.hi, state.Process.proc_maps in
-    Browser_namespace.owns_mapping
-      (List.sort (fun (a,_) (b,_) -> Int.compare a b))
-      Mem.lo limit address size mappings
+  let owns_mapping th = Browser_maps.owns th.proc
 
   (* A held proc directory is a capability. After chroot, allow only the
      operations used to audit the caller's own descriptors through that fd.
@@ -105,14 +96,8 @@ module Browser_credentials = struct
     | StatTask -> ret (Browser_files.stat_task (a 2) (fun () -> threads th.proc))
     | Capabilities -> ret (Browser_namespace.run_capability a (fun () -> thread_id th)
         (fun () -> th.tid) trace Logs.info member nr)
-    | SharedHostFile ->
-      (match get_fd th.proc (a 4) with
-       | Some {obj={k=Reg n;fl;_};_} when fl land 3 <> 1 ->
-         if a 2 = 3 && fl land 3 <> 2 then ret (-13) else
-         (match shared_lookup n.Vfs.ino (a 5) (Mem.round_up (a 1)) with
-          | Some backing -> ret (Browser_data.file_view th.proc backing (a 1) (a 2 = 3))
-          | None -> fallback th nr)
-       | _ -> fallback th nr)
+    | SharedHostFile -> Browser_maps.host_file a (get_fd th.proc) shared_lookup
+        (Browser_data.file_view th.proc) (fun () -> fallback th nr)
     | ExecSelf ->
       let exe = th.proc.process_state.Process.proc_exe in
       if exe = "" then ret (-2) else
@@ -179,45 +164,12 @@ module Browser_credentials = struct
       | GetParent -> ret (Browser_wait.parent_pid th.proc procs (fun p -> pid_for th.proc (ids p))
           (fun () -> (ids th.proc).space <> None))
       | SetTid -> Lwt.map (fun rc -> if rc < 0 then rc else thread_id th) (fallback th nr)
-      | MemberMmap ->
-        let addr, size, flags = a 0, a 1, a 3 in
-        (match Browser_namespace.mmap_action_for flags (a 2) size (a 5) (!Mem.hi - Mem.lo)
-                 (fun () -> readable_file th (a 4)) (fun () -> owns_mapping th addr size) with
-        | SharedFile writable ->
-          let offset = a 5 in
-          (match get_fd th.proc (a 4) with
-          | Some {obj={k=Reg node;fl;_};_} when
-              Browser_namespace.shared_file_access fl writable &&
-              (match node.kind with Vfs.File _ -> true | _ -> false) ->
-            let backing = match shared_lookup node.Vfs.ino offset (Mem.round_up size) with
-              | Some addr -> ret addr
-              | None ->
-                (* The low allocator supplies the physical backing of every
-                   alias. Fill it outside the caller's private CoW view. *)
-                Guest.with_space None (fun () -> fallback th nr) in
-            Lwt.map (fun addr -> if addr < 0 then addr
-              else Browser_data.file_view th.proc addr size writable) backing
-          | _ -> ret (-13))
-        | MappingError errno -> ret (-errno)
-        | ReserveStack -> ret (Browser_data.reserve_high th.proc size)
-        | AddNoReserve -> with_reg th 3 (flags lor 0x4000) (fun () -> fallback th nr)
-        | BaseMmap -> fallback th nr)
-      | MemberProtect ->
-        (match Browser_namespace.protection_for (a 0) (a 1) (a 2) Guest.high_base (!Mem.hi - Mem.lo)
-                 (fun () -> owns_mapping th (a 0) (a 1))
-                 (fun () -> explicit_readonly th.proc.process_state.Process.proc_space (a 0))
-                 (fun () -> Members.mem snapshotted th.proc) with
-        | BaseProtection -> fallback th nr
-        | DenyProtection -> ret (-1)
-        | ResidentFrames ->
-          ret (Browser_frames.protect_resident (private_frame th.proc) th.proc
-            (a 0) (a 1) (fun () -> a 2 = 3))
-        | PrivateFrames ->
-          let addr, len = a 0, a 1 in
-          match Browser_frames.protect_range (private_frame th.proc)
-            (fun () -> owns_mapping th addr len) th.proc addr len (fun () -> a 2 = 3) with
-          | Some rc -> ret rc
-          | None -> fallback th nr)
+      | MemberMmap -> Browser_maps.member_mmap a (get_fd th.proc) shared_lookup
+          (Browser_data.file_view th.proc) (fun () -> fallback th nr) (readable_file th)
+          (owns_mapping th) (Browser_data.reserve_high th.proc)
+          (fun flags -> with_reg th 3 flags (fun () -> fallback th nr))
+      | MemberProtect -> Browser_maps.member_protect a (fun () -> fallback th nr) th.proc
+          (owns_mapping th) (fun () -> Members.mem snapshotted th.proc) (private_frame th.proc)
       | GetIdentity uid -> ret (Browser_namespace.read_identity ns uid)
       | WriteIdentity uid -> ret (Browser_namespace.write_identity a ns uid)
       | UnshareUser -> ret (Browser_namespace.unshare_user ns (fun () -> threads th.proc)

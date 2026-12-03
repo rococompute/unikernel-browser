@@ -202,9 +202,9 @@ static void check_guest_mode(void) {
 
 static void check_shared_file_views(void) {
     int fd = memfd_create("views", 0);
-    CHECK(fd >= 0 && ftruncate(fd, 8192) == 0);
-    volatile char *first = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    volatile char *second = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    CHECK(fd >= 0 && ftruncate(fd, 12288) == 0);
+    volatile char *first = mmap(NULL, 12288, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    volatile char *second = mmap(NULL, 12288, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     CHECK(first != MAP_FAILED && second != MAP_FAILED && first != second);
     first[4096] = 40;
     CHECK(second[4096] == 40);
@@ -215,9 +215,15 @@ static void check_shared_file_views(void) {
     CHECK(pipe(pair) == 0 && write(pair[1], (const void *)(second+4097), 1) == 1 &&
           read(pair[0], &byte, 1) == 1 && byte == 2);
     close(pair[0]); close(pair[1]);
+    CHECK(munmap((void *)(second + 4096), 4096) == 0);
+    first[0] = 7;
+    first[8192] = 11;
+    CHECK(second[0] == 7 && second[8192] == 11);
+    second[8193] = 19;
+    CHECK(first[8193] == 19 && first[4097] == 2);
     CHECK(munmap((void *)second, 4096) == 0);
-    CHECK(second[4097] == 2 && munmap((void *)(second+4096), 4096) == 0);
-    CHECK(first[4097] == 2 && munmap((void *)first, 8192) == 0);
+    CHECK(second[8192] == 11 && munmap((void *)(second + 8192), 4096) == 0);
+    CHECK(munmap((void *)first, 12288) == 0);
     close(fd);
 }
 
