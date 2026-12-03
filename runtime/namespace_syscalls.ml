@@ -96,16 +96,8 @@ module Browser_credentials = struct
   let open_fd_directory th flags = ret (Browser_files.fd_directory (fd_for th)
     (fun () -> th.proc.process_state.Process.proc_fds) flags)
 
-  let delegates th nr =
-    let kind fd : Browser_namespace.descriptor_kind = match get_fd th.proc fd with
-      | Some {obj={k=Epoll _; _}; _} -> EpollFd
-      | Some {obj={k=Event _; _}; _} -> EventFd
-      | Some {obj={k=Sockpair _; _}; _} -> PairFd
-      | Some {obj={k=Tty _ | PipeW _; _}; _} -> OutputFd
-      | _ -> OtherFd in
-    let proc_fd_dir fd = match get_fd th.proc fd with
-      | Some entry -> entry.obj.opath = "/proc/self/fd" | None -> false in
-    Browser_namespace.delegates nr (reg th) kind proc_fd_dir (readable_file th)
+  let delegates th nr = Browser_namespace.descriptor_delegates nr (reg th)
+    (get_fd th.proc) (readable_file th)
 
   let dispatch fallback th nr raw normalized proc_fd =
     let a = reg th in
@@ -281,36 +273,15 @@ module Browser_credentials = struct
       | OpenMemberFile ->
         let name = Lazy.force normalized and flags = a 2 in
         if !trace then Logs.info (fun m -> m "userns[%d] open %S" th.tid name);
-        (match Browser_namespace.open_path name flags (fun () -> (ids th.proc).space <> None) with
-         | LocalStat ->
-           let comm = Filename.basename th.proc.process_state.Process.proc_exe in
-           let text = filesystem_native.Kernel_filesystem.render_stat (ids th.proc).local comm 0 0 0 in
-           ret (snd (fd_for th name flags (Reg (Vfs.new_file ~mode:0o100444 text))))
-         | BaseOpen -> fallback th nr
-         | NullDevice -> ret (snd (fd_for th name flags Null))
-         | RandomDevice -> ret (snd (fd_for th name flags Rand))
-         | DescriptorDirectory -> open_fd_directory th flags
-         | ProcDirectory -> ret (snd (fd_for th name flags (Dirh (Lazy.force proc_dir, ref None))))
-         | ControlFile key ->
-           let f, fd = fd_for th name flags Null in
-           Handles.replace controls f (ns, key); ret fd
-         | LookupFile ->
-           (match Vfs.lookup ~cwd:"/" name with
-            | Some ({ kind = Vfs.File _; mode; _ } as node) when mode land 4 <> 0 ->
-              ret (snd (fd_for th name flags (Reg node)))
-            | _ -> ret (-2))
-         | Missing -> ret (-2))
+        Browser_namespace.open_member name flags (fun () -> (ids th.proc).space <> None)
+          (fd_for th) (fun () ->
+            let comm = Filename.basename th.proc.process_state.Process.proc_exe in
+            filesystem_native.Kernel_filesystem.render_stat (ids th.proc).local comm 0 0 0)
+          (fun () -> Lazy.force proc_dir) (open_fd_directory th)
+          (fun file key -> Handles.replace controls file (ns,key)) (fun () -> fallback th nr)
       | StatDescriptor -> stat_fd false (Lazy.force normalized)
-      | ControlIO ->
-        (match get_fd th.proc (a 0) with None -> ret (-9) | Some fd ->
-          match Handles.find_opt controls fd.obj with
-          | Some (owner, key) when ns == owner -> ret (Browser_namespace.control_file_io a ns nr fd.obj key)
-          | None when nr = 63 && readable_file th (a 0) -> fallback th nr
-          | None when nr = 63 && (match fd.obj.k with Rand | PipeR _ -> true | _ -> false) -> fallback th nr
-          | None when fd.obj.k = Null -> fallback th nr
-          | _ when nr = 64 && (match fd.obj.k with Tty _ | PipeW _ -> true | _ -> false) ->
-            fallback th nr
-          | _ -> ret (-1))
+      | ControlIO -> Browser_namespace.member_io a ns nr (get_fd th.proc)
+          (Handles.find_opt controls) (readable_file th) (fun () -> fallback th nr)
 
   (* All path checks for one syscall read the same guest bytes. Force the
      directory lookup only on branches that need a normalized path. *)

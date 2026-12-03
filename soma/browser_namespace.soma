@@ -308,7 +308,7 @@ Definition control_contents (number : word -> string) key inside outside deny :=
   | Groups => (if deny : bool then "deny" else "allow") ++ newline
   | _ => match inside with None => "" | Some id =>
     number id ++ " " ++ number outside ++ " 1" ++ newline end end.
-Definition control_file_io (arg : word -> word) ns nr file key := Native.Export (
+Definition control_file_program (arg : word -> word) ns nr file key :=
   id_of <- native_value (borrow namespace (option word)) ;; parent_of <- native_value (borrow namespace word) ;;
   groups <- native_value (borrow namespace bool) ;; assign <- native_value (borrow (namespace * option word) unit) ;;
   block_groups <- native_value (borrow (namespace * bool) unit) ;; field_of <- native_value (borrow browser_credentials_native.file word) ;;
@@ -326,7 +326,69 @@ Definition control_file_io (arg : word -> word) ns nr file key := Native.Export 
     parse_word (fun id => match key with Uid => assign write_uid (ns,Some id) | _ => assign write_gid (ns,Some id) end)
     (fun _ => block_groups write_denied (ns,true)) in
   control_program ops nr (field_of file_flags file) (field_of file_position file) (arg 2%uint63) key
-    (match mapping with Some _ => true | None => false end) parent (parent_of effective_of ns) cap (groups denied_of ns)).
+    (match mapping with Some _ => true | None => false end) parent (parent_of effective_of ns) cap (groups denied_of ns).
+
+Definition descriptor_delegates nr (arg : word -> word) (lookup : word -> option descriptor)
+    (readable : word -> bool) := Native.Export (
+  object <- native_value (borrow descriptor file) ;; kind <- native_value (borrow file object_kind) ;;
+  tag <- native_value (borrow object_kind bool) ;; name <- native_value (borrow file string) ;;
+  let classify := fun n => match lookup n with None => OtherFd | Some fd =>
+    let k := kind object_type (object underlying fd) in
+    if tag epoll_kind k then EpollFd else if tag event_kind k then EventFd
+    else if tag pair_kind k then PairFd else if tag tty_kind k || tag pipe_out k then OutputFd
+    else OtherFd end in
+  let proc_dir := fun n => match lookup n with Some fd =>
+    String.eqb (name object_path (object underlying fd)) "/proc/self/fd" | None => false end in
+  Native.Return (delegates nr arg classify proc_dir readable)).
+
+Definition member_io (arg : word -> word) ns nr (lookup : word -> option descriptor)
+    (control_for : file -> option (namespace * control)) (readable : word -> bool)
+    (fallback : unit -> Soma.Handles.promise word) := Native.Export (
+  match lookup (arg 0%uint63) with None => Native.Promise_return (sub 0%uint63 9%uint63)
+  | Some fd => obj <- Native.Call_callback underlying fd ;;
+    binding <- Native.Invoke (fun _ => control_for obj) Native.Return ;;
+    same <- native_value same_namespace ;; tag <- native_value (borrow object_kind bool) ;;
+    let forward := fun _ : unit => Native.tail_invoke fallback in
+    let check_output := fun _ : unit =>
+      if eq nr 64%uint63 then k <- Native.Call_callback object_type obj ;;
+        if tag tty_kind k || tag pipe_out k then forward tt else Native.Promise_return (sub 0%uint63 1%uint63)
+      else Native.Promise_return (sub 0%uint63 1%uint63) in
+    match binding with
+    | Some (owner,key) => if same ns owner then
+        rc <- control_file_program arg ns nr obj key ;; Native.Promise_return rc
+      else check_output tt
+    | None => if eq nr 63%uint63 && readable (arg 0%uint63) then forward tt else
+        k <- Native.Call_callback object_type obj ;;
+        if (eq nr 63%uint63 && (tag random_kind k || tag pipe_in k)) || tag null_kind k
+        then forward tt else check_output tt end end).
+
+Definition open_member name flags (in_pid_namespace : unit -> bool)
+    (install : string -> word -> object_kind -> file * word) (local_stat : unit -> string)
+    (proc_dir : unit -> node) (open_fds : word -> Soma.Handles.promise word)
+    (remember : file -> control -> unit) (fallback : unit -> Soma.Handles.promise word) := Native.Export (
+  let opened := fun k => pair <- Native.Invoke (fun _ => install name flags k) Native.Return ;;
+    Native.Promise_return (snd pair) in
+  match open_path name flags in_pid_namespace with
+  | LocalStat => text <- Native.Invoke local_stat Native.Return ;;
+    node <- Native.Call_callback new_file (33060%uint63,text) ;;
+    k <- Native.Call_callback reg_device node ;; opened k
+  | BaseOpen => Native.tail_invoke fallback
+  | NullDevice => k <- Native.Call_callback null_device tt ;; opened k
+  | RandomDevice => k <- Native.Call_callback random_device tt ;; opened k
+  | DescriptorDirectory => Native.tail_invoke (fun _ => open_fds flags)
+  | ProcDirectory => cursor <- Native.New_reference (@None (Native.vector (string * node))) ;;
+    dir <- Native.Invoke proc_dir Native.Return ;; k <- Native.Call_callback dir_device (dir,cursor) ;; opened k
+  | ControlFile key => k <- Native.Call_callback null_device tt ;;
+    pair <- Native.Invoke (fun _ => install name flags k) Native.Return ;;
+    _ <- Native.Invoke (fun _ => remember (fst pair) key) Native.Return ;; Native.Promise_return (snd pair)
+  | LookupFile => found <- Native.Call_callback lookup_path ("/",name) ;;
+    match found with None => Native.Promise_return (sub 0%uint63 2%uint63)
+    | Some n => k <- Native.Call_callback node_type n ;; regular <- Native.Call_callback ordinary k ;;
+      if regular then mode <- Native.Call_callback node_mode n ;;
+        if eq (mask mode 4%uint63) 0%uint63 then Native.Promise_return (sub 0%uint63 2%uint63)
+        else handle <- Native.Call_callback reg_device n ;; opened handle
+      else Native.Promise_return (sub 0%uint63 2%uint63) end
+  | Missing => Native.Promise_return (sub 0%uint63 2%uint63) end).
 
 Inductive mmap_action :=
 | SharedFile (writable : bool) | MappingError (errno : word)
@@ -486,7 +548,7 @@ Definition member_route ops nr :=
   else if eq nr 56%uint63 then OpenMemberFile
   else if eq nr 79%uint63 then if held_descriptor ops tt then StatDescriptor else MemberBase
   else if one_of nr [63;64]%uint63 then ControlIO else denied.
-Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, run_capability, @wait_attempt, delegates, control_file_io, read_identity, write_identity, lock_privileges, read_privileges, unshare_user, mmap_action_for, shared_file_access, protection_for, entry_route, member_route).
+Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, run_capability, @wait_attempt, descriptor_delegates, open_member, member_io, read_identity, write_identity, lock_privileges, read_privileges, unshare_user, mmap_action_for, shared_file_access, protection_for, entry_route, member_route).
 
 Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; first_ready_child_selected; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
   Invariants "unaligned_mapping_rejected; path_descriptor_cannot_back_shared_write; rooted_exec_denied; unknown_prctl_denied"
