@@ -53,16 +53,9 @@ module Browser_userns = struct
      | Some p, Some (creator, ns, new_pid) when p == creator ->
        attach child ns;
        let parent_id = ids p in
-       let allocate space =
-         let n = space.next in space.next <- n + 1; space, n in
-       let inherited = match parent_id.space with
-         | None -> []
-         | Some space -> List.map allocate (space :: List.map fst parent_id.ancestors) in
-       let levels = if new_pid then
-           ({node=Vfs.new_file ~mode:0o100444 ""; next=2}, 1) :: inherited
-         else inherited in
        Option.iter (Members.replace processes child)
-         (Browser_identity.child_pid child.process_state.Process.proc_pid levels)
+         (Browser_identity.child_pid child.process_state.Process.proc_pid parent_id.space
+            parent_id.ancestors new_pid (fun () -> Vfs.new_file ~mode:0o100444 ""))
      | Some p, _ -> Option.iter (attach child) (lookup p)
      | _ -> ());
     child

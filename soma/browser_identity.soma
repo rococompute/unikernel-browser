@@ -25,10 +25,29 @@ Definition fresh fs pid_admin depth uid gid denied identity := Native.Export (
     Native.Return (make fs uid gid depth None None denied caps caps false identity))).
 Definition host_pid n := Native.Export (
   Native.Bind (Native.Call_callback make_pid tt) (fun make => Native.Return (make n n None nil))).
-Definition child_pid global levels := Native.Export (
-  Native.Bind (Native.Call_callback make_pid tt) (fun make => Native.Return (
-    match levels with nil => None | cons (space,local) ancestors =>
-      Some (make global local (Some space) ancestors) end))).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Fixpoint allocate_levels (spaces : list pid_space) : Native.program (list (pid_space * PrimInt63.int)) :=
+  match spaces with
+  | nil => Native.Return nil
+  | cons space rest =>
+    n <- Native.Call_callback read_next space ;;
+    _ <- Native.Call_callback write_next (space,PrimInt63.add n 1%uint63) ;;
+    ancestors <- allocate_levels rest ;;
+    Native.Return (cons (space,n) ancestors)
+  end.
+Definition child_pid global parent_space parent_ancestors new_pid (new_node : unit -> vfs_node) :=
+  Native.Export (
+    inherited <- allocate_levels (match parent_space with
+      | None => nil | Some space => cons space (map (@fst _ PrimInt63.int) parent_ancestors) end) ;;
+    levels <- (if new_pid : bool then
+      node <- Native.Invoke new_node Native.Return ;;
+      make_space <- Native.Call_callback make_pid_space tt ;;
+      Native.Return (cons (make_space node 2%uint63,1%uint63) inherited)
+      else Native.Return inherited) ;;
+    make <- Native.Call_callback make_pid tt ;;
+    Native.Return (match levels with nil => None | cons (space,local) ancestors =>
+      Some (make global local (Some space) ancestors) end)).
 Definition main := (global_pid,flag,pid_flag,setgid,setuid,sys_chroot,sys_admin,allowed_clone,visible,initial_caps,@pid_for,fresh,host_pid,child_pid).
 OCaml Native Public Modules main With [Module "Layout" := browser_identity_native.pid].
 Verification Properties "unmapped_id_is_overflow" Invariants "host_observes_global_pid"

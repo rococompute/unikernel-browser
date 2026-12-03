@@ -23,3 +23,7 @@ OCaml Native Record Factory make_ns :
 OCaml Native Record Factory make_pid :
   word -> word -> option pid_space -> list (pid_space * word) -> pid :=
   "global" "local" "space" "ancestors".
+
+OCaml Native Get read_next : pid_space -> word := "next".
+OCaml Native Set write_next : pid_space -> word -> unit := "next".
+OCaml Native Record Factory make_pid_space : vfs_node -> word -> pid_space := "node" "next".
