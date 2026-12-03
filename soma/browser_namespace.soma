@@ -219,17 +219,20 @@ Definition identity_value ns uid :=
   id <- Native.Call_callback (if uid : bool then uid_of else gid_of) ns ;;
   display <- native_value display_id ;; Native.Return (display id).
 Definition read_identity ns uid := Native.Export (identity_value ns uid).
-Definition write_identity (arg : word -> word) ns uid := Native.Export (
+Definition write_identity (arg : word -> word) ns uid :=
   id <- identity_value ns uid ;; write <- native_value write32 ;;
   _ <- Native.Invoke (fun _ => write (arg 0%uint63) id) Native.Return ;;
   _ <- Native.Invoke (fun _ => write (arg 1%uint63) id) Native.Return ;;
-  _ <- Native.Invoke (fun _ => write (arg 2%uint63) id) Native.Return ;; Native.Return 0%uint63).
-Definition lock_privileges ns := Native.Export (
-  _ <- Native.Call_callback set_locked (ns,true) ;; Native.Return 0%uint63).
-Definition read_privileges ns := Native.Export (
-  flag <- Native.Call_callback locked ns ;; Native.Return (if flag then 1%uint63 else 0%uint63)).
+  _ <- Native.Invoke (fun _ => write (arg 2%uint63) id) Native.Return ;; Native.Return 0%uint63.
+
+Definition lock_privileges ns :=
+  _ <- Native.Call_callback set_locked (ns,true) ;; Native.Return 0%uint63.
+
+Definition read_privileges ns :=
+  flag <- Native.Call_callback locked ns ;; Native.Return (if flag then 1%uint63 else 0%uint63).
+
 Definition unshare_user ns (threads : unit -> word) (pid_admin : unit -> bool)
-    (attach : namespace -> unit) := Native.Export (
+    (attach : namespace -> unit) :=
   uid <- Native.Call_callback uid_of ns ;; gid <- Native.Call_callback gid_of ns ;;
   match uid,gid with Some u,Some g =>
     depth <- Native.Call_callback depth_of ns ;;
@@ -242,7 +245,8 @@ Definition unshare_user ns (threads : unit -> word) (pid_admin : unit -> bool)
       flag <- Native.Call_callback locked ns ;; _ <- Native.Call_callback set_locked (nested,flag) ;;
       _ <- Native.Invoke (fun _ => attach nested) Native.Return ;; Native.Return 0%uint63
     else Native.Return (sub 0%uint63 1%uint63)
-  | _,_ => Native.Return (sub 0%uint63 1%uint63) end).
+  | _,_ => Native.Return (sub 0%uint63 1%uint63) end.
+
 Definition newline := String (ascii_of_nat 10) EmptyString.
 Definition control_contents (number : word -> string) key inside outside deny :=
   match key with
@@ -284,7 +288,7 @@ Definition descriptor_delegates nr (arg : word -> word) (lookup : word -> option
 
 Definition member_io (arg : word -> word) ns nr (lookup : word -> option descriptor)
     (control_for : file -> option (namespace * control)) (readable : word -> bool)
-    (fallback : unit -> Soma.Handles.promise word) := Native.Export (
+    (fallback : unit -> Soma.Handles.promise word) :=
   match lookup (arg 0%uint63) with None => Native.Promise_return (sub 0%uint63 9%uint63)
   | Some fd => obj <- Native.Call_callback underlying fd ;;
     binding <- Native.Invoke (fun _ => control_for obj) Native.Return ;;
@@ -301,12 +305,12 @@ Definition member_io (arg : word -> word) ns nr (lookup : word -> option descrip
     | None => if eq nr 63%uint63 && readable (arg 0%uint63) then forward tt else
         k <- Native.Call_callback object_type obj ;;
         if (eq nr 63%uint63 && (tag random_kind k || tag pipe_in k)) || tag null_kind k
-        then forward tt else check_output tt end end).
+        then forward tt else check_output tt end end.
 
 Definition open_member name flags (in_pid_namespace : unit -> bool)
     (install : string -> word -> object_kind -> file * word) (local_stat : unit -> string)
     (proc_dir : unit -> node) (open_fds : word -> Soma.Handles.promise word)
-    (remember : file -> control -> unit) (fallback : unit -> Soma.Handles.promise word) := Native.Export (
+    (remember : file -> control -> unit) (fallback : unit -> Soma.Handles.promise word) :=
   let opened := fun k => pair <- Native.Invoke (fun _ => install name flags k) Native.Return ;;
     Native.Promise_return (snd pair) in
   match open_path name flags in_pid_namespace with
@@ -329,7 +333,7 @@ Definition open_member name flags (in_pid_namespace : unit -> bool)
         if eq (mask mode 4%uint63) 0%uint63 then Native.Promise_return (sub 0%uint63 2%uint63)
         else handle <- Native.Call_callback reg_device n ;; opened handle
       else Native.Promise_return (sub 0%uint63 2%uint63) end
-  | Missing => Native.Promise_return (sub 0%uint63 2%uint63) end).
+  | Missing => Native.Promise_return (sub 0%uint63 2%uint63) end.
 
 Inductive namespace_node := RootGroups | PidNode | UserNode.
 Inductive entry_action :=
@@ -560,7 +564,76 @@ Definition serve_entry ops nr (a : word -> word) member (raw : unit -> string)
   | BaseCall => Native.tail_invoke base
   | MemberCall => unwrap <- native_value (require namespace) ;; Native.tail_invoke (fun _ => member_call (unwrap member))
   end).
-Definition main := (map_permitted, capset_permitted, field, open_path, mapping_line, run_capability, descriptor_delegates, open_member, member_io, read_identity, write_identity, lock_privileges, read_privileges, unshare_user, entry_route, member_route, route_member, with_paths, serve_entry).
+Record member_services := MemberServices {
+  registers : thread -> word -> word;
+  set_register : thread -> word -> word -> unit;
+  deliver_pending : thread -> unit;
+  local_tid : thread -> word;
+  ids_for : proc -> pid;
+  processes : Native.table word proc;
+  pid_visible : proc -> word;
+  start_thread : pid_space -> result;
+  start_process : bool -> bool -> result;
+  wait_for_all : word -> word -> result;
+  local_child : word -> option word;
+  override_register : word -> word -> (unit -> result) -> result;
+  cwd : unit -> string;
+  attach_member : namespace -> unit;
+  shared_lookup : word -> word -> word -> option word;
+  file_view : word -> word -> bool -> word;
+  readable : word -> bool;
+  owned : word -> word -> bool;
+  snapshotted : unit -> bool;
+  private_frame : word -> option word;
+  log_open : string -> unit;
+  local_stat : unit -> string;
+  bind_control : file -> control -> unit;
+  control_for : file -> option (namespace * control)
+}.
+Definition serve_member ops m ns th nr (fallback : thread -> word -> result) normalized route := Native.Export (
+  let a := registers m th in let base := fun _ : unit => fallback th nr in
+  space <- native_value (borrow pid (option pid_space)) ;;
+  let pid_ns := fun _ : unit => present (space space_of (caller_ids ops tt)) in
+  match route with
+  | MemberReturn v => Native.Promise_return v | MemberBase => Native.tail_invoke base
+  | LaunchThread => unwrap <- native_value (require pid_space) ;;
+    Native.tail_invoke (fun _ => start_thread m (unwrap (space space_of (caller_ids ops tt))))
+  | LaunchProcess flag share => Native.tail_invoke (fun _ => start_process m flag share)
+  | WaitAll => Native.tail_invoke (fun _ => wait_for_all m (a 2%uint63) (a 3%uint63))
+  | WaitChild => run <- native_value wait_child ;;
+    Native.tail_invoke (fun _ => run (fun _ => local_child m (signed_fd ops (a 0%uint63)))
+      (fun _ => a 0%uint63) (fun pid => override_register m 0%uint63 pid base))
+  | SetRoot => make <- native_value empty_directory ;; n <- Native.Invoke make Native.Return ;;
+    fs <- Native.Call_callback fs_of ns ;; _ <- Native.Call_callback set_root (fs,Some n) ;; Native.Promise_return 0%uint63
+  | ExecImage => run <- native_value exec_image ;; Native.tail_invoke (fun _ => run a (cwd m) (execute ops) ns)
+  | LockPrivileges => v <- lock_privileges ns ;; Native.Promise_return v
+  | ReadPrivileges => v <- read_privileges ns ;; Native.Promise_return v
+  | JoinThread => run <- native_value join_thread ;;
+    Native.tail_invoke (fun _ => run (registers m) (local_tid m) fallback th nr)
+  | MaskedPoll => run <- native_value masked_poll ;;
+    Native.tail_invoke (fun _ => run (registers m) (set_register m) (deliver_pending m) fallback th nr)
+  | ThreadSignal => run <- native_value thread_signal ;; field <- native_value (borrow pid word) ;;
+    Native.tail_invoke (fun _ => run (registers m) (set_register m) (local_tid m) fallback th
+      (fun p => field global_of (ids_for m p)) nr)
+  | GetPid => id <- Native.Invoke (caller_ids ops) Native.Return ;; v <- Native.Call_callback local_of id ;; Native.Promise_return v
+  | GetTid => Native.Promise_return (local_tid m th)
+  | GetParent => p <- Native.Call_callback process_of th ;; run <- native_value parent_pid ;;
+    Native.Promise_return (run p (processes m) (pid_visible m) pid_ns)
+  | SetTid => Native.Promise_map base (fun rc => Native.Export (Native.Return (if lt rc 0%uint63 then rc else local_tid m th)))
+  | MemberMmap => run <- native_value member_mmap ;;
+    Native.tail_invoke (fun _ => run a (descriptor_for ops) (shared_lookup m) (file_view m) base
+      (readable m) (owned m) (reserve_stack ops) (fun flags => override_register m 3%uint63 flags base))
+  | MemberProtect => p <- Native.Call_callback process_of th ;; run <- native_value member_protect ;;
+    Native.tail_invoke (fun _ => run a base p (owned m) (snapshotted m) (private_frame m))
+  | GetIdentity uid => v <- identity_value ns uid ;; Native.Promise_return v
+  | WriteIdentity uid => v <- write_identity a ns uid ;; Native.Promise_return v
+  | UnshareUser => v <- unshare_user ns (thread_count ops) pid_ns (attach_member m) ;; Native.Promise_return v
+  | OpenMemberFile => name <- Native.Invoke normalized Native.Return ;; let flags := a 2%uint63 in
+    _ <- Native.Invoke (fun _ => log_open m name) Native.Return ;;
+    open_member name flags pid_ns (install_file ops) (local_stat m) (held_proc ops) (descriptor_directory ops) (bind_control m) base
+  | StatDescriptor => Native.tail_invoke (fun _ => stat_descriptor ops false (normalized tt))
+  | ControlIO => member_io a ns nr (descriptor_for ops) (control_for m) (readable m) base end).
+Definition main := (map_permitted, capset_permitted, field, open_path, mapping_line, run_capability, descriptor_delegates, entry_route, member_route, route_member, with_paths, serve_entry, serve_member).
 
 Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
   Invariants "rooted_exec_denied; unknown_prctl_denied"

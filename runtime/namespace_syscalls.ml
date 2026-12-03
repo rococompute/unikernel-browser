@@ -67,67 +67,6 @@ module Browser_credentials = struct
     let stat_fd canonical = Browser_files.stat_fd (get_fd th.proc)
       (fun fd -> with_reg th 0 fd (fun () -> with_reg th 1 (a 2) (fun () -> fallback th 80)))
       (fun () -> fallback th nr) canonical in
-    let member_call ns =
-      (* Dispatch namespaced operations explicitly. The base kernel assumes
-         a single UID and cannot enforce these credentials on its own. *)
-      match Browser_namespace.route_member ns nr a rooted (fun () -> ids th.proc)
-        (fun () -> th.proc.process_state.Process.proc_cwd) normalized proc_fd
-        (Browser_data.writable th.proc) (owns_mapping th) (private_frame th.proc)
-        (fun () -> delegates th nr) with
-      | MemberReturn value -> ret value
-      | MemberBase -> fallback th nr
-      | LaunchThread ->
-        let space = Option.get (ids th.proc).space in
-        Browser_clone.launch_thread clone_effects space (Threads.add tids) thread_id
-          th (a 0) (a 1) (a 2) (a 3) (a 4)
-      | LaunchProcess (new_pid, shared_fs) ->
-        Browser_clone.launch_process pending th ns new_pid shared_fs (fun () -> Members.mem snapshotted th.proc)
-          procs (fun child -> pid_for th.proc (ids child))
-          (fun () -> do_clone th (a 0) (a 1) (a 2) (a 3) (a 4))
-          (fun () -> fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4))
-      | WaitAll ->
-        waitid_all th (a 2) (a 3)
-      | WaitChild -> Browser_wait.wait_child (fun () -> local_child th.proc (s32 (a 0)))
-          (fun () -> a 0) (fun global -> with_reg th 0 global (fun () -> fallback th nr))
-      | SetRoot ->
-        ns.fs.root <- Some (Browser_files.empty_directory ()); ret 0
-      | ExecImage -> Browser_files.exec_image a (fun () -> th.proc.process_state.Process.proc_cwd)
-          (do_execve th) ns
-      | LockPrivileges -> ret (Browser_namespace.lock_privileges ns)
-      | ReadPrivileges -> ret (Browser_namespace.read_privileges ns)
-      | JoinThread -> Browser_threads.join_thread reg thread_id fallback th nr
-      | MaskedPoll -> Browser_threads.masked_poll reg set_reg deliver_pending fallback th nr
-      | ThreadSignal -> Browser_threads.thread_signal reg set_reg thread_id fallback th
-          (fun p -> (ids p).global) nr
-      | GetPid -> ret (ids th.proc).local
-      | GetTid -> ret (thread_id th)
-      | GetParent -> ret (Browser_wait.parent_pid th.proc procs (fun p -> pid_for th.proc (ids p))
-          (fun () -> (ids th.proc).space <> None))
-      | SetTid -> Lwt.map (fun rc -> if rc < 0 then rc else thread_id th) (fallback th nr)
-      | MemberMmap -> Browser_maps.member_mmap a (get_fd th.proc) shared_lookup
-          (Browser_data.file_view th.proc) (fun () -> fallback th nr) (readable_file th)
-          (owns_mapping th) (Browser_data.reserve_high th.proc)
-          (fun flags -> with_reg th 3 flags (fun () -> fallback th nr))
-      | MemberProtect -> Browser_maps.member_protect a (fun () -> fallback th nr) th.proc
-          (owns_mapping th) (fun () -> Members.mem snapshotted th.proc) (private_frame th.proc)
-      | GetIdentity uid -> ret (Browser_namespace.read_identity ns uid)
-      | WriteIdentity uid -> ret (Browser_namespace.write_identity a ns uid)
-      | UnshareUser -> ret (Browser_namespace.unshare_user ns (fun () -> threads th.proc)
-          (fun () -> (ids th.proc).space <> None) (attach th.proc))
-      | OpenMemberFile ->
-        let name = normalized () and flags = a 2 in
-        if !trace then Logs.info (fun m -> m "userns[%d] open %S" th.tid name);
-        Browser_namespace.open_member name flags (fun () -> (ids th.proc).space <> None)
-          (fd_for th) (fun () ->
-            let comm = Filename.basename th.proc.process_state.Process.proc_exe in
-            filesystem_native.Kernel_filesystem.render_stat (ids th.proc).local comm 0 0 0)
-          (fun () -> Lazy.force proc_dir) (open_fd_directory th)
-          (fun file key -> Handles.replace controls file (ns,key)) (fun () -> fallback th nr)
-      | StatDescriptor -> stat_fd false (normalized ())
-      | ControlIO -> Browser_namespace.member_io a ns nr (get_fd th.proc)
-          (Handles.find_opt controls) (readable_file th) (fun () -> fallback th nr)
-
-    in
     let base () = fallback th nr in
     let fork () = fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4) in
     let ops : Browser_namespace.entry_services = {
@@ -146,6 +85,30 @@ module Browser_credentials = struct
       executable = (fun () -> th.proc.process_state.Process.proc_exe); execute = do_execve th;
       existing_extent = allocated_file_range th.ctx
     } in
+    let member_call ns =
+      let visible_pid child = pid_for th.proc (ids child) in
+      let snapshot () = Members.mem snapshotted th.proc in
+      let m : Browser_namespace.member_services = {
+        registers = reg; set_register = set_reg; deliver_pending; local_tid = thread_id;
+        ids_for = ids; processes = procs; pid_visible = visible_pid;
+        start_thread = (fun space -> Browser_clone.launch_thread clone_effects space (Threads.add tids)
+          thread_id th (a 0) (a 1) (a 2) (a 3) (a 4));
+        start_process = (fun pid fs -> Browser_clone.launch_process pending th ns pid fs snapshot
+          procs visible_pid (fun () -> do_clone th (a 0) (a 1) (a 2) (a 3) (a 4)) fork);
+        wait_for_all = waitid_all th; local_child = local_child th.proc; override_register = with_reg th;
+        cwd = (fun () -> th.proc.process_state.Process.proc_cwd); attach_member = attach th.proc;
+        shared_lookup; file_view = Browser_data.file_view th.proc; readable = readable_file th;
+        owned = owns_mapping th; snapshotted = snapshot; private_frame = private_frame th.proc;
+        log_open = (fun name -> if !trace then Logs.info (fun m -> m "userns[%d] open %S" th.tid name));
+        local_stat = (fun () -> let comm = Filename.basename th.proc.process_state.Process.proc_exe in
+          filesystem_native.Kernel_filesystem.render_stat (ids th.proc).local comm 0 0 0);
+        bind_control = (fun file key -> Handles.replace controls file (ns,key));
+        control_for = Handles.find_opt controls
+      } in
+      Browser_namespace.serve_member ops m ns th nr fallback normalized
+        (Browser_namespace.route_member ns nr a rooted ops.caller_ids m.cwd normalized proc_fd
+          (Browser_data.writable th.proc) m.owned m.private_frame (fun () -> delegates th nr))
+    in
     Browser_namespace.serve_entry ops nr a member raw base member_call
       (Browser_namespace.entry_route nr a (member <> None) rooted (!Mem.hi - Mem.lo)
         raw normalized proc_fd Filename.dirname held_fd_dir cow_allowed
