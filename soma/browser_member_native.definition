@@ -1,0 +1,80 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import browser_credentials_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation result := (promise word).
+Local Abbreviation handler := (thread -> word -> result).
+OCaml Native External Type entry := "Browser_namespace.entry_services".
+OCaml Native External Type services := "Browser_namespace.member_services".
+OCaml Native External Type action := "Browser_namespace.member_action".
+OCaml Native External Type control := "Browser_namespace.control".
+OCaml Native Get caller : entry -> (unit -> pid) := "caller_ids".
+OCaml Native External Value route : namespace -> word -> (word -> word) -> bool -> (unit -> pid) -> (unit -> string) -> (unit -> string) -> (unit -> option string) -> (word -> bool) -> (word -> word -> bool) -> (word -> option word) -> (unit -> bool) -> action := "Browser_namespace.route_member".
+OCaml Native External Value serve : entry -> services -> namespace -> thread -> word -> handler -> (unit -> string) -> action -> result := "Browser_namespace.serve_member".
+OCaml Native External Value reg : thread -> word -> word := "reg".
+OCaml Native External Value set_reg : thread -> word -> word -> unit := "set_reg".
+OCaml Native External Value deliver : thread -> unit := "deliver_pending".
+OCaml Native External Value tid : thread -> word := "thread_id".
+OCaml Native External Value identify : proc -> pid := "ids".
+OCaml Native External Value pid_for : proc -> pid -> word := "pid_for".
+OCaml Native External Value procs : Native.table word proc := "procs".
+OCaml Native External Type member_table (V : Type) := "Browser_userns.Members.t".
+OCaml Native External Value snapshots : member_table unit := "snapshotted".
+OCaml Native External Value is_member : member_table unit -> proc -> bool := "Browser_userns.Members.mem".
+OCaml Native External Value clone : thread -> word -> word -> word -> word -> word -> result := "do_clone".
+OCaml Native External Type context := "Guest.ctx".
+OCaml Native External Type wakeup (V : Type) := "Lwt.u".
+OCaml Native External Type effects (P : Type; T : Type; C : Type; Q : Type; W : Type) := "Kernel_clone.effects".
+Local Abbreviation ops := (effects proc thread context (promise unit) (wakeup unit)).
+OCaml Native External Value clone_ops : ops := "clone_effects".
+OCaml Native External Type key (A : Type) := "Lwt.key".
+Local Abbreviation pending_ctx := (key (Native.triple proc namespace bool)).
+OCaml Native External Value pending : pending_ctx := "pending".
+OCaml Native External Type thread_table (V : Type) := "Browser_userns.Threads.t".
+OCaml Native External Value tids : thread_table word := "tids".
+OCaml Native External Value add_tid : thread_table word -> thread -> word -> unit := "Browser_userns.Threads.add".
+OCaml Native External Value launch_thread : ops -> pid_space -> (thread -> word -> unit) -> (thread -> word) -> thread -> word -> word -> word -> word -> word -> result := "Browser_clone.launch_thread".
+OCaml Native External Value launch_proc : pending_ctx -> thread -> namespace -> bool -> bool -> (unit -> bool) -> Native.table word proc -> (proc -> word) -> (unit -> result) -> (unit -> result) -> result := "Browser_clone.launch_process".
+OCaml Native External Value wait_all : thread -> word -> word -> result := "waitid_all".
+OCaml Native External Value child : proc -> word -> option word := "local_child".
+OCaml Native External Value with_reg : thread -> word -> word -> (unit -> result) -> result := "with_reg".
+OCaml Native External Value attach : proc -> namespace -> unit := "attach".
+OCaml Native External Value shared : word -> word -> word -> option word := "shared_lookup".
+OCaml Native External Value view : proc -> word -> word -> bool -> word := "Browser_data.file_view".
+OCaml Native External Value readable : thread -> word -> bool := "readable_file".
+OCaml Native External Value owned : thread -> word -> word -> bool := "owns_mapping".
+OCaml Native External Value frame : proc -> word -> option word := "private_frame".
+OCaml Native External Value writable : proc -> word -> bool := "Browser_data.writable".
+OCaml Native External Value delegate : thread -> word -> bool := "delegates".
+OCaml Native External Type handle_table (V : Type) := "Handles.t".
+Local Abbreviation controls_type := (handle_table (namespace * control)).
+OCaml Native External Value controls : controls_type := "controls".
+OCaml Native External Value remember : controls_type -> file -> namespace * control -> unit := "Handles.replace".
+OCaml Native External Value find : controls_type -> file -> option (namespace * control) := "Handles.find_opt".
+OCaml Native Record Factory build :
+  (thread -> word -> word) ->
+  (thread -> word -> word -> unit) ->
+  (thread -> unit) ->
+  (thread -> word) ->
+  (proc -> pid) ->
+  (Native.table word proc) ->
+  (proc -> word) ->
+  (pid_space -> result) ->
+  (bool -> bool -> result) ->
+  (word -> word -> result) ->
+  (word -> option word) ->
+  (word -> word -> (unit -> result) -> result) ->
+  (unit -> string) ->
+  (namespace -> unit) ->
+  (word -> word -> word -> option word) ->
+  (word -> word -> bool -> word) ->
+  (word -> bool) ->
+  (word -> word -> bool) ->
+  (unit -> bool) ->
+  (word -> option word) ->
+  (string -> unit) ->
+  (unit -> string) ->
+  (file -> control -> unit) ->
+  (file -> option (namespace * control)) -> services :=
+  "registers" "set_register" "deliver_pending" "local_tid" "ids_for" "processes" "pid_visible" "start_thread" "start_process" "wait_for_all" "local_child" "override_register" "cwd" "attach_member" "shared_lookup" "file_view" "readable" "owned" "snapshotted" "private_frame" "log_open" "local_stat" "bind_control" "control_for".

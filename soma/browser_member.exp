@@ -1,0 +1,4 @@
+Theorem clone_register_order : forall (register : word -> word),
+  clone_args register (fun a b c d e => (a,b,c,d,e)) =
+    (register 0,register 1,register 2,register 3,register 4).
+Proof. reflexivity. Qed.

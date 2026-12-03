@@ -85,30 +85,11 @@ module Browser_credentials = struct
       executable = (fun () -> th.proc.process_state.Process.proc_exe); execute = do_execve th;
       existing_extent = allocated_file_range th.ctx
     } in
-    let member_call ns =
-      let visible_pid child = pid_for th.proc (ids child) in
-      let snapshot () = Members.mem snapshotted th.proc in
-      let m : Browser_namespace.member_services = {
-        registers = reg; set_register = set_reg; deliver_pending; local_tid = thread_id;
-        ids_for = ids; processes = procs; pid_visible = visible_pid;
-        start_thread = (fun space -> Browser_clone.launch_thread clone_effects space (Threads.add tids)
-          thread_id th (a 0) (a 1) (a 2) (a 3) (a 4));
-        start_process = (fun pid fs -> Browser_clone.launch_process pending th ns pid fs snapshot
-          procs visible_pid (fun () -> do_clone th (a 0) (a 1) (a 2) (a 3) (a 4)) fork);
-        wait_for_all = waitid_all th; local_child = local_child th.proc; override_register = with_reg th;
-        cwd = (fun () -> th.proc.process_state.Process.proc_cwd); attach_member = attach th.proc;
-        shared_lookup; file_view = Browser_data.file_view th.proc; readable = readable_file th;
-        owned = owns_mapping th; snapshotted = snapshot; private_frame = private_frame th.proc;
-        log_open = (fun name -> if !trace then Logs.info (fun m -> m "userns[%d] open %S" th.tid name));
-        local_stat = (fun () -> let comm = Filename.basename th.proc.process_state.Process.proc_exe in
-          filesystem_native.Kernel_filesystem.render_stat (ids th.proc).local comm 0 0 0);
-        bind_control = (fun file key -> Handles.replace controls file (ns,key));
-        control_for = Handles.find_opt controls
-      } in
-      Browser_namespace.serve_member ops m ns th nr fallback normalized
-        (Browser_namespace.route_member ns nr a rooted ops.caller_ids m.cwd normalized proc_fd
-          (Browser_data.writable th.proc) m.owned m.private_frame (fun () -> delegates th nr))
-    in
+    let member_call ns = member_call ops ns th nr fallback rooted
+      (fun () -> th.proc.process_state.Process.proc_cwd) normalized proc_fd fork
+      (fun name -> if !trace then Logs.info (fun m -> m "userns[%d] open %S" th.tid name))
+      (fun () -> let comm = Filename.basename th.proc.process_state.Process.proc_exe in
+        filesystem_native.Kernel_filesystem.render_stat (ids th.proc).local comm 0 0 0) in
     Browser_namespace.serve_entry ops nr a member raw base member_call
       (Browser_namespace.entry_route nr a (member <> None) rooted (!Mem.hi - Mem.lo)
         raw normalized proc_fd Filename.dirname held_fd_dir cow_allowed
