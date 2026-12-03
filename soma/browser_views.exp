@@ -1,0 +1,14 @@
+Theorem cut_preserves_backing : forall writable,
+  cut_view 4096%uint63 8192%uint63 (View 0%uint63 12288%uint63 16384%uint63 writable) =
+  Unmap 4096%uint63 8192%uint63
+    [View 0%uint63 4096%uint63 16384%uint63 writable; View 8192%uint63 12288%uint63 24576%uint63 writable].
+Proof. reflexivity. Qed.
+
+Theorem reservation_skips_occupied_pages :
+  reserve (fun rs => rs) 16384%uint63 0%uint63 4096%uint63
+    [(0%uint63,4096%uint63); (4096%uint63,4096%uint63)] = Reserve 8192%uint63 12288%uint63.
+Proof. reflexivity. Qed.
+
+Theorem empty_reservation_invalid : forall sort top next ranges,
+  reserve sort top next 0%uint63 ranges = Invalid.
+Proof. intros. unfold reserve, checked_end. destruct (lt (up next) 0%uint63); reflexivity. Qed.

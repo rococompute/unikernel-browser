@@ -5,7 +5,7 @@ module Browser_data = struct
   let ret = Lwt.return
   module Members = Browser_userns.Members
   open Browser_spans
-  type view = { start:int; stop:int; backing:int; writable:bool }
+  type view = Browser_views.view = { start:int; stop:int; backing:int; writable:bool }
   module Address = Map.Make(Int)
   type spans = span Address.t Browser_spans.spans
 
@@ -42,11 +42,11 @@ module Browser_data = struct
       Members.replace table p {state with vm=(if shared then state.vm else new_vm ~views:state.vm.views state.vm.spans)}) parent;
     p
 
-  let down n = n land (lnot 4095)
-  let up = Mem.round_up
-  let checked_end lo length =
-    if lo < 0 || length <= 0 || length > max_int - lo - 4095 then raise (Vfs.Err 22);
-    lo + up length
+  let down = Browser_views.down
+  let up = Browser_views.up
+  let checked_end lo length = match Browser_views.checked_end lo length with
+    | None -> raise (Vfs.Err 22)
+    | Some stop -> stop
   let charged prot = prot land 6 = 2
   let cut = Browser_spans.cut Address.empty Address.add Address.remove sort prior starting_between
   let remove spans lo hi = cut spans lo hi (fun _ -> [])
@@ -62,12 +62,10 @@ module Browser_data = struct
   let view_page p addr =
     if addr < Guest.high_base then None else
     match Members.find_opt table p with None -> None | Some state ->
-    match List.find_opt (fun v -> addr >= v.start && addr < v.stop) state.vm.views with
+    match Browser_views.page_at addr state.vm.views with
     | None -> None
-    | Some v ->
-      let page = down addr in
-      let frame = v.backing + page-v.start in
-      if not (map_shared_page p.process_state.Process.proc_space page frame v.writable)
+    | Some ((page,frame),writable) ->
+      if not (map_shared_page p.process_state.Process.proc_space page frame writable)
       then raise Guest.Fault;
       Some frame
 
@@ -76,19 +74,13 @@ module Browser_data = struct
   let reserve_high p length =
     let high = ensure_hvm p in
     let ranges = high.high_state.Memory.space_resv in
-    let next = up high.high_state.Memory.space_next_va in
-    let stop = checked_end next length in
-    let start =
-      if List.exists (fun (lo,size) -> lo < stop && next < lo+size) ranges then
-        List.fold_left (fun pos (lo,size) ->
-          if lo < checked_end pos length && pos < lo + size then lo + size else pos)
-          next (List.sort compare ranges)
-      else next in
-    let stop = checked_end start length in
-    if stop > Guest.high_top then raise (Vfs.Err 12);
-    high.high_state <- Memory.space_with_resv high.high_state ((start,stop-start)::ranges);
-    high.high_state <- Memory.space_with_next_va high.high_state stop;
-    start
+    match Browser_views.reserve (List.sort compare) Guest.high_top high.high_state.Memory.space_next_va length ranges with
+    | Invalid -> raise (Vfs.Err 22)
+    | Exhausted -> raise (Vfs.Err 12)
+    | Reserve (start,stop) ->
+      high.high_state <- Memory.space_with_resv high.high_state ((start,stop-start)::ranges);
+      high.high_state <- Memory.space_with_next_va high.high_state stop;
+      start
 
   let file_view p backing length writable =
     let start = reserve_high p length in
@@ -99,14 +91,13 @@ module Browser_data = struct
   let remove_views p lo hi =
     let vm = (get p).vm in
     vm.views <- List.concat_map (fun v ->
-      if v.stop <= lo || v.start >= hi then [v] else begin
-        let first = max lo v.start and last = min hi v.stop in
+      match Browser_views.cut_view lo hi v with
+      | Keep -> [v]
+      | Unmap (first,last,survivors) ->
         for n = 0 to (last-first)/4096-1 do
           Guest.space_unmap p.process_state.Process.proc_space (first+4096*n)
         done;
-        (if first > v.start then [{v with stop=first}] else []) @
-        (if last < v.stop then [{v with start=last; backing=v.backing+last-v.start}] else [])
-      end) vm.views
+        survivors) vm.views
 
   let read_limits ptr =
     let raw = Bytes.of_string (Guest.peek ptr 16) in

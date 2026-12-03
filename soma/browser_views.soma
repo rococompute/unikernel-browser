@@ -1,0 +1,52 @@
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import ListNotations.
+Definition word := PrimInt63.int.
+Definition le := PrimInt63.lesb.
+Definition lt := PrimInt63.ltsb.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition down n := PrimInt63.land n 9223372036854771712%uint63.
+Definition up n := down (add n 4095%uint63).
+Definition checked_end lo length :=
+  if lt lo 0%uint63 || le length 0%uint63 ||
+     lt (sub (sub 4611686018427387903%uint63 lo) 4095%uint63) length
+  then None else Some (add lo (up length)).
+Record view := View { start : word; stop : word; backing : word; writable : bool }.
+Definition page_at addr views :=
+  match find (fun v => le (start v) addr && lt addr (stop v)) views with
+  | None => None
+  | Some v => let page := down addr in
+    Some (page, sub (add (backing v) page) (start v), writable v)
+  end.
+Inductive view_cut := Keep | Unmap (first last : word) (survivors : list view).
+Definition cut_view lo hi v :=
+  if le (stop v) lo || le hi (start v) then Keep else
+  let first := if lt lo (start v) then start v else lo in
+  let last := if lt hi (stop v) then hi else stop v in
+  Unmap first last
+    ((if lt (start v) first then [View (start v) first (backing v) (writable v)] else []) ++
+     (if lt last (stop v) then [View last (stop v) (sub (add (backing v) last) (start v)) (writable v)] else [])).
+Definition overlap first last (range : word * word) :=
+  lt (fst range) last && lt first (add (fst range) (snd range)).
+Fixpoint skip_ranges pos length ranges :=
+  match ranges with
+  | [] => Some pos
+  | r :: rest => match checked_end pos length with
+    | None => None
+    | Some last => skip_ranges (if overlap pos last r then add (fst r) (snd r) else pos) length rest
+    end end.
+Inductive reservation := Invalid | Exhausted | Reserve (first last : word).
+Definition reserve (sort : list (word * word) -> list (word * word)) top next_va length ranges :=
+  let next := up next_va in
+  match checked_end next length with
+  | None => Invalid
+  | Some last =>
+    match (if existsb (overlap next last) ranges then skip_ranges next length (sort ranges) else Some next) with
+    | None => Invalid
+    | Some first => match checked_end first length with
+      | None => Invalid
+      | Some final => if lt top final then Exhausted else Reserve first final end end end.
+Definition main := (page_at, cut_view, reserve, checked_end, down).
+Verification Properties "cut_preserves_backing; reservation_skips_occupied_pages"
+  Invariants "empty_reservation_invalid" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

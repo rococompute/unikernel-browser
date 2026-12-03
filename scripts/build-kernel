@@ -32,7 +32,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))
-    policies = ("browser_namespace", "browser_spans")
+    policies = ("browser_namespace", "browser_spans", "browser_views")
     for name in policies:
         policy = project / "soma" / f"{name}.soma"
         extracted = build / name
