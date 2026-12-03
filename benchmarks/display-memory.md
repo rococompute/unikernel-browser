@@ -553,3 +553,11 @@ A macOS VM-process sampling check captured both workload markers on five Solo5 a
 | Index the immutable syscall catalog by number | 456.3 / 431.1 / 427.6 ms | 445.7 / 436.6 / 417.5 ms |
 
 The first two comparisons used 24 timing rounds and four footprint rounds per workload and configuration. The catalog comparison used 18 timing and three footprint rounds. All 574 launches passed. The CSV prefixes are `forkbulk-`, `sockindex-` and `sysindex-`.
+
+### CPU time in clone and mmap
+
+Seven diagnostic launches per workload timed the synchronous portion of syscall dispatch. The combined time in clone and mmap had a median of 89.8 ms through the screenshot and 83.6 ms through the headless run. The counter excluded time spent inside nested syscall dispatches and stopped when a handler returned its promise. Later work after an asynchronous wait falls outside the interval. In a separate ten-launch sample per workload, 1,133 of 1,659 screenshot user-mode samples and 1,132 of 1,516 DOM user-mode samples landed in the Chromium executable. The guest dynamic linker and libc accounted for another 424 and 324 samples respectively. These user-mode samples exclude time in the guest kernel.
+
+Three comparisons tested reducing allocations or lookups in the guest runtime. Combining the socket lookup and eight-page fork checks gave 422.9 ms for the screenshot and 435.9 ms for DOM, against 402.7 and 436.2 ms on the release. Changing Lwt's context-key storage to use typed immutable values on its own gave 468.1 and 442.1 ms, against 459.9 and 452.8 ms. Constructing the syscall handler chain once gave 424.7 and 408.1 ms, against 412.5 and 409.4 ms. None improved both medians in its comparison.
+
+In the handler-chain batch, the release and preloaded Apple took 412.5 and 408.1 ms for the screenshot, with peak footprints of 624.8 and 988.9 MiB. Headless DOM took 409.4 and 405.2 ms, with peaks of 534.6 and 960.6 MiB. The release timing gaps were 1.08% and 1.04% using the unrounded medians. The CSV prefixes are `combocheck-`, `lwtkeys-` and `syschain-`. All 476 launches passed.
