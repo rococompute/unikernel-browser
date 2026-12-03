@@ -38,3 +38,9 @@ Proof. intros. simpl. now rewrite H. Qed.
 Theorem eventfd_rejects_unknown_flags : forall kind proc_dir readable,
   delegates 19%uint63 (fun _ => 4%uint63) kind proc_dir readable = false.
 Proof. reflexivity. Qed.
+
+Theorem installed_gid_prevents_setgroups_change : forall ops size text parent effective capability denied,
+  trim_input ops text = "deny" ->
+  control_write ops Groups size text true parent effective capability denied =
+    Native.Return (sub 0%uint63 1%uint63).
+Proof. intros. unfold control_write. now rewrite H. Qed.

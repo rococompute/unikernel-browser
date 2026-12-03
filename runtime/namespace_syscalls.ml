@@ -26,41 +26,24 @@ module Browser_credentials = struct
       let inside, outside = if key = Uid then ns.uid, ns.parent_uid else ns.gid, ns.parent_gid in
       match inside with None -> "" | Some id -> Printf.sprintf "%d %d 1\n" id outside
 
-  let install_map ns key text =
-    let mapping, parent, capability =
-      if key = Uid then ns.uid, ns.parent_uid, setuid else ns.gid, ns.parent_gid, setgid in
-    if not (Browser_namespace.map_permitted (mapping <> None) ns.effective capability
-              (key = Gid) ns.deny_groups)
-    then -1 else
-    let words = String.split_on_char ' ' (String.trim text) |> List.filter ((<>) "") in
-    match Browser_namespace.mapping_line int_of_string_opt parent words with
-    | InvalidText -> -22
-    | PermissionDenied -> -1
-    | Install id ->
-      (if key = Uid then ns.uid <- Some id else ns.gid <- Some id);
-      String.length text
-
   let control_io th ns nr file key =
     let a = reg th in
-    let size = a 2 in
-    if nr = 63 then
-      if file.fl land 3 = 1 then -9 else
-      let text = content ns key in
-      let count = min size (max 0 (String.length text - file.pos)) in
-      if count < 0 then -22 else begin
-        if count > 0 then Guest.poke (a 1) (String.sub text file.pos count);
-        file.pos <- file.pos + count; count
-      end
-    else if file.fl land 3 = 0 then -9
-    else if file.pos <> 0 || size <= 0 || size > 4095 then -22 else
-    let text = Guest.peek (a 1) size in
-    let result = match key with
-      | Groups when String.trim text <> "deny" -> -22
-      | Groups when ns.gid <> None || ns.effective land setgid = 0 -> -1
-      | Groups -> ns.deny_groups <- true; size
-      | Uid | Gid -> install_map ns key text in
-    if result > 0 then file.pos <- result;
-    result
+    let mapping,parent,capability =
+      if key = Uid then ns.uid,ns.parent_uid,setuid else ns.gid,ns.parent_gid,setgid in
+    let ops = Browser_namespace.{
+      contents = (fun () -> content ns key);
+      text_length = String.length;
+      copy_content = (fun text pos count -> Guest.poke (a 1) (String.sub text pos count));
+      set_position = (fun pos -> file.pos <- pos);
+      read_input = (fun size -> Guest.peek (a 1) size);
+      trim_input = String.trim;
+      split_fields = (fun text -> String.split_on_char ' ' (String.trim text) |> List.filter ((<>) ""));
+      parse_id = int_of_string_opt;
+      install_id = (fun id -> if key = Uid then ns.uid <- Some id else ns.gid <- Some id);
+      deny_setgroups = (fun () -> ns.deny_groups <- true)
+    } in
+    Browser_namespace.control_io ops nr file.fl file.pos (a 2) key (mapping <> None)
+      parent ns.effective capability ns.deny_groups
 
   let capability th member nr =
     let a = reg th in

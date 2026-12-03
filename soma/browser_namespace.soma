@@ -223,8 +223,56 @@ Definition delegates nr (arg : word -> word) (kind : word -> descriptor_kind)
   if eq nr 61%uint63 then proc_fd_dir (arg 0%uint63) else
   one_of nr [23;24;57;80;93;94;99;113;132;134;135;139;160;169;214;278;436]%uint63.
 
-Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan, run_capability, @wait_attempt, delegates).
+Record control_operations := ControlOperations {
+  contents : unit -> string;
+  text_length : string -> word;
+  copy_content : string -> word -> word -> unit;
+  set_position : word -> unit;
+  read_input : word -> string;
+  trim_input : string -> string;
+  split_fields : string -> list string;
+  parse_id : string -> option word;
+  install_id : word -> unit;
+  deny_setgroups : unit -> unit
+}.
+Definition minimum x y := if lt x y then x else y.
+Definition maximum x y := if lt x y then y else x.
+Definition record_write ops size :=
+  Native.Invoke (fun _ => set_position ops size) (fun _ => Native.Return size).
+Definition control_write ops key size text mapped parent effective capability denied :=
+  match key with
+  | Groups =>
+    if negb (String.eqb (trim_input ops text) "deny") then Native.Return (sub 0%uint63 22%uint63)
+    else if mapped || eq (mask effective capability) 0%uint63 then Native.Return (sub 0%uint63 1%uint63)
+    else Native.Invoke (deny_setgroups ops) (fun _ => record_write ops size)
+  | _ =>
+    if map_permitted mapped effective capability (match key with Gid => true | _ => false end) denied then
+      match mapping_line (parse_id ops) parent (split_fields ops text) with
+      | InvalidText => Native.Return (sub 0%uint63 22%uint63)
+      | PermissionDenied => Native.Return (sub 0%uint63 1%uint63)
+      | Install id => Native.Invoke (fun _ => install_id ops id)
+          (fun _ => record_write ops (text_length ops text))
+      end
+    else Native.Return (sub 0%uint63 1%uint63)
+  end.
+Definition control_io ops nr flags pos size key mapped parent effective capability denied :=
+  let mode := mask flags 3%uint63 in
+  Native.Export (if eq nr 63%uint63 then
+    if eq mode 1%uint63 then Native.Return (sub 0%uint63 9%uint63) else
+    Native.Invoke (contents ops) (fun text =>
+      let count := minimum size (maximum 0%uint63 (sub (text_length ops text) pos)) in
+      if lt count 0%uint63 then Native.Return (sub 0%uint63 22%uint63) else
+      let finish := fun _ : unit => Native.Invoke (fun _ => set_position ops (add pos count))
+        (fun _ => Native.Return count) in
+      if lt 0%uint63 count then Native.Invoke (fun _ => copy_content ops text pos count) finish else finish tt)
+  else if eq mode 0%uint63 then Native.Return (sub 0%uint63 9%uint63)
+  else if negb (eq pos 0%uint63) || le size 0%uint63 || lt 4095%uint63 size
+    then Native.Return (sub 0%uint63 22%uint63)
+  else Native.Invoke (fun _ => read_input ops size)
+    (fun text => control_write ops key size text mapped parent effective capability denied)).
 
-Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; first_ready_child_selected; eventfd_rejects_unknown_flags"
+Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan, run_capability, @wait_attempt, delegates, control_io).
+
+Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; first_ready_child_selected; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
   Invariants "unaligned_mapping_rejected; empty_snapshot_skipped"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
