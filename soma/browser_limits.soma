@@ -45,6 +45,9 @@ Definition syscall nr (arg : word -> word) :=
   if eq nr 261 && eq (arg 1) 2 then LimitCall else
   if existsb (eq nr) [214;215;216;222;226] then Mapping else
   if eq nr 220 && negb (eq (PrimInt63.land (arg 0) 256) 0) then SharedClone else Base.
-Definition main := (fits,@data_limit,syscall).
+Definition dispatch {A : Type} nr arg (limits mapping shared base : unit -> A) :=
+  match syscall nr arg with
+  | LimitCall => limits tt | Mapping => mapping tt | SharedClone => shared tt | Base => base tt end.
+Definition main := (fits,@data_limit,syscall,@dispatch).
 Verification Properties "zero_growth_fits" Invariants "other_prlimit_resource_delegated"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

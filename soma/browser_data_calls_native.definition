@@ -1,0 +1,37 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import browser_credentials_native browser_userns_native browser_memory_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation result := (promise word).
+Local Abbreviation ranges := (index (addresses span)).
+OCaml Native External Type limit := "Int64.t".
+OCaml Native External Type lock := "Lwt_mutex.t".
+OCaml Native Get soft : limits -> limit := "soft".
+OCaml Native Get hard : limits -> limit := "hard".
+OCaml Native Set set_soft : limits -> limit -> unit := "soft".
+OCaml Native Set set_hard : limits -> limit -> unit := "hard".
+OCaml Native Get owner : thread -> proc := "proc".
+OCaml Native Get local : pid -> word := "local".
+OCaml Native Get locked : vm -> lock := "lock".
+OCaml Native Get spans : vm -> ranges := "spans".
+OCaml Native Set set_spans : vm -> ranges -> unit := "spans".
+OCaml Native External Value state : proc -> limits := "browser_memory_state".
+OCaml Native External Value ids : proc -> pid := "browser_ns_ids".
+OCaml Native External Value regs : thread -> word -> word := "reg".
+OCaml Native External Value sharing : key proc := "browser_memory_sharing".
+OCaml Native External Value share : key proc -> option proc -> (unit -> result) -> result := "Lwt.with_value".
+OCaml Native External Value limit_call : (word -> word) -> (unit -> word) -> (unit -> limits) ->
+  (limits -> limit) -> (limits -> limit) -> (limits -> limit -> limit -> unit) -> word -> result := "Browser_limits.data_limit".
+Local Abbreviation change := (span -> ranges -> ranges).
+Local Abbreviation cut := (ranges -> word -> word -> (span -> list span) -> ranges).
+Local Abbreviation scan := (ranges -> word -> word -> list span).
+OCaml Native External Value insert : change := "Browser_range_index.add_span".
+OCaml Native External Value split : cut := "Browser_range_index.cut".
+OCaml Native External Value overlap : scan := "Browser_range_index.overlaps".
+OCaml Native External Value remove_views : proc -> word -> word -> unit := "browser_remove_views".
+OCaml Native External Value forget : proc -> word -> word -> unit := "Browser_spans.forget".
+OCaml Native External Value transact : change -> cut -> scan -> (unit -> ranges) -> (ranges -> unit) ->
+  (unit -> limit) -> (word -> word -> unit) -> (word -> word -> unit) -> lock -> proc ->
+  (word -> word) -> word -> (unit -> result) -> result := "Browser_spans.transaction".
+Local Abbreviation action := (unit -> result).
+OCaml Native External Value dispatch : word -> (word -> word) -> action -> action -> action -> action -> result := "Browser_limits.dispatch".

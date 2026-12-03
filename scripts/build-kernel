@@ -33,7 +33,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))
-    policies = ("browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_vm", "browser_range_index", "browser_memory", "browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_userns", "browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall", "browser_guest_read", "browser_disk")
+    policies = ("browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_vm", "browser_range_index", "browser_memory", "browser_data_views", "browser_data_calls", "browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_userns", "browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall", "browser_guest_read", "browser_disk")
     # Derive the browser scheduler from Kykeon's checked action interpreter.
     scheduler = build / "scheduler-source"
     scheduler.mkdir(exist_ok=True)
@@ -88,7 +88,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
             with guest.open("a") as module:
                 module.write("\n" + (extracted / "browser_guest_read.assembly").read_text())
             products = {}
-        elif name in ("browser_memory", "browser_userns", "browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall"):
+        elif name in ("browser_data_views", "browser_data_calls", "browser_memory", "browser_userns", "browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall"):
             products = {}  # These assemblies use the live kernel services below.
         elif name in ("browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_range_index"):
             products = {name + ".assembly": name + ".ml"}
@@ -151,7 +151,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     if text.count(creation) != 1:
         sys.exit("Kykeon process factory changed; check namespace inheritance")
     membership = "\n".join((build / name / (name + ".assembly")).read_text() for name in
-                           ("browser_userns", "browser_memory"))
+                           ("browser_userns", "browser_memory", "browser_data_views", "browser_data_calls"))
     packets = (build / "browser_packet_runtime/browser_packet_runtime.assembly").read_text()
     credentials = "\n".join((build / name / (name + ".assembly")).read_text() for name in
                             ("browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry"))

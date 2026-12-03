@@ -1,0 +1,20 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import browser_credentials_native browser_memory_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation ranges := (index (addresses span)).
+OCaml Native External Value state : proc -> limits := "browser_memory_state".
+OCaml Native Get spans_of : vm -> ranges := "spans".
+OCaml Native Get charged : span -> bool := "charged".
+OCaml Native Get immutable : span -> bool := "readonly".
+OCaml Native Get guard : span -> bool := "stack_guard".
+OCaml Native Set publish : vm -> list view -> unit := "views".
+OCaml Native External Value matches : ranges -> word -> (span -> bool) -> bool := "Browser_range_index.matches".
+OCaml Native External Type high := "Kernel_proc_layout.Layout.hvm".
+OCaml Native External Value ensure : proc -> high := "ensure_hvm".
+OCaml Native External Value reserve : (proc -> high) -> proc -> word -> word := "Browser_views.reserve_high".
+Local Abbreviation vm_of := (proc -> vm).
+Local Abbreviation read := (vm -> list view).
+Local Abbreviation write := (vm -> list view -> unit).
+OCaml Native External Value map_file : vm_of -> read -> write -> (proc -> high) -> proc -> word -> word -> bool -> word := "Browser_views.file_view".
+OCaml Native External Value unmap : vm_of -> read -> write -> proc -> word -> word -> unit := "Browser_views.remove_views".

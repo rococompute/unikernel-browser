@@ -1,0 +1,17 @@
+From Soma Require Import Native Handles.
+Import browser_credentials_native browser_memory_native browser_data_views_native.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Definition services := Native.Export (
+  state <- get state tt ;; vm <- get (borrow limits vm) tt ;; let vm_for := fun p => vm space (state p) in
+  member <- get matches tt ;; ranges <- get (borrow _ _) tt ;; predicate <- get (borrow span bool) tt ;;
+  let test := fun field p addr => member (ranges spans_of (vm_for p)) addr (predicate field) in
+  read <- get (borrow _ _) tt ;; write <- get (borrow _ _) tt ;;
+  let set_views := fun space values => write publish (space,values) in
+  ensure <- get ensure tt ;; reserve <- get reserve tt ;; map <- get map_file tt ;; unmap <- get unmap tt ;;
+  Native.Return (test charged,test immutable,test guard,reserve ensure,
+    map vm_for (read items) set_views ensure,unmap vm_for (read items) set_views)).
+Definition main := services.
+OCaml Native Assembly services As "(((((browser_writable,browser_readonly),browser_stack_guard),browser_reserve_high),browser_file_view),browser_remove_views)".
+Verification Properties "" Invariants "" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
