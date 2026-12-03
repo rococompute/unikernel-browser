@@ -1,0 +1,23 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import browser_credentials_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation interval := (option (word * word)).
+OCaml Native External Type phdr := "Elf.phdr".
+OCaml Native External Type access (A : Type) := "Browser_spans.headers".
+OCaml Native External Type high := "Kernel_proc_layout.Layout.hvm".
+OCaml Native External Type segment := "Browser_spans.disk_segment".
+OCaml Native External Value ensure : proc -> high := "ensure_hvm".
+OCaml Native External Value extent : node -> interval := "Browser_backing.disk_extent".
+OCaml Native External Value headers : access phdr := "Browser_elf.headers".
+OCaml Native External Value low : word := "Mem.lo".
+OCaml Native External Value ceiling : reference word := "Mem.hi".
+OCaml Native External Value plan : access phdr -> word -> word -> word -> word -> word -> list phdr -> phdr -> option segment := "Browser_spans.disk_plan".
+OCaml Native External Value install : (proc -> high) -> (word -> unit) -> bool -> interval -> proc -> option segment -> interval := "Browser_elf.install_segment".
+OCaml Native External Value trace : reference bool := "trace".
+OCaml Native Get flags : phdr -> word := "flags".
+Local Abbreviation fmt := (format4 (string -> word -> unit) formatter unit unit).
+OCaml Native Callable message Optional header tags := forall (header : option string) (tags : option tags), fmt -> string -> word -> unit.
+OCaml Native External Callback print_segment : message -> string -> word -> unit := "Fun.id" With "disk-backed ELF %s: %d full pages" After 1.
+OCaml Native External Callback log : Native.callback message unit -> unit := "Logs.info".

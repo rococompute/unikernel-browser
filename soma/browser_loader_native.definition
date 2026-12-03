@@ -1,0 +1,32 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import browser_credentials_native browser_segment_native browser_memory_native.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type base_load := "Kernel_exec_elf.load".
+OCaml Native External Type lookup := "Kernel_exec_elf.lookup".
+OCaml Native External Type stack := "Kernel_exec_elf.setup_stack".
+OCaml Native External Type claim := "Kernel_exec_elf.claim".
+OCaml Native External Type image := "Elf.image".
+Local Abbreviation load := (proc -> node -> promise image).
+Local Abbreviation setup := (image -> list string -> list string -> string -> word * (word * word)).
+Local Abbreviation interval := (option (word * word)).
+Local Abbreviation bind_segment := (bool -> interval -> proc -> node -> word -> list phdr -> phdr -> interval).
+OCaml Native External Value provide : base_load -> lookup -> stack -> (proc -> claim) -> (load * setup) := "Kernel_exec_elf.providers".
+OCaml Native External Value drop : proc -> unit := "drop_space".
+OCaml Native External Value close : file -> unit := "obj_close".
+OCaml Native External Value processes : Native.table word proc := "procs".
+OCaml Native External Value candidates : access phdr -> word -> list phdr -> list phdr := "Browser_spans.candidates".
+OCaml Native External Value segments : access phdr -> word -> list phdr -> list span := "Browser_spans.segment_spans".
+OCaml Native External Value large : access phdr -> word -> phdr -> bool := "Browser_spans.large_segment".
+OCaml Native External Value install : bind_segment := "browser_install_segment".
+OCaml Native External Value program : load -> (proc -> unit) -> (word -> list phdr -> list phdr) ->
+  (word -> list phdr -> list span) -> (phdr -> bool) -> bind_segment -> (proc -> list span -> unit) -> load := "Browser_elf.load_program".
+OCaml Native External Value state : proc -> limits := "browser_memory_state".
+OCaml Native External Value new_space : list view -> index (addresses span) -> vm := "Browser_vm.new_space".
+OCaml Native Set publish : limits -> vm -> unit := "vm".
+OCaml Native Callable cow := forall (parent : proc), proc -> bool.
+OCaml Native External Value clone : cow := "make_cow_child".
+OCaml Native Apply invoke : cow -> proc -> proc -> bool.
+OCaml Native Wrap AtFullApplication label : (proc -> proc -> bool) -> cow.
+OCaml Native External Value copy : (proc -> proc -> bool) -> (proc -> unit) -> (file -> unit) -> Native.table word proc -> proc -> proc -> bool := "Browser_elf.copy_space".

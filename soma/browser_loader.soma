@@ -1,0 +1,21 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import browser_credentials_native browser_segment_native browser_memory_native browser_loader_native.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Definition services := Native.Export (
+  tables <- get processes tt ;; drop <- get drop tt ;; close <- get close tt ;;
+  clone <- get clone tt ;; call <- get (borrow _ bool) tt ;; copy <- get copy tt ;;
+  cow <- get label (copy (fun p child => call invoke (clone,(p,child))) drop close tables) ;;
+  base <- get provide tt ;; load <- get program tt ;; fields <- get headers tt ;;
+  candidates <- get candidates tt ;; ranges <- get segments tt ;; large <- get large tt ;;
+  install <- get browser_loader_native.install tt ;; state <- get state tt ;; space <- get new_space tt ;;
+  index <- get index_of tt ;; set <- get (borrow _ unit) tt ;;
+  let commit := fun p spans => set publish (state p,space nil (index spans)) in
+  Native.Return (cow, fun loader lookup stack claim =>
+    let '(read,setup) := base loader lookup stack claim in
+    (load read drop (candidates fields) (ranges fields) (large fields 5%uint63) install commit,setup))).
+Definition main := services.
+OCaml Native Assembly services As "(browser_copy_space,browser_providers)".
+Verification Properties "" Invariants "" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -1,0 +1,22 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import browser_credentials_native browser_segment_native.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Definition install_segment deferred previous p node bias items h := Native.Export (
+  extent <- get extent tt ;; disk <- Native.Invoke (fun _ => extent node) Native.Return ;;
+  match disk with None => Native.Return None | Some (off,size) =>
+  trace <- get trace tt ;; report <- Native.New_callback (fun _ pages =>
+    active <- Native.Read_reference trace ;; if active then
+    msg <- Native.New_callback (fun _ out => mode <- get flags h ;;
+      get print_segment (out,((if PrimInt63.eqb mode 5%uint63 then "text"%string else "rodata"%string),pages))) ;;
+    get log msg else Native.Return tt) ;;
+  callback <- get (borrow _ unit) tt ;; ensure <- get ensure tt ;; headers <- get headers tt ;;
+  low <- get low tt ;; ceiling <- get ceiling tt ;; high <- Native.Read_reference ceiling ;;
+  plan <- get plan tt ;; install <- get install tt ;;
+  Native.Return (install ensure (callback report) deferred previous p (plan headers low high bias off size items h)) end).
+Definition main := install_segment.
+OCaml Native Assembly install_segment As "browser_install_segment".
+Verification Properties "" Invariants "" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
