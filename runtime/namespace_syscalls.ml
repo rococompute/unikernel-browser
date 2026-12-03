@@ -99,35 +99,11 @@ module Browser_credentials = struct
     Fun.protect ~finally:(fun () -> set_reg th index old)
       (fun () -> set_reg th index value; f ())
 
-  let demand_page proc addr =
-    let root = proc.process_state.Process.proc_space in
-    if explicit_readonly root addr || (addr >= Guest.high_base && Browser_data.stack_guard proc addr) then raise Guest.Fault;
-    let frame = hvm_page proc addr in
-    if addr >= Guest.high_base && lookup proc <> None && Browser_data.readonly proc addr &&
-       not (protect_private_pages root [|addr land (lnot 4095), frame|] false)
-    then raise Guest.Fault;
-    frame
+  let demand_page = Browser_frames.demand_page hvm_page Browser_data.stack_guard
+    (fun p -> lookup p <> None) Browser_data.readonly
 
   let snapshotted = Members.create 16
-
-  let private_frame p address =
-    let state = p.process_state in
-    if not (Members.mem snapshotted p) then None else
-    match state.Process.proc_gspace, state.Process.proc_hvm with
-    | Some g, Some high ->
-      if address >= g.Guest.lo && address < g.Guest.hi then Some (address + g.Guest.delta)
-      else (match Hashtbl.find_opt high.high_state.Memory.space_pages address with
-        | Some _ as private_page -> private_page
-        | None ->
-          let low = low_snapshot state.Process.proc_space address in
-          match if low <> 0 then Some low
-                else if not (Guest_abi_bindings.Guest_abi_native.may_inherit state.Process.proc_space address) then None
-                else Option.bind high.high_state.Memory.space_parent_pages
-              (fun pages -> Hashtbl.find_opt pages address) with
-          | Some frame when matches_snapshot state.Process.proc_space address frame ->
-            Some (hvm_page p address)
-          | _ -> None)
-    | _ -> None
+  let private_frame = Browser_frames.private_frame (Members.mem snapshotted) hvm_page
 
   let snapshot_private_pages parent child =
     let source = parent.process_state and target = child.process_state in

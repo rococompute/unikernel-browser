@@ -1,0 +1,56 @@
+(** Guest frame lookup for namespaced processes and demand-fault handling. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool List.
+Import ListNotations.
+Import browser_frames_native.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Local Notation "'raw' f" := (Native.Call_callback f tt) (at level 8).
+Local Abbreviation get := Native.Call_callback.
+Definition page_base addr := PrimInt63.land addr (PrimInt63.lxor 4095 9223372036854775807).
+Definition in_window addr lo hi := PrimInt63.lesb lo addr && PrimInt63.ltsb addr hi.
+Definition demand_page (fetch : proc -> word -> word) (guard : proc -> word -> bool) (member : proc -> bool) (restricted : proc -> word -> bool)
+    p addr := Native.Export (
+  state <- get process_view p ;; root <- get root_of state ;; base <- raw high_base ;;
+  ro <- raw readonly ;;
+  let upper := PrimInt63.lesb base addr in
+  if ro root addr || (upper && guard p addr) then Native.Bind (get fault tt) Native.Throw else
+  frame <-! fetch p addr ;;
+  if upper && member p && restricted p addr then
+    frames <- Native.Vector_of_list [(page_base addr,frame)] ;;
+    set <- raw protect ;;
+    if set root frames false then Native.Return frame else Native.Bind (get fault tt) Native.Throw
+  else Native.Return frame).
+Definition private_frame (snapshot : proc -> bool) (fetch : proc -> word -> word) p addr :=
+  Native.Export (state <- get process_view p ;;
+  if snapshot p then
+    win <- get window_of state ;; hi <- get high_of state ;;
+    match win, hi with
+    | Some w, Some h =>
+      lo <- get low w ;; stop <- get top w ;;
+      if in_window addr lo stop then d <- get delta w ;; Native.Return (Some (PrimInt63.add addr d)) else
+      space <- get high_state h ;; table <- get resident space ;;
+      existing <- Native.Table_find_opt table addr ;;
+      match existing with
+      | Some _ => Native.Return existing
+      | None =>
+        root <- get root_of state ;; lookup <- raw low_snapshot ;;
+        cached <-! lookup root addr ;;
+        candidate <- (if negb (PrimInt63.eqb cached 0) then Native.Return (Some cached) else
+          allowed <- raw inherit ;;
+          if allowed root addr then inherited <- get parent space ;;
+            match inherited with Some t => Native.Table_find_opt t addr | None => Native.Return None end
+          else Native.Return None) ;;
+        match candidate with None => Native.Return None | Some f =>
+          test <- raw matches ;; if test root addr f then
+            frame <-! fetch p addr ;; Native.Return (Some frame)
+          else Native.Return None end end
+    | _, _ => Native.Return None end
+  else Native.Return None).
+Definition main := (demand_page,private_frame).
+Verification Properties "window_excludes_upper_edge; page_alignment" Invariants "window_below_low" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

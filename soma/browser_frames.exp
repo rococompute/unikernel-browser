@@ -1,0 +1,7 @@
+Theorem window_excludes_upper_edge : in_window 8192 4096 8192 = false.
+Proof. reflexivity. Qed.
+Theorem page_alignment : (page_base 8191,page_base 8192) = (4096,8192).
+Proof. reflexivity. Qed.
+Theorem window_below_low : forall addr lo hi, PrimInt63.lesb lo addr = false ->
+  in_window addr lo hi = false.
+Proof. intros. unfold in_window. now rewrite H. Qed.
