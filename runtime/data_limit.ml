@@ -48,7 +48,6 @@ module Browser_data = struct
   let checked_end lo length = match Browser_views.checked_end lo length with
     | None -> raise (Vfs.Err 22)
     | Some stop -> stop
-  let charged prot = prot land 6 = 2
   let cut = Browser_spans.cut Address.empty Address.add Address.remove sort prior starting_between
   let remove spans lo hi = cut spans lo hi (fun _ -> [])
   let writable p addr = matches (get p).vm.spans addr (fun s -> s.charged)
@@ -258,53 +257,19 @@ module Browser_data = struct
       let delta spans = if finite && spans != old then spans.charged_bytes - old.charged_bytes else 0 in
       let fits_delta delta = delta <= 0 || not finite ||
         fits state (old.charged_bytes + heap th.proc) delta in
-      let commit delta update =
-        if not (fits_delta delta) then ret (-12)
-        else Lwt.map (fun rc ->
-          if rc >= 0 then vm.spans <- update rc;
-          rc) (fallback th nr) in
-      match nr with
-      | 214 ->
-        let current = th.proc.process_state.Process.proc_brk in
-        if a 0 > max_int-4095 || not (fits_delta (up (a 0) - up current)) then ret current
-        else fallback th nr
-      | 222 ->
-        let addr = a 0 and len = checked_end 0 (a 1) in
-        let fixed = a 3 land 0x100010 <> 0 in
-        let eligible = a 3 land 3 = 2 && a 3 land 0x100 = 0 in
-        let stack_reservation = a 3 = 0x20022 && a 2 = 0 in
-        let data = eligible && charged (a 2) in
-        let rest = if fixed then remove old addr (checked_end addr len) else old in
-        commit ((if data then len else 0) + delta rest) (fun result ->
-          let hi = result+len in
-          if eligible && a 3 land 32 <> 0 then forget_inheritance th.proc result hi;
-          if eligible && a 3 land 32 <> 0 && result >= Mem.lo && hi <= !Mem.hi then
-            Guest.memset result 0 len;
-          if fixed then remove_views th.proc addr (addr+len);
-          let rest = if fixed && result = addr then rest else remove old result hi in
-          let stack_guard = stack_reservation && result >= Guest.high_base in
-          if eligible then add_span {lo=result; hi; charged=data; readonly=false; stack_guard} rest else rest)
-      | 215 ->
-        let lo = down (a 0) in
-        let rest = remove old lo (checked_end lo (a 1)) in
-        commit 0 (fun _ ->
-          let hi = checked_end lo (a 1) in
-          forget_inheritance th.proc lo hi; remove_views th.proc lo hi; rest)
-      | 226 ->
-        if a 1 = 0 then fallback th nr else
-        let updated = cut old (a 0) (checked_end (a 0) (a 1))
-            (fun s -> [{s with charged=charged (a 2); readonly=a 2 = 1; stack_guard=s.stack_guard && a 2 = 0}]) in
-        commit (delta updated) (fun _ -> updated)
-      | _ -> (* mremap needs one mapping with the same attributes throughout. *)
-        let addr = a 0 and old_end = checked_end (a 0) (a 1) and len = checked_end 0 (a 2) in
-        let parts = overlaps old addr old_end in
-        match parts with
-        | [] -> fallback th nr
-        | [s] when s.lo <= addr && s.hi >= old_end ->
-          let rest = remove old addr old_end in
-          commit (if s.charged then len-(old_end-addr) else 0)
-            (fun result -> add_span {s with lo=result;hi=result+len} rest)
-        | _ -> ret (-14))
+      let ops : spans Browser_spans.mapping_ops = {
+        register = a; checked_stop = checked_end; round_down = down; round_up = up;
+        current_break = (fun () -> th.proc.process_state.Process.proc_brk);
+        memory_low = Mem.lo; memory_high = (fun () -> !Mem.hi); high_base = Guest.high_base;
+        remove_range = remove; insert_range = add_span; cut_range = cut; overlapping = overlaps;
+        charge_delta = delta; fits_delta;
+        forget_range = forget_inheritance th.proc;
+        clear_range = (fun addr size -> Guest.memset addr 0 size);
+        remove_views = remove_views th.proc;
+        publish = (fun spans -> vm.spans <- spans);
+        fallback = (fun () -> fallback th nr)
+      } in
+      Browser_spans.mapping ops old nr)
 
   let handle fallback th nr = match nr with
     | 163 | 164 when reg th 0 = 2 -> limit_call th nr

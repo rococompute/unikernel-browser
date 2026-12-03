@@ -1,3 +1,4 @@
+From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool.
 Import ListNotations.
@@ -72,6 +73,92 @@ Definition cut ranges l h middle :=
       Spans (Disjoint updated) total end end.
 End Index.
 
-Definition main := (@of_list, @overlaps, @add_span, @matches, @cut).
+Section Mapping.
+Context {S : Type}.
+Record mapping_ops := MappingOps {
+  register : word -> word;
+  checked_stop : word -> word -> word;
+  round_up : word -> word;
+  round_down : word -> word;
+  current_break : unit -> word;
+  memory_low : word;
+  memory_high : unit -> word;
+  high_base : word;
+  remove_range : S -> word -> word -> S;
+  insert_range : span -> S -> S;
+  cut_range : S -> word -> word -> (span -> list span) -> S;
+  overlapping : S -> word -> word -> list span;
+  charge_delta : S -> word;
+  fits_delta : word -> bool;
+  forget_range : word -> word -> unit;
+  clear_range : word -> word -> unit;
+  remove_views : word -> word -> unit;
+  publish : S -> unit;
+  fallback : unit -> promise word
+}.
+Local Open Scope uint63_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Definition base ops := Native.Invoke (fallback ops) Native.Return.
+Definition publish_result ops (update : word -> Native.program S) rc :=
+  if lt rc 0 then Native.Return rc else
+  next <- update rc ;; _ <-! publish ops next ;; Native.Return rc.
+Definition commit ops delta (update : word -> Native.program S) :=
+  if negb (fits_delta ops delta) then Native.Promise_return (sub 0 12) else
+  Native.Promise_map (fallback ops) (fun rc => Native.Export (publish_result ops update rc)).
+Definition masked flags bits expected := PrimInt63.eqb (PrimInt63.land flags bits) expected.
+Definition charge_prot prot := masked prot 6 2.
+Definition map_new ops old :=
+  let a := register ops in let addr := a 0 in let len := checked_stop ops 0 (a 1) in
+  let fixed := negb (masked (a 3) 0x100010 0) in
+  let eligible := masked (a 3) 3 2 && masked (a 3) 256 0 in
+  let stack := PrimInt63.eqb (a 3) 0x20022 && PrimInt63.eqb (a 2) 0 in
+  let data := eligible && charge_prot (a 2) in
+  let rest := if fixed then remove_range ops old addr (checked_stop ops addr len) else old in
+  commit ops (add (if data then len else 0) (charge_delta ops rest)) (fun result =>
+    let stop := add result len in
+    let anonymous := fun _ : unit => eligible && negb (masked (a 3) 32 0) in
+    _ <- (if anonymous tt then Native.Invoke (fun _ => forget_range ops result stop) Native.Return else Native.Return tt) ;;
+    _ <- (if anonymous tt && le (memory_low ops) result && le stop (memory_high ops tt)
+          then Native.Invoke (fun _ => clear_range ops result len) Native.Return else Native.Return tt) ;;
+    _ <- (if fixed then Native.Invoke (fun _ => remove_views ops addr (add addr len)) Native.Return else Native.Return tt) ;;
+    let remaining := if fixed && PrimInt63.eqb result addr then rest else remove_range ops old result stop in
+    Native.Return (if eligible then insert_range ops
+      (Span result stop data false (stack && le (high_base ops) result)) remaining else remaining)).
+Definition map_remove ops old :=
+  let a := register ops in let first := round_down ops (a 0) in
+  let rest := remove_range ops old first (checked_stop ops first (a 1)) in
+  commit ops 0 (fun _ =>
+    let last := checked_stop ops first (a 1) in
+    _ <-! forget_range ops first last ;; _ <-! remove_views ops first last ;; Native.Return rest).
+Definition map_protect ops old :=
+  let a := register ops in if PrimInt63.eqb (a 1) 0 then base ops else
+  let updated := cut_range ops old (a 0) (checked_stop ops (a 0) (a 1)) (fun s =>
+    [Span (lo s) (hi s) (charge_prot (a 2)) (PrimInt63.eqb (a 2) 1)
+      (stack_guard s && PrimInt63.eqb (a 2) 0)]) in
+  commit ops (charge_delta ops updated) (fun _ => Native.Return updated).
+Definition map_remap ops old :=
+  let a := register ops in let addr := a 0 in
+  let old_end := checked_stop ops (a 0) (a 1) in let len := checked_stop ops 0 (a 2) in
+  match overlapping ops old addr old_end with
+  | [] => base ops
+  | [s] => if le (lo s) addr && le old_end (hi s) then
+      let rest := remove_range ops old addr old_end in
+      commit ops (if charged s then sub len (sub old_end addr) else 0)
+        (fun result => Native.Return (insert_range ops (bounds s result (add result len)) rest))
+    else Native.Promise_return (sub 0 14)
+  | _ => Native.Promise_return (sub 0 14) end.
+Definition mapping ops old nr := Native.Export (
+  if PrimInt63.eqb nr 214 then
+    let current := current_break ops tt in let addr := register ops 0 in
+    if lt 4611686018427383808 addr || negb (fits_delta ops (sub (round_up ops addr) (round_up ops current)))
+    then Native.Promise_return current else base ops
+  else if PrimInt63.eqb nr 222 then map_new ops old
+  else if PrimInt63.eqb nr 215 then map_remove ops old
+  else if PrimInt63.eqb nr 226 then map_protect ops old else map_remap ops old).
+End Mapping.
+Definition main := (@of_list, @overlaps, @add_span, @matches, @cut, @mapping).
 Verification Properties "uncharged_contributes_zero; cutting_middle_preserves_edges"
-  Invariants "equal_starts_preserve_order" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+  Invariants "equal_starts_preserve_order; failed_mapping_preserves_spans" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

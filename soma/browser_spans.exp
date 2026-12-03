@@ -12,3 +12,7 @@ Theorem equal_starts_preserve_order : forall guard,
   let b := Span 0%uint63 8%uint63 false true false in
   entries (of_list tt (fun _ _ t => t) (fun items => items) [a;b]) = Overlapping [a;b].
 Proof. reflexivity. Qed.
+
+Theorem failed_mapping_preserves_spans : forall (S : Type) ops update rc,
+  lt rc 0%uint63 = true -> @publish_result S ops update rc = Native.Return rc.
+Proof. intros. unfold publish_result. now rewrite H. Qed.
