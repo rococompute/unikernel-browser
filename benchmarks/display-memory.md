@@ -359,3 +359,18 @@ Both comparisons meet the target of median elapsed time and peak footprint at mo
 ### Work before the first verified frame
 
 In 30 instrumented launches of the released scheduler, the fastest ten screenshots had a median time of 350.6 ms and the slowest ten had a median of 504.1 ms. A Chromium child (guest PID 74) made a median of zero `gettimeofday` calls before frame verification in the faster group and 1,074.5 in the slower group. Its median futex call count rose from 16 to 813. The browser process also made more `recvmsg` calls (2,404 to 3,378.5). The guest spent only 1.3 ms longer in synchronous dispatch for the child's clock reads. These counts identify additional activity before the frame appears. They do not establish which work delayed the frame. Each timing includes the cost of instrumentation. The [per-launch measurements](screenshot-syscalls.csv) preserve the run order.
+
+### Unix socket copies and terminal output on the elapsed-time scheduler
+
+At `f9db913`, the browser guest gathers each outgoing Unix packet into one buffer and scatters received bytes directly from the queued payload. The runtime test covers multiple vectors, empty vectors, peeking and partial stream reads. Ordinary ASCII terminal output uses cached one-byte strings for printable cells. The original parser handles incomplete UTF-8 sequences, escape sequences and other non-ASCII input.
+
+In a first comparison with both I/O changes, 15 verified screenshot timings per case gave 383.4 ms against 400.6 ms on the preceding release and 342.6 ms on preloaded Apple Container. A second comparison, with 16 timings and three separate footprint measurements per workload and case, gave screenshot medians of 376.3, 402.0 and 365.8 ms respectively. The prototype used the existing ASCII writer experiment. The final build also checks for a pending UTF-8 sequence before using the ASCII path.
+
+| Platform | Verified screenshot | Peak footprint | Headless DOM | Peak footprint |
+|---|---:|---:|---:|---:|
+| Kykeon, preceding release | 364.6 ms | 627.3 MiB | 472.6 ms | 575.4 MiB |
+| Kykeon, updated I/O | 366.5 ms | 609.0 MiB | 414.3 ms | 555.3 MiB |
+| Apple Container, preloaded | 345.0 ms | 991.2 MiB | 453.7 ms | 979.8 MiB |
+| Apple Container, fresh VM | 730.6 ms | 687.5 MiB | 882.4 ms | 687.7 MiB |
+
+All 164 launches passed in the final four-way comparison, with 20 screenshot timings, 15 DOM timings and three separate footprint measurements per workload and platform. The final build used less peak memory and completed headless DOM sooner than the preceding release. The earlier screenshot improvement did not repeat in this batch. Against preloaded Apple Container the screenshot took 6.2% longer, headless DOM completed 8.7% sooner, and peak footprints were 38.6% and 43.3% lower. The screenshot needs another 18.0 ms to reach 101% of this Apple baseline. The CSV includes all 323 measurements under `combined-`, `iorepeat-` and `iofinal-`.
