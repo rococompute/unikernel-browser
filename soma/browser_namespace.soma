@@ -359,8 +359,52 @@ Definition snapshot_mappings ops low high wl wh ranges heap_start heap_stop :=
         _ <-* visit start size ;; Native.Return (Native.Continue (add start size)) end) low ;;
     _ <-* walk_maps visit ranges ;; visit heap_start (sub heap_stop heap_start)).
 
-Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan, run_capability, @wait_attempt, delegates, control_io, mmap_action_for, shared_file_access, protection_for, snapshot_one, snapshot_mappings).
+Inductive namespace_node := RootGroups | PidNode | UserNode.
+Inductive entry_action :=
+| EntryError (errno : word) | HeldProc | EmptyRoot | OpenFdDir | StatFdEntry
+| HostStack | HostFork | FreshNamespace (new_pid : bool)
+| InspectNode (name : string) (node : namespace_node) | StatTask | Capabilities
+| SharedHostFile | ExecSelf | AllocateFile | BaseCall | MemberCall.
+Definition path_syscall nr := one_of nr [48;56;78;79]%uint63.
+Definition sealed_path nr path (dirname : string -> string) := match path with
+  | None => false
+  | Some name => (eq nr 56%uint63 && String.eqb name "/proc/self/fd") ||
+    (eq nr 79%uint63 && (String.eqb name "/proc/self/task" || String.eqb (dirname name) "/proc/self/fd")) end.
+Definition host_entry nr arg limit (self_exe : unit -> bool) :=
+  if eq nr 222%uint63 && eq (arg 0%uint63) 0%uint63 && eq (arg 3%uint63) 1%uint63 &&
+    one_of (arg 2%uint63) [1;3]%uint63 && lt 0%uint63 (arg 1%uint63) && le (arg 1%uint63) limit then SharedHostFile
+  else if eq nr 221%uint63 && self_exe tt then ExecSelf
+  else if eq nr 47%uint63 && eq (arg 1%uint63) 0%uint63 then AllocateFile else BaseCall.
+Definition entry_route nr (arg : word -> word) member rooted limit
+    (raw normalized : unit -> string) (proc_path : unit -> option string) dirname
+    (held_fd_dir cow_allowed self_exe : unit -> bool) (allowed_clone : word -> bool) :=
+  if path_syscall nr && rooted && negb (sealed_path nr (proc_path tt) dirname) then
+    let name := raw tt in
+    if eq nr 56%uint63 && String.eqb name "." && only_flags (arg 2%uint63) 0xa4000%uint63 then HeldProc
+    else if String.eqb name "/" && eq nr 56%uint63 && eq (mask (arg 2%uint63) 3%uint63) 0%uint63 then EmptyRoot
+    else EntryError 2%uint63
+  else if eq nr 221%uint63 && rooted then EntryError 13%uint63
+  else if eq nr 56%uint63 && negb member && eq (mask (arg 2%uint63) 0x600243%uint63) 0%uint63 &&
+    (String.eqb (raw tt) "/proc/self/fd" ||
+     match proc_path tt with Some n => String.eqb n "/proc/self/fd" | None => false end) then OpenFdDir
+  else if eq nr 79%uint63 && negb member && only_flags (arg 3%uint63) 0x800%uint63 && held_fd_dir tt then StatFdEntry
+  else if eq nr 222%uint63 && negb member && eq (arg 0%uint63) 0%uint63 &&
+    eq (arg 2%uint63) 0%uint63 && eq (arg 3%uint63) 0x20022%uint63 then HostStack
+  else if eq nr 220%uint63 && negb member && eq (arg 0%uint63) 0x1200011%uint63 && cow_allowed tt then HostFork
+  else if eq nr 220%uint63 && negb member && allowed_clone (arg 0%uint63) then
+    FreshNamespace (negb (eq (mask (arg 0%uint63) 0x20000000%uint63) 0%uint63))
+  else if one_of nr [48;56;79]%uint63 then
+    let name := normalized tt in
+    if String.eqb name "/proc/self/ns/user" then InspectNode name UserNode
+    else if String.eqb name "/proc/self/ns/pid" then InspectNode name PidNode
+    else if negb member && String.eqb name "/proc/self/setgroups" then InspectNode name RootGroups
+    else if eq nr 79%uint63 && String.eqb name "/proc/self/task" then StatTask
+    else if member then MemberCall else BaseCall
+  else if one_of nr [90;91]%uint63 then Capabilities
+  else if member then MemberCall else host_entry nr arg limit self_exe.
+
+Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan, run_capability, @wait_attempt, delegates, control_io, mmap_action_for, shared_file_access, protection_for, snapshot_one, snapshot_mappings, entry_route).
 
 Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; first_ready_child_selected; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
-  Invariants "unaligned_mapping_rejected; empty_snapshot_skipped; path_descriptor_cannot_back_shared_write"
+  Invariants "unaligned_mapping_rejected; empty_snapshot_skipped; path_descriptor_cannot_back_shared_write; rooted_exec_denied"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

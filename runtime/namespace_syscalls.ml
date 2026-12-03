@@ -94,12 +94,6 @@ module Browser_credentials = struct
       Some (Vfs.normalize ~cwd raw)
     | _ -> None
 
-  let sealed_path nr proc_fd =
-    match nr, proc_fd with
-    | 56, Some "/proc/self/fd" | 79, Some "/proc/self/task" -> true
-    | 79, Some name when Filename.dirname name = "/proc/self/fd" -> true
-    | _ -> false
-
   let with_reg th index value f =
     let old = reg th index in
     Fun.protect ~finally:(fun () -> set_reg th index old)
@@ -243,50 +237,43 @@ module Browser_credentials = struct
   let dispatch fallback th nr raw normalized proc_fd =
     let a = reg th in
     let member = lookup th.proc in
-    match nr, member with
-    | (48 | 56 | 78 | 79), Some ns when ns.fs.root <> None && not (sealed_path nr (Lazy.force proc_fd)) ->
-      let raw = Lazy.force raw in
-      if nr = 56 && raw = "." && a 2 land (lnot 0xa4000) = 0 then
-        (match get_fd th.proc (s32 (a 0)) with
-         | Some {obj={k=Dirh (node, _); _}; _} when node == Lazy.force proc_dir ->
-           ret (snd (fd_for th "/proc" (a 2) (Dirh (node, ref None))))
-         | _ -> ret (-2))
-      else if raw = "/" && nr = 56 && a 2 land 3 = 0 then
-        ret (snd (fd_for th "/" (a 2) (Dirh (Option.get ns.fs.root, ref None))))
-      else ret (-2)
-    | 221, Some ns when ns.fs.root <> None -> ret (-13)
-    | 56, None when a 2 land (3 lor 0x40 lor 0x200 lor 0x600000) = 0 &&
-        (Lazy.force raw = "/proc/self/fd" || Lazy.force proc_fd = Some "/proc/self/fd") ->
-      open_fd_directory th (a 2)
-    | 79, None when a 3 land (lnot 0x800) = 0 &&
-        (match get_fd th.proc (s32 (a 0)) with
-         | Some {obj={k=Dirh _; opath="/proc/self/fd"; _}; _} -> true
-         | _ -> false) ->
+    let held_fd_dir () = match get_fd th.proc (s32 (a 0)) with
+      | Some {obj={k=Dirh _; opath="/proc/self/fd"; _}; _} -> true | _ -> false in
+    let cow_allowed () = Clone.cow_allowed (clone_effects.Clone.cow_state th.proc) in
+    let rooted = match member with Some ns -> ns.fs.root <> None | None -> false in
+    match Browser_namespace.entry_route nr a (member <> None) rooted (!Mem.hi - Mem.lo)
+            (fun () -> Lazy.force raw) (fun () -> Lazy.force normalized) (fun () -> Lazy.force proc_fd)
+            Filename.dirname held_fd_dir cow_allowed (fun () -> Guest.cstring (a 0) = "/proc/self/exe")
+            allowed_clone with
+    | EntryError errno -> ret (-errno)
+    | HeldProc ->
+      (match get_fd th.proc (s32 (a 0)) with
+       | Some {obj={k=Dirh (node, _); _}; _} when node == Lazy.force proc_dir ->
+         ret (snd (fd_for th "/proc" (a 2) (Dirh (node, ref None))))
+       | _ -> ret (-2))
+    | EmptyRoot ->
+      let root = Option.get (Option.get member).fs.root in
+      ret (snd (fd_for th "/" (a 2) (Dirh (root, ref None))))
+    | OpenFdDir -> open_fd_directory th (a 2)
+    | StatFdEntry ->
       let name = Lazy.force raw in
       (match int_of_string_opt name with
        | Some fd when fd >= 0 && string_of_int fd = name ->
          if get_fd th.proc fd = None then ret (-2)
          else with_reg th 0 fd (fun () -> with_reg th 1 (a 2) (fun () -> fallback th 80))
        | _ -> fallback th nr)
-    (* libc reserves private anonymous thread stacks with MAP_STACK, then
-       enables the usable part with mprotect. Allocate pages on first use. *)
-    | 222, None when a 0 = 0 && a 2 = 0 && a 3 = 0x20022 ->
-      ret (Browser_data.reserve_high th.proc (a 1))
-    | 220, None when a 0 = 0x1200011 && Clone.cow_allowed (clone_effects.Clone.cow_state th.proc) ->
-      fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4)
-    | 220, None when allowed_clone (a 0) ->
-      let ns = fresh ~pid_admin:(a 0 land pid_flag <> 0) 1 1000 1000 false in
-      Lwt.with_value pending (Some (th.proc, ns, a 0 land pid_flag <> 0)) (fun () ->
-        if Clone.cow_allowed (clone_effects.Clone.cow_state th.proc) then
-          fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4)
+    | HostStack -> ret (Browser_data.reserve_high th.proc (a 1))
+    | HostFork -> fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4)
+    | FreshNamespace new_pid ->
+      let ns = fresh ~pid_admin:new_pid 1 1000 1000 false in
+      Lwt.with_value pending (Some (th.proc, ns, new_pid)) (fun () ->
+        if cow_allowed () then fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4)
         else fallback th nr)
-    | (48 | 56 | 79), _ when List.mem (Lazy.force normalized) ["/proc/self/ns/user"; "/proc/self/ns/pid"] ||
-        (member = None && Lazy.force normalized = "/proc/self/setgroups") ->
-      let name = Lazy.force normalized in
-      let node = if name = "/proc/self/setgroups" then Lazy.force root_groups
-        else if name = "/proc/self/ns/pid" then
-          (match (ids th.proc).space with Some space -> space.node | None -> Lazy.force boot_pid_ns)
-        else match member with Some ns -> ns.identity | None -> Lazy.force initial in
+    | InspectNode (name, kind) ->
+      let node = match kind with
+        | RootGroups -> Lazy.force root_groups
+        | PidNode -> (match (ids th.proc).space with Some space -> space.node | None -> Lazy.force boot_pid_ns)
+        | UserNode -> (match member with Some ns -> ns.identity | None -> Lazy.force initial) in
       (match nr with
        | 48 -> ret (if a 2 land 3 = 0 then 0 else -13)
        | 56 when a 2 land 3 = 0 -> ret (snd (fd_for th name (a 2) (Reg node)))
@@ -298,16 +285,13 @@ module Browser_credentials = struct
          Guest.set_u32 (buf + 16) node.mode;
          Guest.set_u32 (buf + 20) 1;
          Guest.set_u64 (buf + 48) (Vfs.size node); ret 0)
-    | 79, _ when Lazy.force normalized = "/proc/self/task" ->
+    | StatTask ->
         let buf = a 2 in
         Guest.memset buf 0 128;
         Guest.set_u32 (buf + 16) 0o40555;
         Guest.set_u32 (buf + 20) (2 + threads th.proc); ret 0
-    | (90 | 91), _ -> ret (capability th member nr)
-    (* libc reserves private anonymous thread stacks with MAP_STACK, then
-       enables the usable part with mprotect. Allocate pages on first use. *)
-    | 222, None when a 0 = 0 && a 3 = 1 && List.mem (a 2) [1;3] &&
-                     a 1 > 0 && a 1 <= !Mem.hi - Mem.lo ->
+    | Capabilities -> ret (capability th member nr)
+    | SharedHostFile ->
       (match get_fd th.proc (a 4) with
        | Some {obj={k=Reg n;fl;_};_} when fl land 3 <> 1 ->
          if a 2 = 3 && fl land 3 <> 2 then ret (-13) else
@@ -315,11 +299,11 @@ module Browser_credentials = struct
           | Some backing -> ret (Browser_data.file_view th.proc backing (a 1) (a 2 = 3))
           | None -> fallback th nr)
        | _ -> fallback th nr)
-    | 221, None when Guest.cstring (a 0) = "/proc/self/exe" ->
+    | ExecSelf ->
       let exe = th.proc.process_state.Process.proc_exe in
       if exe = "" then ret (-2) else
         do_execve th exe (Guest.cstring_array (a 1)) (Guest.cstring_array (a 2))
-    | 47, None when a 1 = 0 ->
+    | AllocateFile ->
       (* In-memory files have a dense byte buffer. An existing extent
          already satisfies mode-zero fallocate without writing any bytes. *)
       (match get_fd th.proc (a 0) with
@@ -327,8 +311,9 @@ module Browser_credentials = struct
          when (fl land 3 = 1 || fl land 3 = 2) && fl land 0x200000 = 0 &&
               allocated_file_range th.ctx file.size -> ret 0
        | _ -> fallback th nr)
-    | _, None -> fallback th nr
-    | _, Some ns ->
+    | BaseCall -> fallback th nr
+    | MemberCall ->
+      let ns = Option.get member in
       (* Dispatch namespaced operations explicitly. The base kernel assumes
          a single UID and cannot enforce these credentials on its own. *)
       match nr with
