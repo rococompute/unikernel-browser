@@ -156,22 +156,22 @@ module Browser_credentials = struct
     let high = Option.get target.Process.proc_hvm in
     let window = Option.get target.Process.proc_gspace in
     let shared = Hashtbl.create 64 in
-    let snapshot page =
-      if (page < window.Guest.lo || page >= window.Guest.hi) &&
-         not (Hashtbl.mem high.high_state.Memory.space_pages page || Hashtbl.mem shared page) then
-        let prior = if page < !Mem.hi then None else match source.Process.proc_hvm with
-          | Some h -> Option.bind h.high_state.Memory.space_parent_pages (fun t -> Hashtbl.find_opt t page)
-          | None -> None in
-        match snapshot_page source.Process.proc_space target.Process.proc_space page
-                (Option.value ~default:0 prior) with
-        | -1 -> raise Guest.Fault
-        | frame when frame > 0 ->
-          if page >= !Mem.hi then Hashtbl.add shared page frame
-        | _ ->
-        ignore (hvm_page child page);
-        if not (clone_page_attrs source.Process.proc_space target.Process.proc_space page)
-        then raise Guest.Fault
-      in
+    let ops = Browser_namespace.{
+      resident_or_shared = (fun page ->
+        Hashtbl.mem high.high_state.Memory.space_pages page || Hashtbl.mem shared page);
+      parent_frame = (fun page -> Option.value ~default:0
+        (Option.bind source.Process.proc_hvm (fun h -> Option.bind h.high_state.Memory.space_parent_pages
+          (fun t -> Hashtbl.find_opt t page))));
+      take_snapshot = snapshot_page source.Process.proc_space target.Process.proc_space;
+      remember_shared = Hashtbl.add shared;
+      demand_child = (fun page -> ignore (hvm_page child page));
+      clone_attrs = clone_page_attrs source.Process.proc_space target.Process.proc_space;
+      guest_fault = (fun () -> raise Guest.Fault);
+      has_private = (fun () -> Hashtbl.length high.high_state.Memory.space_pages > 0);
+      native_run = snapshot_run source.Process.proc_space target.Process.proc_space;
+      next_inherited = low_run source.Process.proc_space
+    } in
+    let snapshot = Browser_namespace.snapshot_one ops !Mem.hi window.Guest.lo window.Guest.hi in
     Option.iter (fun pages -> Hashtbl.iter (fun page _ -> snapshot page) pages)
       high.high_state.Memory.space_parent_pages;
     if Members.mem snapshotted parent then
@@ -180,29 +180,8 @@ module Browser_credentials = struct
           if Guest_abi_bindings.Guest_abi_native.may_inherit source.Process.proc_space page then snapshot page)
           inherited) h.high_state.Memory.space_parent_pages)
         source.Process.proc_hvm;
-    let rec run first stop =
-      if first < stop then
-        if Hashtbl.length high.high_state.Memory.space_pages > 0 then
-          for i = 0 to (stop-first)/4096-1 do snapshot (first+i*4096) done
-        else begin
-          let next = snapshot_run source.Process.proc_space target.Process.proc_space first stop in
-          if next < 0 then raise Guest.Fault;
-          if next < stop then begin snapshot next; run (next+4096) stop end
-        end in
-    let range (start,size) =
-      match Browser_namespace.snapshot_plan Mem.lo !Mem.hi window.Guest.lo window.Guest.hi start size with
-      | SkipRange -> ()
-      | PageWalk (first,stop) ->
-        for i = 0 to (stop-first)/4096-1 do snapshot (first+i*4096) done
-      | SingleRun (first,stop) -> run first stop
-      | SplitRun (first,left_stop,right_start,stop) -> run first left_stop; run right_start stop in
-    let rec inherited cursor =
-      match low_run source.Process.proc_space cursor with
-      | None -> ()
-      | Some (start,size) -> range (start,size); inherited (start+size) in
-    inherited Mem.lo;
-    List.iter range source.Process.proc_maps;
-    range (source.Process.proc_brk_lo,source.Process.proc_brk-source.Process.proc_brk_lo);
+    Browser_namespace.snapshot_mappings ops Mem.lo !Mem.hi window.Guest.lo window.Guest.hi
+      source.Process.proc_maps source.Process.proc_brk_lo source.Process.proc_brk;
     let shared_count = low_count target.Process.proc_space + Hashtbl.length shared in
     high.high_state <- {high.high_state with Memory.space_parent_pages=
       (if shared_count = 0 then None else Some shared)};

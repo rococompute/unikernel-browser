@@ -298,7 +298,68 @@ Definition protection_for addr size prot high limit (owned readonly snapshot : u
     snapshot tt then PrivateFrames
   else if owned tt then BaseProtection else DenyProtection.
 
-Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan, run_capability, @wait_attempt, delegates, control_io, mmap_action_for, shared_file_access, protection_for).
+Record snapshot_ops := SnapshotOps {
+  resident_or_shared : word -> bool;
+  parent_frame : word -> word;
+  take_snapshot : word -> word -> word;
+  remember_shared : word -> word -> unit;
+  demand_child : word -> unit;
+  clone_attrs : word -> bool;
+  guest_fault : unit -> unit;
+  has_private : unit -> bool;
+  native_run : word -> word -> word;
+  next_inherited : word -> option (word * word)
+}.
+Local Notation "x <-* p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "x <-! effect ;; next" := (Native.Invoke (fun _ => effect) (fun x => next))
+  (at level 100, effect at next level, right associativity).
+Definition take_page ops high wl wh page : Native.program unit :=
+  if (le wl page && lt page wh) || resident_or_shared ops page then Native.Return tt else
+  let prior := if lt page high then 0%uint63 else parent_frame ops page in
+  frame <-! take_snapshot ops page prior ;;
+  if eq frame (sub 0%uint63 1%uint63) then Native.Invoke (guest_fault ops) Native.Return
+  else if lt 0%uint63 frame then
+    if le high page then Native.Invoke (fun _ => remember_shared ops page frame) Native.Return else Native.Return tt
+  else _ <-! demand_child ops page ;;
+    copied <-! clone_attrs ops page ;;
+    if copied then Native.Return tt else Native.Invoke (guest_fault ops) Native.Return.
+Definition snapshot_one ops high wl wh page := Native.Export (take_page ops high wl wh page).
+Definition page_walk (visit : word -> Native.program unit) first stop :=
+  Native.Loop (fun page =>
+    if le 4096%uint63 (sub stop page) then
+      _ <-* visit page ;; Native.Return (Native.Continue (add page 4096%uint63))
+    else Native.Return (Native.Finish tt)) first.
+Definition walk_run ops visit first stop :=
+  Native.Loop (fun page => if lt page stop then
+    if has_private ops tt then
+      _ <-* page_walk visit page stop ;; Native.Return (Native.Finish tt)
+    else next <-! native_run ops page stop ;;
+      if lt next 0%uint63 then _ <-! guest_fault ops tt ;; Native.Return (Native.Finish tt)
+      else if lt next stop then _ <-* visit next ;; Native.Return (Native.Continue (add next 4096%uint63))
+      else Native.Return (Native.Finish tt)
+    else Native.Return (Native.Finish tt)) first.
+Definition walk_range ops low high wl wh start size :=
+  let visit := take_page ops high wl wh in
+  let run := walk_run ops visit in
+  match snapshot_plan low high wl wh start size with
+  | SkipRange => Native.Return tt
+  | PageWalk first stop => page_walk visit first stop
+  | SingleRun first stop => run first stop
+  | SplitRun first left_end right_start stop => _ <-* run first left_end ;; run right_start stop end.
+Fixpoint walk_maps (visit : word -> word -> Native.program unit) (ranges : list (word * word)) : Native.program unit :=
+  match ranges with
+  | [] => Native.Return tt
+  | (start,size)::rest => _ <-* visit start size ;; walk_maps visit rest end.
+Definition snapshot_mappings ops low high wl wh ranges heap_start heap_stop :=
+  let visit := walk_range ops low high wl wh in Native.Export (
+    _ <-* Native.Loop (fun cursor =>
+      entry <-! next_inherited ops cursor ;;
+      match entry with None => Native.Return (Native.Finish tt) | Some (start,size) =>
+        _ <-* visit start size ;; Native.Return (Native.Continue (add start size)) end) low ;;
+    _ <-* walk_maps visit ranges ;; visit heap_start (sub heap_stop heap_start)).
+
+Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan, run_capability, @wait_attempt, delegates, control_io, mmap_action_for, shared_file_access, protection_for, snapshot_one, snapshot_mappings).
 
 Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; first_ready_child_selected; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
   Invariants "unaligned_mapping_rejected; empty_snapshot_skipped; path_descriptor_cannot_back_shared_write"
