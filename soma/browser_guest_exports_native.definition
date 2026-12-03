@@ -1,0 +1,96 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type ops (S : Type) := "intrinsics".
+OCaml Native External Type store (B : Type; C : Type) := "storage".
+OCaml Native External Type walk (S : Type; K : Type) := "traversal".
+OCaml Native External Type job (B : Type; C : Type) := "work".
+OCaml Native External Value checked : word -> word -> word := "Browser_guest_access.checked".
+OCaml Native External Value single : word := "Browser_guest_access.one".
+OCaml Native External Value four : word := "Browser_guest_access.four".
+OCaml Native External Value eight : word := "Browser_guest_access.eight".
+Module Translate.
+OCaml Native External Value original : forall S : Type, ops S -> S -> word -> word := "xl".
+OCaml Native Static Invoke guarded : forall S : Type, ops S -> S -> word -> word := original
+  With [Argument 0; Argument 1; Call checked [Argument 2; Value single]] AtFullApplication.
+OCaml Native Reexport Value xl := guarded.
+End Translate.
+Module Current.
+OCaml Native External Value original : forall S : Type, ops S -> word -> word := "tr".
+OCaml Native Static Invoke guarded : forall S : Type, ops S -> word -> word := original
+  With [Argument 0; Call checked [Argument 1; Value single]] AtFullApplication.
+OCaml Native Reexport Value tr := guarded.
+End Current.
+Module Pieces.
+OCaml Native External Value original : forall S K : Type, ops S -> word -> word -> K -> (unit -> walk S K) -> walk S K := "pieces_with".
+OCaml Native Static Invoke guarded : forall S K : Type, ops S -> word -> word -> K -> (unit -> walk S K) -> walk S K := original
+  With [Argument 0; Call checked [Argument 1; Argument 2]; Argument 2; Argument 3; Argument 4] AtFullApplication.
+OCaml Native Reexport Value pieces_with := guarded.
+End Pieces.
+Module Length.
+OCaml Native External Value original : forall S K : Type, ops S -> word -> word -> (word -> walk S K) -> walk S K := "strlen_with".
+OCaml Native Static Invoke guarded : forall S K : Type, ops S -> word -> word -> (word -> walk S K) -> walk S K := original
+  With [Argument 0; Call checked [Argument 1; Value single]; Argument 2; Argument 3] AtFullApplication.
+OCaml Native Reexport Value strlen_with := guarded.
+End Length.
+Module Peek.
+OCaml Native External Value original : forall S B C : Type, ops S -> word -> word -> (string -> job B C) -> job B C := "peek".
+OCaml Native Static Invoke guarded : forall S B C : Type, ops S -> word -> word -> (string -> job B C) -> job B C := original
+  With [Argument 0; Call checked [Argument 1; Argument 2]; Argument 2; Argument 3] AtFullApplication.
+OCaml Native Reexport Value peek := guarded.
+End Peek.
+Module Get.
+OCaml Native External Value original : forall S B C : Type, ops S -> word -> (word -> job B C) -> job B C := "get_u64".
+OCaml Native Static Invoke guarded : forall S B C : Type, ops S -> word -> (word -> job B C) -> job B C := original
+  With [Argument 0; Call checked [Argument 1; Value eight]; Argument 2] AtFullApplication.
+OCaml Native Reexport Value get_u64 := guarded.
+End Get.
+Module Read64.
+OCaml Native External Value original : forall S B C : Type, ops S -> store B C -> word -> word := "public_get64".
+OCaml Native Static Invoke guarded : forall S B C : Type, ops S -> store B C -> word -> word := original
+  With [Argument 0; Argument 1; Call checked [Argument 2; Value eight]] AtFullApplication.
+OCaml Native Reexport Value public_get64 := guarded.
+End Read64.
+Module Read32.
+OCaml Native External Value original : forall S B C : Type, ops S -> store B C -> word -> word := "public_get32".
+OCaml Native Static Invoke guarded : forall S B C : Type, ops S -> store B C -> word -> word := original
+  With [Argument 0; Argument 1; Call checked [Argument 2; Value four]] AtFullApplication.
+OCaml Native Reexport Value public_get32 := guarded.
+End Read32.
+Module Write64.
+OCaml Native External Value original : forall S B C : Type, ops S -> store B C -> word -> word -> unit := "public_set64".
+OCaml Native Static Invoke guarded : forall S B C : Type, ops S -> store B C -> word -> word -> unit := original
+  With [Argument 0; Argument 1; Call checked [Argument 2; Value eight]; Argument 3] AtFullApplication.
+OCaml Native Reexport Value public_set64 := guarded.
+End Write64.
+Module Write32.
+OCaml Native External Value original : forall S B C : Type, ops S -> store B C -> word -> word -> unit := "public_set32".
+OCaml Native Static Invoke guarded : forall S B C : Type, ops S -> store B C -> word -> word -> unit := original
+  With [Argument 0; Argument 1; Call checked [Argument 2; Value four]; Argument 3] AtFullApplication.
+OCaml Native Reexport Value public_set32 := guarded.
+End Write32.
+Module Move.
+Local Abbreviation mover := (word -> word -> word -> unit).
+OCaml Native External Value original : forall S B C : Type, ops S -> store B C -> mover := "public_memmove".
+OCaml Native External Value move_pages : mover -> mover := "Browser_guest_access.move_pages".
+OCaml Native Static Invoke pages : forall S B C : Type, ops S -> store B C -> mover := move_pages
+  With [Call original [Argument 0; Argument 1]; Argument 2; Argument 3; Argument 4] AtFullApplication.
+OCaml Native Reexport Value public_memmove := pages.
+End Move.
+Module Window.
+Local Abbreviation bound := (word -> word -> word * word).
+OCaml Native External Value previous : bound := "paged_window".
+OCaml Native External Value bounded : bound -> bound := "Browser_guest_access.page_window".
+OCaml Native Static Invoke fast : bound := bounded With [Value previous; Argument 0; Argument 1] AtFullApplication.
+OCaml Native Reexport Value paged_window := fast.
+End Window.
+Module Program.
+OCaml Native External Type effect (A : Type) := "Soma_effect.t".
+Local Abbreviation length_op := (word -> word -> word).
+Local Abbreviation apply K := (K -> word -> word -> word -> effect unit).
+OCaml Native External Value original : forall S K : Type, ops S -> length_op -> apply K -> word -> word -> K -> effect unit := "pieces_program".
+OCaml Native Static Invoke guarded : forall S K : Type, ops S -> length_op -> apply K -> word -> word -> K -> effect unit := original
+  With [Argument 0; Argument 1; Argument 2; Call checked [Argument 3; Argument 4]; Argument 4; Argument 5] AtFullApplication.
+OCaml Native Reexport Value pieces_program := guarded.
+End Program.

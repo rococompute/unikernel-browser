@@ -1,0 +1,105 @@
+--- a/guest_memory.soma
++++ b/guest_memory.soma
+@@ -51,2 +51 @@
+-Definition piece_window {S} native (space : S) position stop :=
+-  if paged native space position then
++Definition paged_window position stop :=
+@@ -57 +56,4 @@
+-    end
++    end.
++Definition piece_window {S} native (space : S) position stop :=
++  if paged native space position then
++    paged_window position stop
+@@ -178,7 +180,14 @@
+-Definition pieces_program {S K} (native : intrinsics S) raw_strlen apply address count (callback : K) :=
+-  Native.loop_then (scalar_transition native raw_strlen apply)
+-    (pieces_with native address count callback (fun _ => Done Memory_unit))
+-    (fun value => match value with
+-      | Memory_unit => Native.Return tt
+-      | _ => Native.Assert_failure "lx/guest_memory_adapter.ml" 11 167
+-      end).
++Definition piece_step {S K} (native : intrinsics S) (space : S)
++    (apply : K -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> Native.program unit)
++    address stop callback position :=
++  if lt position stop then
++    let '(ending,count) := piece_window native space position stop in
++    _ <- apply callback (xl native space position) (sub position address) count ;;
++    Native.Return (Native.Continue ending)
++  else Native.Return (Native.Finish tt).
++Definition pieces_program {S K} (native : intrinsics S) (_raw_strlen : PrimInt63.int -> PrimInt63.int -> PrimInt63.int)
++    (apply : K -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> Native.program unit) address count callback :=
++  match current native tt with
++  | None => _ <- apply callback address zero count ;; Native.Return tt
++  | Some space => Native.Loop (piece_step native space apply address (add address count) callback) address
++  end.
+--- a/guest_memory.exp
++++ b/guest_memory.exp
+@@ -94 +94 @@
+-  unfold piece_window. now rewrite H0, H1.
++  unfold piece_window, paged_window. now rewrite H0, H1.
+@@ -235 +235 @@
+-  unfold piece_window in Window. destruct (paged native space position) eqn:Paged.
++  unfold piece_window, paged_window in Window. destruct (paged native space position) eqn:Paged.
+@@ -370,29 +370,33 @@
+-  assert (NativeTotal.total foreign named piece_loop_post
+-    (w,Native.Loop (scalar_transition native length_primitive apply)
+-      (pieces_with native address count callback (fun _ => Done Memory_unit)))) as Loop.
+-  { unfold pieces_with. destruct (current native tt) as [captured|] eqn:Captured.
+-    - eapply bounded_piece_loop_is_total.
+-      + intros final cb physical offset size [Offset [Size Bound]].
+-        apply callback_total. repeat split; try assumption. rewrite Stop in Bound. lia.
+-      + lia.
+-      + rewrite Stop. lia.
+-    - eapply NativeControl.total_loop_step. cbn [scalar_transition].
+-      eapply (NativeControl.total_bind (before_post:=fun _ _=>True)
+-        (current:=(w,apply callback address zero count))).
+-      + apply callback_total. change (0 <= 0 /\ 0 <= NativeWord.signed count /\
+-          0 + NativeWord.signed count <= NativeWord.signed count). repeat split; lia.
+-      + intros final value _. destruct value. apply NativeTotal.return_is_total.
+-        cbn [NativeControl.loop_resume]. eapply NativeControl.total_loop_finish.
+-        * reflexivity.
+-        * left. reflexivity.
+-      + intros final error _. cbn. right. eexists. reflexivity. }
+-  unfold pieces_program, Native.loop_then.
+-  eapply (NativeControl.total_bind (before_post:=piece_loop_post)
+-    (current:=(w,Native.Loop (scalar_transition native length_primitive apply)
+-      (pieces_with native address count callback (fun _ => Done Memory_unit))))).
+-  - exact Loop.
+-  - intros final value ReturnedValue. unfold piece_loop_post in ReturnedValue.
+-    destruct ReturnedValue as [Equal|[error Equal]].
+-    + inversion Equal; subst value. cbn. apply NativeTotal.return_is_total. left. reflexivity.
+-    + discriminate.
+-  - intros final error _. right. eexists. reflexivity.
++  unfold pieces_program. destruct (current native tt) as [space|].
++  - assert (Loop : forall pos w, 0 <= NativeWord.signed address <= NativeWord.signed pos ->
++        NativeWord.signed pos <= NativeWord.signed (add address count) ->
++        NativeTotal.total foreign named piece_program_post (w,Native.Loop
++          (piece_step native space apply address (add address count) callback) pos)).
++    { refine (well_founded_induction_type (well_founded_ltof _ (fun pos =>
++          Z.to_nat (NativeWord.signed (add address count) - NativeWord.signed pos))) _ _).
++      intros pos IH initial Ordered Upper.
++      destruct (lt pos (add address count)) eqn:Active.
++      - pose proof (proj1 (CheckedWord.signed_lt_spec _ _) Active) as Before.
++        destruct (piece_window native space pos (add address count)) as [ending size] eqn:Window.
++        pose proof (piece_window_is_forward_and_bounded S native space pos (add address count) ending size
++          ltac:(lia) Window) as [Positive [EndPos Enclosed]].
++        eapply NativeControl.total_loop_step. unfold piece_step. rewrite Active,Window.
++        eapply (NativeControl.total_bind (before_post:=fun _ _=>True)
++          (current:=(initial,apply callback (xl native space pos) (sub pos address) size))).
++        + apply callback_total.
++          pose proof (CheckedWord.decode_bounds pos).
++          assert (NativeWord.signed (sub pos address) = NativeWord.signed pos - NativeWord.signed address) as Offset.
++          { unfold sub. apply CheckedWord.decode_sub. unfold CheckedArithmetic.fits, CheckedArithmetic.minimum in *. lia. }
++          rewrite Offset. repeat split; lia.
++        + intros final [] _. apply NativeTotal.return_is_total. cbn [NativeControl.loop_resume].
++          apply (IH ending); [unfold ltof; apply Z2Nat.inj_lt| |]; lia.
++        + intros final error _. right. eexists. reflexivity.
++      - eapply NativeControl.total_loop_finish.
++        + unfold piece_step. now rewrite Active.
++        + left. reflexivity. }
++    apply Loop; lia.
++  - eapply (NativeControl.total_bind (before_post:=fun _ _=>True)
++      (current:=(w,apply callback address zero count))).
++    + apply callback_total. change (0 <= 0 /\ 0 <= NativeWord.signed count /\ 0 + NativeWord.signed count <= NativeWord.signed count). lia.
++    + intros final [] _. apply NativeTotal.return_is_total. left. reflexivity.
++    + intros final error _. right. eexists. reflexivity.

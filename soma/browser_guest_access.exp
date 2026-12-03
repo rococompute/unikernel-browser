@@ -1,0 +1,6 @@
+Theorem copy_splits_at_either_page : chunk_forward 4094 4095 20 = 1.
+Proof. reflexivity. Qed.
+Theorem backward_copy_splits_at_either_page : chunk_back 4097 4096 20 = 1.
+Proof. reflexivity. Qed.
+Theorem empty_window_uses_reference : forall base pos, lt pos pos = false -> page_window base pos pos = base pos pos.
+Proof. intros. unfold page_window. rewrite H. destruct (le 0 pos); reflexivity. Qed.

@@ -1,0 +1,14 @@
+Import browser_guest_exports_native.
+Definition main := (Translate.xl,
+  Current.tr,
+  Pieces.pieces_with,
+  Length.strlen_with,
+  Peek.peek,
+  Get.get_u64,
+  Read64.public_get64,
+  Read32.public_get32,
+  Write64.public_set64,
+  Write32.public_set32,
+  Move.public_memmove,
+  Window.paged_window,Program.pieces_program).
+Verification Properties "" Invariants "" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

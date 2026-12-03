@@ -24,8 +24,8 @@ with (build / "kykeon-build.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     subprocess.run(["rsync", "-a", "--delete", "--exclude=/_build", "--exclude=/dist",
                     "--exclude=/.extract", "--exclude=/.receipts", f"{source}/", f"{tree}/"], check=True)
-    for name in ("el0.patch", "private-frames.patch", "user-cache.patch", "memory-pieces.patch",
-                 "vdso.patch", "page-pieces.patch", "hvt-block-read.patch", "user-memory-zero.patch", "disk-fault.patch", "guest-asid.patch", "ocaml-inline.patch", "guest-read.patch"):
+    for name in ("el0.patch", "private-frames.patch", "user-cache.patch",
+                 "vdso.patch", "hvt-block-read.patch", "user-memory-zero.patch", "disk-fault.patch", "guest-asid.patch", "ocaml-inline.patch", "guest-read.patch"):
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime" / name)],
                        cwd=tree, check=True)
     if args.compact:
@@ -33,7 +33,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))
-    policies = ("browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_vm", "browser_page_lookup", "browser_segment_reader", "browser_fork_ranges", "browser_range_index", "browser_memory", "browser_data_views", "browser_data_calls", "browser_segment", "browser_loader", "browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_userns", "browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall", "browser_guest_read", "browser_disk")
+    policies = ("browser_guest_access", "browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_vm", "browser_page_lookup", "browser_segment_reader", "browser_fork_ranges", "browser_range_index", "browser_memory", "browser_data_views", "browser_data_calls", "browser_segment", "browser_loader", "browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_userns", "browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall", "browser_guest_read", "browser_disk")
     # Derive the browser scheduler from Kykeon's checked action interpreter.
     scheduler = build / "scheduler-source"
     scheduler.mkdir(exist_ok=True)
@@ -191,6 +191,33 @@ with (build / "kykeon-build.lock").open("a") as lock:
     policy.write_text(text.replace(after_cut, (extracted / "browser_allocator_cut.assembly").read_text() + "\n" + after_cut))
     shutil.copy2(base / "prog.mli", policy.with_suffix(".mli"))
 
+    stage(("guest_memory.soma", "guest_memory.exp"), upstream)
+    overlay("guest_memory.patch")
+    memory_policy = extract(scheduler / "guest_memory.soma", "browser_guest_memory")
+    exports = extract(local / "browser_guest_exports.soma", "browser_guest_exports")
+    # Publish each checked adapter directly after its reference implementation.
+    # Later extracted functions in this module must call the checked binding too.
+    successors = {
+        "xl": "tr", "tr": "boundary", "paged_window": "piece_window",
+        "pieces_with": "strlen_with", "strlen_with": "traversal_step",
+        "peek": "poke_sub", "get_u64": "get_u32", "pieces_program": "run_pieces",
+        "public_memmove": "public_strlen", "public_get64": "public_get32",
+        "public_get32": "public_get_i32", "public_set64": "public_set32", "public_set32": "public_poke_ba",
+    }
+    text = (memory_policy / "prog.ml").read_text()
+    manifest = (exports / "native_value_reexports.manifest").read_text().splitlines()
+    for entry in manifest[1:]:
+        fields = shlex.split(entry)
+        next_binding = successors.pop(fields[6])
+        anchor = f"(** val {next_binding} :"
+        if text.count(anchor) != 1:
+            sys.exit(f"Kykeon guest memory publication changed before {next_binding}")
+        text = text.replace(anchor, (exports / fields[4]).read_text() + "\n" + anchor)
+    if successors:
+        sys.exit(f"Missing guest memory adapters: {', '.join(successors)}")
+    (tree / "lx/guest_memory.ml").write_text(text)
+    shutil.copy2(memory_policy / "prog.mli", tree / "lx/guest_memory.mli")
+
     compiled = ["browser_scheduler_bindings", "browser_stack_bindings", "browser_kernel_memory_bindings"]
     for name in policies:
         bindings = name + "_bindings"
@@ -227,7 +254,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
                 products[layout] = layout
         else:
             products = {f"prog.{suffix}": f"{name}.{suffix}" for suffix in ("ml", "mli")}
-        if name in ("browser_pid", "browser_spans", "browser_backing", "browser_elf", "browser_maps", "browser_views", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_namespace", "browser_unix_io", "browser_threads", "browser_frames"):
+        if name in ("browser_guest_access", "browser_pid", "browser_spans", "browser_backing", "browser_elf", "browser_maps", "browser_views", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_namespace", "browser_unix_io", "browser_threads", "browser_frames"):
             products[bindings + ".ml"] = bindings + ".ml"
         if name in ("browser_namespace", "browser_frames", "browser_disk", "browser_syscall", "browser_entry", "browser_ns_frames", "browser_userns", "browser_memory", "browser_segment", "browser_loader"):
             manifest = (extracted / "native_callables.manifest").read_text().splitlines()

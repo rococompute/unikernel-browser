@@ -1,0 +1,38 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import browser_guest_access_native.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation lt := PrimInt63.ltsb.
+Local Abbreviation le := PrimInt63.lesb.
+Local Abbreviation add := PrimInt63.add.
+Local Abbreviation sub := PrimInt63.sub.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Definition checked address size := Native.Export (
+  _ <- Native.Call_callback check_virtual (address,size) ;; Native.Return address).
+Definition one := 1. Definition four := 4. Definition eight := 8.
+Definition in_page address := PrimInt63.land address 4095.
+Definition min a b := if le a b then a else b.
+Definition max a b := if lt a b then b else a.
+Definition backward destination source count := lt source destination && lt (sub destination source) count.
+Definition chunk_back last_dst last_src remaining := min remaining (add 1 (min (in_page last_dst) (in_page last_src))).
+Definition chunk_forward dst src remaining := min remaining (sub 4096 (max (in_page dst) (in_page src))).
+Definition move_pages (move : word -> word -> word -> unit) dst src count := Native.Export (
+  _ <- Native.Call_callback check_virtual (dst,count) ;; _ <- Native.Call_callback check_virtual (src,count) ;;
+  if backward dst src count then
+    Native.Loop (fun left => if lt 0 left then
+      let last := sub left 1 in let n := chunk_back (add dst last) (add src last) left in let off := sub left n in
+      Native.Invoke (fun _ => move (add dst off) (add src off) n) (fun _ => Native.Return (Native.Continue off))
+      else Native.Return (Native.Finish tt)) count
+  else Native.Loop (fun off => if lt off count then
+    let d := add dst off in let s := add src off in let n := chunk_forward d s (sub count off) in
+    Native.Invoke (fun _ => move d s n) (fun _ => Native.Return (Native.Continue (add off n)))
+    else Native.Return (Native.Finish tt)) 0).
+Definition page_window (base : word -> word -> word * word) position stop :=
+  if le 0 position && lt position stop && le stop 1099511627776 then
+    let count := min (sub stop position) (sub 4096 (in_page position)) in (add position count,count)
+  else base position stop.
+Definition main := (checked,one,four,eight,move_pages,page_window).
+Verification Properties "copy_splits_at_either_page; backward_copy_splits_at_either_page" Invariants "empty_window_uses_reference"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

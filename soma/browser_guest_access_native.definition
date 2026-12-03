@@ -1,0 +1,4 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native Primitive check_virtual : word -> word -> unit := "browser_check_virtual".
