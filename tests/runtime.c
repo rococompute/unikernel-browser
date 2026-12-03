@@ -66,6 +66,14 @@ static void check_fd_directory(void) {
     CHECK(closed >= 80 && close(closed) == 0);
     DIR *dir = opendir("/proc/self/fd");
     CHECK(dir != NULL);
+    char name[32];
+    snprintf(name, sizeof(name), "%d", live);
+    struct stat direct, through_dir;
+    CHECK(fstat(live, &direct) == 0);
+    CHECK(fstatat(dirfd(dir), name, &through_dir, 0) == 0);
+    CHECK(through_dir.st_ino == direct.st_ino && through_dir.st_mode == direct.st_mode);
+    snprintf(name, sizeof(name), "%d", closed);
+    CHECK(fstatat(dirfd(dir), name, &through_dir, 0) == -1 && errno == ENOENT);
     int found_live = 0, found_directory = 0;
     struct dirent *entry;
     while ((entry = readdir(dir)) != NULL) {

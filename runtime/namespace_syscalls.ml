@@ -326,6 +326,16 @@ module Browser_credentials = struct
     | 56, None when a 2 land (3 lor 0x40 lor 0x200 lor 0x600000) = 0 &&
         (Lazy.force raw = "/proc/self/fd" || Lazy.force proc_fd = Some "/proc/self/fd") ->
       open_fd_directory th (a 2)
+    | 79, None when a 3 land (lnot 0x800) = 0 &&
+        (match get_fd th.proc (s32 (a 0)) with
+         | Some {obj={k=Dirh _; opath="/proc/self/fd"; _}; _} -> true
+         | _ -> false) ->
+      let name = Lazy.force raw in
+      (match int_of_string_opt name with
+       | Some fd when fd >= 0 && string_of_int fd = name ->
+         if get_fd th.proc fd = None then ret (-2)
+         else with_reg th 0 fd (fun () -> with_reg th 1 (a 2) (fun () -> fallback th 80))
+       | _ -> fallback th nr)
     (* libc reserves private anonymous thread stacks with MAP_STACK, then
        enables the usable part with mprotect. Allocate pages on first use. *)
     | 222, None when a 0 = 0 && a 2 = 0 && a 3 = 0x20022 ->
