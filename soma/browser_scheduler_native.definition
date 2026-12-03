@@ -1,0 +1,8 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+OCaml Native External Type instant := "Int64.t".
+OCaml Native External Value clock : unit -> instant := "Mirage_mtime.elapsed_ns".
+OCaml Native External Value ticks : PrimInt63.int -> instant := "Int64.of_int".
+OCaml Native External Value after : instant -> instant -> instant := "Int64.add".
+OCaml Native External Value compare_time : instant -> instant -> PrimInt63.int := "Int64.compare".
+OCaml Native External Value paused : unit -> PrimInt63.int := "Lwt.paused_count".

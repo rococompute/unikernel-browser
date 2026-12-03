@@ -1,0 +1,119 @@
+--- a/kernel_runtime.soma
++++ b/kernel_runtime.soma
+@@ -1,4 +1,4 @@
+-(** Cooperative thread execution and trap policy. The existing 256-trap
++(** Cooperative thread execution and trap policy. The existing 640-trap
+     batch is a yield boundary, not an execution limit. Restarts are unbounded.
+     Thread owners, translation, contexts, promises and high-memory handles
+     stay opaque; live owner/state reads occur at each primitive request. *)
+@@ -93,7 +93,7 @@
+  populate config thread ec far(fun populated=>if populated then Runtime_loop config thread(sub remaining one)else signal_step config thread remaining ec far)))).
+ Definition step config thread remaining:=Runtime_has_pending thread(fun pending=>let next:=step_after_pending config thread remaining in
+  if pending then Runtime_deliver_pending thread next else next).
+-Definition start config thread:=Runtime_loop config thread 256%uint63.
++Definition start config thread:=Runtime_loop config thread 640%uint63.
+ Definition spawn config thread:=Runtime_async(Runtime_start config thread)Runtime_done.
+ End Runtime.
+ Arguments Runtime_done {T H Q X}.
+@@ -112,6 +112,7 @@
+ 
+ (** Execute the checked trap plan at the existing guest and Lwt boundaries. *)
+ From Soma Require Native.
++Import browser_scheduler_native.
+ 
+ Section Execute.
+ Context {T H : Type}.
+@@ -251,15 +252,49 @@
+       (fun _ => Native.Export (Native.Call_callback self next))
+   end.
+ 
+-Definition perform_program initial :=
+-  Native.Bind (Native.New_callback (fun self current =>
+-    Native.loop_then (execute_step self) current (dispatch self)))
+-    (fun self => Native.Call_callback self initial).
+-
+-Definition perform initial := Native.Export (perform_program initial).
++Unset Gradual Typing.
++Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
++  (at level 100,p at next level,right associativity).
++Definition sample_clock remaining :=
++  negb (eq remaining zero) && eq (PrimInt63.land remaining 31%uint63) zero.
++Definition deadline :=
++  now <- Native.Call_callback clock tt ;;
++  widen <- Native.Call_callback ticks tt ;;
++  plus <- Native.Call_callback after tt ;;
++  Native.Return (plus (now tt) (widen 250000%uint63)).
++Definition browser_step expires self (current : action_type) :=
++  match current with
++  | Runtime_start config thread =>
++    next <- deadline ;;
++    _ <- Native.Write_reference expires next ;;
++    continue (start config thread)
++  | Runtime_loop config thread remaining =>
++    let resume := fun budget => continue (loop_step config thread budget) in
++    if sample_clock remaining then
++      count <- Native.Call_callback paused tt ;;
++      if lt zero (count tt) then
++        limit <- Native.Read_reference expires ;;
++        now <- Native.Call_callback clock tt ;;
++        cmp <- Native.Call_callback compare_time tt ;;
++        resume (if lt (cmp (now tt) limit) zero then remaining else zero)
++      else resume remaining
++    else resume remaining
++  | other => execute_step self other
++  end.
++Definition browser_program initial :=
++  first <- deadline ;;
++  expires <- Native.New_reference first ;;
++  self <- Native.New_callback (fun self current =>
++    Native.loop_then (browser_step expires self) current (dispatch self)) ;;
++  Native.Call_callback self initial.
++Definition perform initial := Native.Export (browser_program initial).
+ Definition run config thread := perform (start config thread).
+-Definition spawn_thread config thread :=
+-  Native.Export (Native.Bind (perform_program (spawn config thread)) (fun _ => Native.Return tt)).
++Definition spawn_thread config thread := Native.Export (
++  job <- Native.New_callback (fun _ (_ : unit) =>
++    count <- Native.Call_callback paused tt ;;
++    if eq (count tt) zero then browser_program (start config thread)
++    else Native.Promise_bind_borrowed thread (pause e) (fun _ => run config thread)) ;;
++  Native.tail_invoke (fun _ => async e job)).
+ End Execute.
+ 
+ Definition guest_error {X : Type} (value : X) :=
+@@ -269,6 +304,6 @@
+ Definition main := (policy_exports, @perform, @run, @spawn_thread,
+   @guest_error,@other_error,@make_effects).
+ 
+-Verification Properties "alignment_fault_is_sigbus; breakpoint_is_sigtrap; data_abort_is_segv_maperr; dead_check_precedes_yield; exhausted_batch_yields_then_restarts; existing_page_does_not_populate; failed_syscall_state_is_forwarded; first_batch_preserves_existing_quantum; floating_fault_is_sigfpe; guest_entry_precedes_esr_read; guest_fault_handler_has_no_log; illegal_instruction_address_uses_current_pc; missing_page_populates_through_live_thread; missing_page_space_does_not_populate; native_page_continuation_is_outside_recovery; native_ready_await_binds_original_promise; native_runtime_restarts_without_budget; native_scope_tails_into_provider; no_pending_enters_guest_directly; no_result_skips_pc_probe; no_result_still_emits_enabled_result_log; non_memory_fault_never_queries_hvm; other_error_logs_before_eio; page_lookup_reads_live_hvm; pending_delivery_does_not_insert_alive_recheck; pending_signal_probe_precedes_guest_entry; pending_syscall_restarts_fresh_batch_after_finish; returned_syscall_continues_remaining_batch; spawn_explicitly_detaches_unbounded_start; syscall_counter_precedes_number_read; termination_dumps_before_live_init_and_pid_reads; undefined_instruction_is_sigill; unknown_fault_defaults_to_segv_zero"
++Verification Properties "alignment_fault_is_sigbus; breakpoint_is_sigtrap; data_abort_is_segv_maperr; dead_check_precedes_yield; exhausted_batch_yields_then_restarts; existing_page_does_not_populate; failed_syscall_state_is_forwarded; first_batch_preserves_existing_quantum; floating_fault_is_sigfpe; guest_entry_precedes_esr_read; guest_fault_handler_has_no_log; illegal_instruction_address_uses_current_pc; missing_page_populates_through_live_thread; missing_page_space_does_not_populate; native_page_continuation_is_outside_recovery; native_ready_await_binds_original_promise; clock_samples_every_32_active_traps; native_runtime_restarts_without_budget; native_scope_tails_into_provider; no_pending_enters_guest_directly; no_result_skips_pc_probe; no_result_still_emits_enabled_result_log; non_memory_fault_never_queries_hvm; other_error_logs_before_eio; page_lookup_reads_live_hvm; pending_delivery_does_not_insert_alive_recheck; pending_signal_probe_precedes_guest_entry; pending_syscall_restarts_fresh_batch_after_finish; returned_syscall_continues_remaining_batch; spawn_explicitly_detaches_unbounded_start; syscall_counter_precedes_number_read; termination_dumps_before_live_init_and_pid_reads; undefined_instruction_is_sigill; unknown_fault_defaults_to_segv_zero"
+   Invariants ""
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/kernel_runtime.exp
++++ b/kernel_runtime.exp
+@@ -1,5 +1,5 @@
+ Theorem first_batch_preserves_existing_quantum : forall T H Q X config thread,
+- @start T H Q X config thread=Runtime_loop config thread 256%uint63.
++ @start T H Q X config thread=Runtime_loop config thread 640%uint63.
+ Proof. reflexivity. Qed.
+ Theorem spawn_explicitly_detaches_unbounded_start : forall T H Q X config thread,
+  @spawn T H Q X config thread=Runtime_async(Runtime_start config thread)Runtime_done.
+@@ -111,8 +111,15 @@
+ Proof. reflexivity. Qed.
+ 
+ Theorem native_runtime_restarts_without_budget : forall T H (ops : @effects T H) initial,
+- perform_program ops initial =
++ browser_program ops initial =
++ Native.Bind deadline (fun first =>
++ Native.Bind (Native.New_reference first) (fun expires =>
+  Native.Bind (Native.New_callback (fun self current =>
+-   Native.loop_then (execute_step ops self) current (dispatch ops self)))
+-   (fun self => Native.Call_callback self initial).
++   Native.loop_then (browser_step ops expires self) current (dispatch ops self)))
++   (fun self => Native.Call_callback self initial))).
+ Proof. reflexivity. Qed.
++
++Theorem clock_samples_every_32_active_traps :
++  (sample_clock 640%uint63, sample_clock 33%uint63, sample_clock 32%uint63,
++   sample_clock 1%uint63, sample_clock 0%uint63) = (true,false,true,false,false).
++Proof. reflexivity. Qed.

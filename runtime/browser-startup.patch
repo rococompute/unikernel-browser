@@ -1,13 +1,3 @@
---- a/lx/kernel_runtime.ml
-+++ b/lx/kernel_runtime.ml
-@@ -755,5 +755,6 @@
- 
- let start config thread =
--  Runtime_loop (config, thread, (Uint63.of_int (256)))
-+  (* Give runnable browser processes a longer burst between forced handoffs. *)
-+  Runtime_loop (config, thread, (Uint63.of_int (640)))
- 
- (** val spawn :
 --- a/boot_outer_logging.ml
 +++ b/boot_outer_logging.ml
 @@ -367,5 +367,5 @@
