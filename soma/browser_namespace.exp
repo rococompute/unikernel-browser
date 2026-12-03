@@ -18,3 +18,10 @@ Proof. reflexivity. Qed.
 Theorem mapping_requires_one_id : forall parse parent a b,
   mapping_line parse parent [a; b; "2"] = InvalidText.
 Proof. reflexivity. Qed.
+
+Theorem empty_snapshot_skipped : forall low high wl wh start,
+  snapshot_plan low high wl wh start 0%uint63 = SkipRange.
+Proof.
+  intros. unfold snapshot_plan.
+  destruct (lt start low), (le high start); reflexivity.
+Qed.

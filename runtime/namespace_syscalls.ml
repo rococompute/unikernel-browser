@@ -211,12 +211,12 @@ module Browser_credentials = struct
           if next < stop then begin snapshot next; run (next+4096) stop end
         end in
     let range (start,size) =
-      if start >= Mem.lo && start < !Mem.hi && size > 0 && size <= !Mem.hi-start then
-        let stop = start + Mem.round_up size in
-        if (start lor window.Guest.lo lor window.Guest.hi) land 4095 <> 0 then
-          for i = 0 to (stop-start)/4096-1 do snapshot (start+i*4096) done
-        else if window.Guest.lo >= stop || window.Guest.hi <= start then run start stop
-        else begin run start (max start window.Guest.lo); run (min stop window.Guest.hi) stop end in
+      match Browser_namespace.snapshot_plan Mem.lo !Mem.hi window.Guest.lo window.Guest.hi start size with
+      | SkipRange -> ()
+      | PageWalk (first,stop) ->
+        for i = 0 to (stop-first)/4096-1 do snapshot (first+i*4096) done
+      | SingleRun (first,stop) -> run first stop
+      | SplitRun (first,left_stop,right_start,stop) -> run first left_stop; run right_start stop in
     let rec inherited cursor =
       match low_run source.Process.proc_space cursor with
       | None -> ()

@@ -85,8 +85,26 @@ Definition mapping_line (parse_number : string -> option word) parent fields :=
     else InvalidText
   | _ => InvalidText end.
 
-Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line).
+(* Walk unaligned ranges one page at a time. Aligned ranges can use the
+   native run operation outside the child's existing address window. *)
+Inductive snapshot_range :=
+| SkipRange
+| PageWalk (first stop : word)
+| SingleRun (first stop : word)
+| SplitRun (first left_stop right_start stop : word).
+
+Definition snapshot_plan low high window_low window_high start size :=
+  if lt start low || le high start || le size 0%uint63 || lt (sub high start) size
+  then SkipRange else
+  let stop := add start (rounded size) in
+  if negb (aligned start && aligned window_low && aligned window_high)
+  then PageWalk start stop else
+  if le stop window_low || le window_high start then SingleRun start stop else
+  SplitRun start (if lt start window_low then window_low else start)
+    (if lt window_high stop then window_high else stop) stop.
+
+Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan).
 
 Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id"
-  Invariants "unaligned_mapping_rejected"
+  Invariants "unaligned_mapping_rejected; empty_snapshot_skipped"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
