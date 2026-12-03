@@ -1,8 +1,9 @@
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import List.
+From Stdlib Require Import List Strings.String.
+Import browser_frames_native.
 Local Abbreviation word := PrimInt63.int.
-OCaml Native External Type thread := "Kernel_proc_layout.Layout.thread".
+
 OCaml Native Get saved_mask : thread -> word := "sigmask".
 OCaml Native Set set_mask : thread -> word -> unit := "sigmask".
 OCaml Native Get pending : thread -> list word := "pending".
@@ -11,3 +12,12 @@ OCaml Native External Value read_word : word -> word := "Guest.get_u64".
 OCaml Native External Value write_word : word -> word -> unit := "Guest.set_u64".
 OCaml Native External Value pc_index : word := "Guest.r_pc".
 OCaml Native External Value sp_index : word := "Guest.r_sp".
+
+Local Abbreviation state := (process_state (Native.table word fd) thread (wakeup unit) window high (Native.table word string)).
+OCaml Native Get owner : thread -> proc := "proc".
+OCaml Native Get children : state -> list thread := "proc_threads".
+OCaml Native Get clear_address : thread -> word := "clear_tid".
+OCaml Native Get global_tid : thread -> word := "tid".
+OCaml Native External Value read_u32 : word -> word := "Guest.get_u32".
+OCaml Native External Callback protect_call : forall (finally : Native.callback unit unit),
+  Native.callback unit (promise word) -> promise word := "Fun.protect".

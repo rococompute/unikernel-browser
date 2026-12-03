@@ -94,10 +94,7 @@ module Browser_credentials = struct
       Some (Vfs.normalize ~cwd raw)
     | _ -> None
 
-  let with_reg th index value f =
-    let old = reg th index in
-    Fun.protect ~finally:(fun () -> set_reg th index old)
-      (fun () -> set_reg th index value; f ())
+  let with_reg = Browser_threads.with_register reg set_reg
 
   let demand_page = Browser_frames.demand_page hvm_page Browser_data.stack_guard
     (fun p -> lookup p <> None) Browser_data.readonly
@@ -322,18 +319,10 @@ module Browser_credentials = struct
          | _ -> ret (-13))
       | LockPrivileges -> ns.no_new_privs <- true; ret 0
       | ReadPrivileges -> ret (Bool.to_int ns.no_new_privs)
-      | JoinThread ->
-        if Guest.get_u32 (a 0) <> u32 (a 2) then ret (-11)
-        else if List.exists (fun t -> t.alive && t.clear_tid = a 0 &&
-                  thread_id t = u32 (a 2)) th.proc.process_state.Process.proc_threads
-        then fallback th nr else ret (-1)
+      | JoinThread -> Browser_threads.join_thread reg thread_id fallback th nr
       | MaskedPoll -> Browser_threads.masked_poll reg set_reg deliver_pending fallback th nr
-      | ThreadSignal ->
-        (match List.find_opt (fun t -> t.alive && thread_id t = a 1)
-            th.proc.process_state.Process.proc_threads with
-         | None -> ret (-3)
-         | Some target -> with_reg th 0 (ids th.proc).global (fun () ->
-             with_reg th 1 target.tid (fun () -> fallback th nr)))
+      | ThreadSignal -> Browser_threads.thread_signal reg set_reg thread_id fallback th
+          (fun p -> (ids p).global) nr
       | GetPid -> ret (ids th.proc).local
       | GetTid -> ret (thread_id th)
       | GetParent ->

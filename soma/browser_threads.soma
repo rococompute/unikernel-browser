@@ -3,7 +3,7 @@
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool.
-Import browser_threads_native.
+Import browser_frames_native browser_threads_native.
 Local Open Scope uint63_scope.
 Local Abbreviation word := PrimInt63.int.
 Local Abbreviation eq := PrimInt63.eqb.
@@ -53,6 +53,51 @@ Definition masked_poll nr := Native.Export (
     needed <- Native.Read_reference restore ;;
     if needed then _ <- get set_mask (th,previous) ;; Native.Promise_unit else Native.Promise_unit))).
 End Poll.
-Definition main := masked_poll.
+Section ThreadCalls.
+Variable reg : thread -> word -> word.
+Variable put : thread -> word -> word -> unit.
+Variable local_tid : thread -> word.
+Variable fallback : thread -> word -> promise word.
+Variable th : thread.
+
+(* Restore the argument as soon as the syscall returns its promise. *)
+Definition register_scope index value (body : unit -> Native.program (promise word)) :=
+  previous <-! reg th index ;;
+  cleanup <- Native.New_callback (fun _ (_ : unit) => Native.tail_invoke (fun _ => put th index previous)) ;;
+  run <- Native.New_callback (fun _ (_ : unit) => _ <-! put th index value ;; body tt) ;;
+  get protect_call (cleanup,run).
+Definition with_register index value (body : unit -> promise word) :=
+  Native.Export (register_scope index value (fun _ => Native.tail_invoke body)).
+
+Fixpoint find_live (matches : thread -> Native.program bool) (items : list thread) :=
+  match items with
+  | nil => Native.Return None
+  | t :: rest => live <- get alive t ;;
+    found <- (if live then matches t else Native.Return false) ;;
+    if found then Native.Return (Some t) else find_live matches rest end.
+Definition peers := p <- get owner th ;; state <- get process_view p ;; get children state.
+Definition u32 n := PrimInt63.land n 0xffffffff.
+Definition join_thread nr := Native.Export (
+  addr <-! reg th 0 ;; read <- get read_u32 tt ;; contents <-! read addr ;;
+  expected <-! reg th 2 ;;
+  if eq contents (u32 expected) then items <- peers ;;
+    target <- find_live (fun t =>
+      clear <- get clear_address t ;; current <-! reg th 0 ;;
+      if eq clear current then
+        id <-! local_tid t ;; expected <-! reg th 2 ;; Native.Return (eq id (u32 expected))
+      else Native.Return false) items ;;
+    match target with Some _ => Native.tail_invoke (fun _ => fallback th nr)
+    | None => Native.Promise_return (PrimInt63.sub 0 1) end
+  else Native.Promise_return (PrimInt63.sub 0 11)).
+Definition thread_signal (global_pid : proc -> word) nr := Native.Export (
+  items <- peers ;;
+  target <- find_live (fun t => id <-! local_tid t ;; requested <-! reg th 1 ;;
+    Native.Return (eq id requested)) items ;;
+  match target with None => Native.Promise_return (PrimInt63.sub 0 3) | Some t =>
+    p <- get owner th ;; pid <-! global_pid p ;;
+    register_scope 0 pid (fun _ => tid <- get global_tid t ;;
+      register_scope 1 tid (fun _ => Native.tail_invoke (fun _ => fallback th nr))) end).
+End ThreadCalls.
+Definition main := (masked_poll,with_register,join_thread,thread_signal).
 Verification Properties "kill_and_stop_unblocked" Invariants "empty_queue_ineligible"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -463,9 +463,14 @@ static int check_ppoll_mask(void) {
         return 52;
     during = original;
     sigdelset(&during, SIGUSR1);
+    struct timespec now = {0};
+    if (syscall(SYS_ppoll, NULL, 0, &now, &during, 8) != 0 ||
+        sigprocmask(SIG_SETMASK, NULL, &restored) || !sigismember(&restored, SIGUSR1))
+        return 59;
+    if (syscall(SYS_tgkill, getpid(), 0x7fffffff, SIGUSR1) != -1 || errno != ESRCH)
+        return 60;
     saved_mode = -1;
     if (syscall(SYS_tgkill, getpid(), syscall(SYS_gettid), SIGUSR1)) return 53;
-    struct timespec now = {0};
     if (syscall(SYS_ppoll, NULL, 0, &now, &during, 8) != -1 ||
         errno != EINTR || saved_mode != 0) return 54;
     if (sigprocmask(SIG_SETMASK, &original, &restored) || !sigismember(&restored, SIGUSR1))
