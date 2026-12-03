@@ -1,0 +1,40 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String List.
+Import browser_stream_native.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Definition endpoint_name (addr : option (node * string)) := match addr with None => "" | Some (_,path) => path end.
+Definition name e := Native.Export (addr <- get address_of e ;; Native.Return (endpoint_name addr)).
+Definition remember_endpoint endpoints file owner :=
+  create <- get new_queue tt ;; q <- Native.Invoke create Native.Return ;; factory <- get make tt ;;
+  e <-! factory file owner None None None q ;; old <- Native.Read_reference endpoints ;;
+  _ <- Native.Write_reference endpoints (e::old) ;; Native.Return e.
+Definition remember endpoints file owner := Native.Export (remember_endpoint endpoints file owner).
+Definition collect endpoints (close : obj -> unit) := Native.Export (
+  old <- Native.Read_reference endpoints ;; iter <- get iterate tt ;; reset <- get clear tt ;;
+  Native.Loop (fun state => let '(remaining,survivors) := state in
+    match remaining with [] => _ <- Native.Write_reference endpoints (rev_append survivors []) ;; Native.Return (Native.Finish tt)
+    | e::rest => file <- get file_of e ;; n <- get references file ;;
+      if PrimInt63.ltsb 0 n then Native.Return (Native.Continue (rest,e::survivors))
+      else q <- get pending_of e ;; _ <-! iter close q ;; _ <-! reset q ;;
+        Native.Return (Native.Continue (rest,survivors)) end) (old,[])).
+Definition socket_mode umask := PrimInt63.lor 49152 (PrimInt63.land 511 (PrimInt63.lxor umask 0x7fffffffffffffff)).
+Definition bind e cwd (umask : unit -> word) path := Native.Export (
+  addr <- get address_of e ;; match addr with Some _ => Native.Return (PrimInt63.sub 0 22) | None =>
+    found <- get parent (cwd,path) ;; let '(dir,leaf) := found in get_entries <- get entries tt ;;
+    children <-! get_entries dir ;; taken <- Native.Table_mem children leaf ;;
+    if taken then Native.Return (PrimInt63.sub 0 98) else
+      mask <- Native.Invoke umask Native.Return ;; n <- get new_file (socket_mode mask,"") ;;
+      add <- get link tt ;; _ <-! add dir leaf n ;; _ <- get write_address (e,Some (n,path)) ;; Native.Return 0 end).
+Definition main := (name,remember,collect,bind).
+OCaml Native Public Modules main With [Module "Layout" := browser_stream_native.endpoint].
+Verification Properties "unbound_name_is_empty" Invariants "bound_name_keeps_original_path"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

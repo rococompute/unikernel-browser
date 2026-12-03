@@ -1,0 +1,4 @@
+Theorem unbound_name_is_empty : endpoint_name None = "".
+Proof. reflexivity. Qed.
+Theorem bound_name_keeps_original_path : forall node path, endpoint_name (Some (node,path)) = path.
+Proof. reflexivity. Qed.

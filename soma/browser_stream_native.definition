@@ -1,0 +1,25 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String List.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type obj := "Kernel_objects.Layout.obj".
+OCaml Native External Type node := "Vfs.node".
+OCaml Native External Type queue (A : Type) := "Queue.t".
+OCaml Native Algebraic stream_layout := [
+  endpoint := { file : obj; owner : word; mutable address : option (node * string);
+    mutable peer : option string; mutable backlog : option word; pending : queue obj }
+].
+OCaml Native Record Factory make : obj -> word -> option (node * string) -> option string -> option word -> queue obj -> endpoint :=
+  "file" "owner" "address" "peer" "backlog" "pending".
+OCaml Native Get address_of : endpoint -> option (node * string) := "address".
+OCaml Native Set write_address : endpoint -> option (node * string) -> unit := "address".
+OCaml Native Get file_of : endpoint -> obj := "file".
+OCaml Native Get pending_of : endpoint -> queue obj := "pending".
+OCaml Native Get references : obj -> word := "refs".
+OCaml Native External Value new_queue : unit -> queue obj := "Queue.create".
+OCaml Native External Value iterate : (obj -> unit) -> queue obj -> unit := "Queue.iter".
+OCaml Native External Value clear : queue obj -> unit := "Queue.clear".
+OCaml Native External Callback parent : forall (cwd:string), string -> node * string := "Vfs.parent".
+OCaml Native External Value entries : node -> Native.table string node := "Vfs.entries".
+OCaml Native External Callback new_file : forall (mode:word), string -> node := "Vfs.new_file".
+OCaml Native External Value link : node -> string -> node -> unit := "Vfs.add".

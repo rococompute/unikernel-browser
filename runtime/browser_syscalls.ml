@@ -1,44 +1,14 @@
 (* Browser-profile extension at the guest syscall boundary. Paths resolve in
    Kykeon's VFS; no host sockets or host filesystem handles are involved. *)
 module Browser_unix = struct
-  type endpoint = {
-    file : obj;
-    owner : int;
-    mutable address : (Vfs.node * string) option;
-    mutable peer : string option;
-    mutable backlog : int option;
-    pending : obj Queue.t;
-  }
-
-  let endpoints = ref []
-  let pipe n = { pbuf = Buffer.create 128; readers = n; writers = n; pgen = 0 }
-  let name e = match e.address with None -> "" | Some (_, path) -> path
-
-  let remember file owner =
-    let e = { file; owner; address = None; peer = None; backlog = None; pending = Queue.create () } in
-    endpoints := e :: !endpoints;
-    e
-
-  let collect () =
-    endpoints := List.filter (fun e ->
-      if e.file.refs > 0 then true else begin
-        Queue.iter obj_close e.pending;
-        Queue.clear e.pending;
-        false
-      end) !endpoints
-
-  let bind e process path =
-    let cwd = process.process_state.Process.proc_cwd in
-    if e.address <> None then -22
-    else
-      let parent, leaf = Vfs.parent ~cwd path in
-      if Hashtbl.mem (Vfs.entries parent) leaf then -98
-      else begin
-        let node = Vfs.new_file ~mode:(0o140000 lor (0o777 land lnot process.process_state.Process.proc_umask)) "" in
-        Vfs.add parent leaf node;
-        e.address <- Some (node, path);
-        0
-      end
+  open Browser_stream.Layout
+  let endpoints : endpoint list ref = ref []
+  let pipe n = Kernel_network_storage.make_pipe_storage 128 n n 0
+  let name = Browser_stream.name
+  let remember = Browser_stream.remember endpoints
+  let collect () = Browser_stream.collect endpoints obj_close
+  let bind e p = Browser_stream.bind e p.process_state.Process.proc_cwd
+    (fun () -> p.process_state.Process.proc_umask)
 
   let connect client cwd path =
     if client.peer <> None then -106
