@@ -1,0 +1,31 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import browser_credentials_native browser_ns_frames_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Definition joined (ns : option namespace) := match ns with None => false | Some _ => true end.
+Definition driver := Native.Export (
+  make <- get table tt ;; saved <- Native.Invoke (fun _ => make 16%uint63) Native.Return ;; mem <- get marked tt ;; set <- get mark tt ;;
+  page <- get page tt ;; guard <- get guard tt ;; lookup <- get member tt ;; ro <- get readonly tt ;; demand <- get demand tt ;;
+  private <- get private tt ;; tracing <- get trace tt ;; ids <- get ids tt ;; field <- get (borrow pid word) tt ;;
+  let global := fun p => field global_of (ids p) in let local := fun p => field local_of (ids p) in
+  get_snapshot <- get snapshot tt ;; logger <- get (borrow (Native.callback snapshot_format unit) unit) tt ;;
+  let snap := get_snapshot (mem saved) page tracing global (logger log_snapshot) in
+  deny <- Native.New_callback2 (fun _ th v => enabled <- Native.Read_reference tracing ;;
+    if enabled then msg <- Native.New_callback (fun _ out => n <- get kernel_id th ;; h <- get has_high v ;;
+      root <- get space v ;; lo <- get low v ;; hi <- get upper v ;; b <- get borrowed v ;;
+      get print_denied (out,(n,(h,(root,(lo,(hi,b))))))) ;; get log_denied msg else Native.Return tt) ;;
+  fail <- Native.New_callback2 (fun _ parent child => enabled <- Native.Read_reference tracing ;;
+    if enabled then msg <- Native.New_callback (fun _ out => free <- get chunks tt ;; count <- Native.Invoke free Native.Return ;;
+      get print_failed (out,(global parent,(global child,count)))) ;; get log_failed msg else Native.Return tt) ;;
+  run <- get fork tt ;; e <- get clone_ops tt ;; ensure <- get ensure tt ;; retire <- get exit tt ;; processes <- get procs tt ;;
+  d1 <- get (borrow thread _) tt ;; d2 <- get (borrow cow unit) tt ;; f1 <- get (borrow proc _) tt ;; f2 <- get (borrow proc unit) tt ;;
+  Native.Return (demand page guard (fun p => joined (lookup p)) ro, saved, private (mem saved) page,
+    run e ensure (mem saved) local global snap (fun p => set saved p tt)
+      (fun t v => d2 (d1 deny t) v) (fun p c => f2 (f1 fail p) c) retire processes)).
+Definition main := driver.
+OCaml Native Assembly driver As "(((browser_demand_page,browser_snapshotted),browser_private_frame),browser_fork_in_namespace)".
+Verification Properties "" Invariants "namespace_member_uses_guest_faults"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

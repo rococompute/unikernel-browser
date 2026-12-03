@@ -36,6 +36,6 @@ Definition driver := Native.Export (
   Native.Return (controls,dir,groups,path,fd_for,readable,(fun th => owns (tproc th)),proc_path,override reg put,
     waitid,directory,(fun th nr => delegate nr (reg th) (fd (tproc th)) (readable th)))).
 Definition main := driver.
-OCaml Native Assembly driver As "(((((((((((controls,proc_dir),root_groups),path),fd_for),readable_file),owns_mapping),proc_fd_path),with_reg),waitid_all),open_fd_directory),delegates)".
+OCaml Native Assembly driver As "(((((((((((browser_controls,browser_proc_dir),browser_root_groups),browser_path),browser_fd_for),browser_readable_file),browser_owns_mapping),browser_proc_fd_path),browser_with_reg),browser_waitid_all),browser_open_fd_directory),browser_delegates)".
 Verification Properties "root_groups_ends_in_newline" Invariants ""
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

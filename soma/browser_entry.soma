@@ -54,6 +54,6 @@ Definition handle fallback th nr := Native.Export (
   cb3 <- get (borrow (unit -> option string) result) tt ;;
   Native.tail_invoke (fun _ => run nr (args th) (path th) (proc_fd th) (fun a b c => cb3 (cb2 (cb1 route a) b) c))).
 Definition main := handle.
-OCaml Native Assembly handle As "handle".
+OCaml Native Assembly handle As "browser_handle".
 Verification Properties "" Invariants "absent_namespace_has_no_root"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

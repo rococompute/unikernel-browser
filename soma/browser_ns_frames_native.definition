@@ -1,0 +1,48 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import browser_credentials_native.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type high := "Kernel_proc_layout.Layout.hvm".
+OCaml Native External Type cow := "Kernel_clone.cow_view".
+OCaml Native External Type ctx := "Guest.ctx".
+OCaml Native External Type wakeup (V : Type) := "Lwt.u".
+OCaml Native External Type effects (P : Type; T : Type; C : Type; Q : Type; W : Type) := "Kernel_clone.effects".
+Local Abbreviation ops := (effects proc thread ctx (promise unit) (wakeup unit)).
+OCaml Native External Type weak (V : Type) := "Browser_tables.Members.t".
+OCaml Native External Value table : word -> weak unit := "Browser_tables.Members.create".
+OCaml Native External Value marked : weak unit -> proc -> bool := "Browser_tables.Members.mem".
+OCaml Native External Value mark : weak unit -> proc -> unit -> unit := "Browser_tables.Members.replace".
+OCaml Native External Value page : proc -> word -> word := "hvm_page".
+OCaml Native External Value guard : proc -> word -> bool := "Browser_data.stack_guard".
+OCaml Native External Value readonly : proc -> word -> bool := "Browser_data.readonly".
+OCaml Native External Value member : proc -> option namespace := "Browser_userns.lookup".
+OCaml Native External Value ids : proc -> pid := "Browser_userns.ids".
+OCaml Native External Value demand : (proc -> word -> word) -> (proc -> word -> bool) -> (proc -> bool) -> (proc -> word -> bool) -> proc -> word -> word := "Browser_frames.demand_page".
+OCaml Native External Value private : (proc -> bool) -> (proc -> word -> word) -> proc -> word -> option word := "Browser_frames.private_frame".
+OCaml Native External Type snapshot_format := "Browser_frames.snapshot_format".
+OCaml Native External Callback log_snapshot : Native.callback snapshot_format unit -> unit := "Logs.info".
+OCaml Native External Value snapshot : (proc -> bool) -> (proc -> word -> word) -> reference bool -> (proc -> word) -> (Native.callback snapshot_format unit -> unit) -> proc -> proc -> unit := "Browser_frames.snapshot_private_pages".
+OCaml Native External Value clone_ops : ops := "clone_effects".
+OCaml Native External Value ensure : proc -> high := "ensure_hvm".
+OCaml Native External Value trace : reference bool := "trace".
+OCaml Native External Value exit : proc -> word -> unit := "proc_exit".
+OCaml Native External Value procs : Native.table word proc := "procs".
+OCaml Native External Value fork : ops -> (proc -> high) -> (proc -> bool) -> (proc -> word) -> (proc -> word) -> (proc -> proc -> unit) -> (proc -> unit) -> (thread -> cow -> unit) -> (proc -> proc -> unit) -> (proc -> word -> unit) -> Native.table word proc -> thread -> word -> word -> word -> word -> word -> promise word := "Browser_clone.fork".
+OCaml Native Get kernel_id : thread -> word := "tid".
+OCaml Native Get has_high : cow -> bool := "clone_has_high".
+OCaml Native Get space : cow -> word := "clone_space".
+OCaml Native Get low : cow -> word := "clone_cow_low".
+OCaml Native Get upper : cow -> word := "clone_cow_high".
+OCaml Native Get borrowed : cow -> bool := "clone_borrowed_pages".
+OCaml Native External Value chunks : unit -> word := "Browser_abi_bindings.Browser_abi_native.free_frame_chunks".
+Local Abbreviation denied_fmt := (format4 (word -> bool -> word -> word -> word -> bool -> unit) formatter unit unit).
+OCaml Native Callable denied_format Optional header tags := forall (header:option string) (tags:option tags), denied_fmt -> word -> bool -> word -> word -> word -> bool -> unit.
+OCaml Native External Callback print_denied : denied_format -> word -> bool -> word -> word -> word -> bool -> unit :=
+  "Fun.id" With "userns[%d] fork needs private memory: high=%b space=%d cow=%#x..%#x borrowed=%b" After 1.
+OCaml Native External Callback log_denied : Native.callback denied_format unit -> unit := "Logs.info".
+Local Abbreviation failed_fmt := (format4 (word -> word -> word -> unit) formatter unit unit).
+OCaml Native Callable failed_format Optional header tags := forall (header:option string) (tags:option tags), failed_fmt -> word -> word -> word -> unit.
+OCaml Native External Callback print_failed : failed_format -> word -> word -> word -> unit :=
+  "Fun.id" With "fork snapshot failed: parent=%d child=%d free_frame_chunks=%d" After 1.
+OCaml Native External Callback log_failed : Native.callback failed_format unit -> unit := "Logs.info".

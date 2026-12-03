@@ -29,6 +29,6 @@ Definition member_call entry ns th nr (fallback : thread -> word -> result) root
   Native.tail_invoke (fun _ => run entry ops ns th nr fallback normalized
     (choose ns nr a rooted id cwd normalized proc_fd (write p) (owned th) (frame p) (fun _ => delegates th nr)))).
 Definition main := member_call.
-OCaml Native Assembly member_call As "member_call".
+OCaml Native Assembly member_call As "browser_member_call".
 Verification Properties "" Invariants "clone_register_order"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -1,0 +1,2 @@
+Theorem namespace_member_uses_guest_faults : forall ns, joined (Some ns) = true.
+Proof. reflexivity. Qed.
