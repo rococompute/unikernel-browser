@@ -1,5 +1,7 @@
 # Chromium time and memory on Apple M4 Pro
 
+Across [four comparisons of the current kernel](#rebuilt-fork-optimization), the median within-batch difference from preloaded Apple Container was 4.81% slower for the verified screenshot and 1.61% slower for headless JavaScript. Peak VM-process footprint was 36.26% and 44.59% lower respectively. These comparisons used 90 timing runs and 13 separate footprint measurements per platform per workload.
+
 The [fork range comparison](#skipping-fork-ranges-with-complete-backing-records) measured screenshot startup 0.2% and 1.9% slower than preloaded Apple Container in two independent batches. Headless JavaScript took 0.4% and 2.3% longer. Median peak VM-process footprint was 35–36% lower for the screenshot and 44% lower for headless JavaScript.
 
 Two earlier comparisons of the [archive offset index used during fork](#remembering-archive-offsets-during-fork) put Kykeon within 0.7–1.6% of preloaded Apple Container for the verified screenshot and 0.3–4.5% for headless JavaScript. Kykeon used less peak physical memory for both workloads in both comparisons.
@@ -661,3 +663,16 @@ Three instrumented launches per workload examined copies into newly allocated im
 The page-permission cache took 370.4 and 357.3 ms in its independent repeat, against 367.3 and 357.2 ms for the release. Its first speedup did not repeat. The vector zero check combined with batched archive leaves took 365.7 and 358.8 ms, against 370.5 and 360.5 ms for the preceding release. Preloaded Apple took 348.15 and 349.25 ms. The combination improved both workloads in both comparisons and is included in revision `b78e50e`. In the repeat it remained 5.04% slower than Apple for screenshots and 2.73% slower for DOM. Its median peak footprints were 627.0 and 534.2 MiB, compared with 989.3 and 960.4 MiB on Apple. Each repeat ran 18 timings and three separate footprint measurements per case and workload. All 252 launches passed under the prefixes `permrepeat-` and `zerobandrepeat-`. The fork change also passed all three guest runtime and executable-mapping probes with normal and forced block extents.
 
 An additional 80 Kykeon launches combined page timing markers with sampled kernel syscall counts. Nine frames exceeded 500 ms. Four of those spent 219–250 ms between the local response ending and the inline script starting. The other five spent 201–215 ms after draw submission before frame verification. Across the 71 faster launches the median durations for those stages were 59 and 48 ms. The probes alter scheduling and observe both delay patterns. The 48-launch page-only diagnostic above found the pre-script delay in every slow frame.
+
+### Rebuilt fork optimization
+
+The committed kernel and the previously tested prototype had identical bytes in every loadable ELF segment. The rebuilt guest passed the three runtime probes with each archive mode. Its standard launcher returned `<output>42</output>` and exited successfully.
+
+| Workload | New / previous / Apple, initial rebuild (ms) | New / previous / Apple, independent repeat (ms) |
+|---|---:|---:|
+| Verified screenshot | 381.95 / 372.85 / 345.60 | 361.20 / 359.85 / 345.40 |
+| Headless DOM | 358.75 / 358.30 / 354.65 | 356.90 / 354.80 / 349.65 |
+
+Each comparison used 24 interleaved timings and three separate footprint measurements per case and workload. On the repeat the new kernel peaked at 652.2 MiB for the screenshot and 527.4 MiB for DOM, versus 990.9 and 960.2 MiB on Apple. The two earlier prototype comparisons showed improvements over the previous kernel on both workloads. Those improvements did not reproduce in the two rebuild batch medians. Comparing new and previous runs within each of the 90 rounds across all four comparisons, the new kernel had a 3.4 ms lower median paired screenshot time and a 1.3 ms lower median paired DOM time. The performance advantage over the preceding kernel remains uncertain. All 324 rebuild launches passed under the CSV prefixes `bandrelease-` and `bandconfirm-`.
+
+A separate 224-launch experiment on the preceding kernel changed compiler flags only for Kykeon's C stubs. The existing flags took 365.45 and 344.90 ms for screenshot and DOM. Scheduling instructions for Apple M4 took 369.45 and 356.35 ms. Switching from `-O2` to `-O3` took 361.25 and 354.45 ms. Neither improved both workloads. The CSV prefix is `stubtune-`.
