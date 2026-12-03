@@ -1,0 +1,14 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import browser_block_reader_native.
+Local Open Scope uint63_scope.
+Definition batch sector :=
+  let aligned := PrimInt63.mul (PrimInt63.divs 4194304 sector) sector in
+  if PrimInt63.ltsb aligned sector then sector else aligned.
+Definition do_read handle sector offset buffers := Native.Export (
+  Native.Bind (Native.Call_callback read tt) (fun base =>
+    Native.tail_invoke (fun _ => base handle (match buffers with nil => sector | _ => batch sector end) offset buffers))).
+Definition main := do_read.
+OCaml Native Assembly do_read As "do_read".
+Verification Properties "large_sector_stays_whole; unaligned_cap_rounds_down; normal_sector_batches_4mib" Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -1,0 +1,6 @@
+Theorem large_sector_stays_whole : batch 8388608 = 8388608.
+Proof. reflexivity. Qed.
+Theorem unaligned_cap_rounds_down : batch 3072 = 4193280.
+Proof. reflexivity. Qed.
+Theorem normal_sector_batches_4mib : batch 512 = 4194304.
+Proof. reflexivity. Qed.

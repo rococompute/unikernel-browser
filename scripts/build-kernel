@@ -132,6 +132,19 @@ with (build / "kykeon-build.lock").open("a") as lock:
     for root in ("kernel_exec_clone_root", "kernel_runtime_root"):
         extract(scheduler / (root + ".soma"), root)
 
+    # Keep Mirage's sector alignment check and read loop. Its chunk-size argument
+    # is independent of the sector size used to convert the initial disk offset.
+    block_dir = tree / "duniverse/mirage-block-solo5/src"
+    extracted = extract(local / "browser_block_reader.soma", "browser_block_reader")
+    for runtime_unit in ("uint63.ml", "soma_effect.ml"):
+        shutil.copy2(extracted / runtime_unit, block_dir)
+    block = block_dir / "block.ml"
+    block_source = block.read_text()
+    read_entry = "let read x sector_start buffers ="
+    if block_source.count(read_entry) != 1:
+        sys.exit("Mirage block read entry point changed")
+    block.write_text(block_source.replace(read_entry, (extracted / "browser_block_reader.assembly").read_text() + "\n" + read_entry))
+
     compiled = ["browser_scheduler_bindings", "browser_stack_bindings", "browser_kernel_memory_bindings"]
     for name in policies:
         bindings = name + "_bindings"
