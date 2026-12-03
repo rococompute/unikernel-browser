@@ -1,5 +1,7 @@
 # Chromium time and memory on Apple M4 Pro
 
+Across five batches, Chromium on Kykeon/Solo5 was **0.10% faster** to produce a verified Xvfb screenshot and **0.93% slower** to render and exit with the expected headless JavaScript result, compared with preloaded Apple Container. Median peak VM-process footprint was 37.03% lower for the screenshot and 44.69% lower for headless JavaScript. These figures are medians of within-batch percentage differences. 3 of five batches were individually within the 1% slowdown limit on both workloads. See the [release measurements](#scheduler-release-build).
+
 Across four comparisons of the [socket endpoint cache](#socketpair-endpoint-lookup) in revision `ee43b1c`, Kykeon took 2.02% longer for the screenshot and 0.62% less time for headless JavaScript than preloaded Apple Container. Those figures are medians of the four within-batch percentage differences. Peak VM-process footprints were 36.81% and 44.40% lower. Two batches met the 1% target on both workloads. Each platform contributed 90 timings and 13 separate footprint measurements per workload.
 
 Across [four comparisons of the preceding fork optimization](#rebuilt-fork-optimization), the median within-batch difference from preloaded Apple Container was 4.81% slower for the verified screenshot and 1.61% slower for headless JavaScript. Peak VM-process footprint was 36.26% and 44.59% lower respectively. These comparisons used 90 timing runs and 13 separate footprint measurements per platform per workload.
@@ -752,3 +754,16 @@ The standard headless benchmark reads Kykeon's process completion timer. On Appl
 Build the wrapper with `zig cc -target aarch64-linux-musl -static -O2 benchmarks/exec-timer.c -o bench-exec`. Pass the absolute path to Chromium as its first argument, followed by the usual headless calculator arguments. Both platforms sent the browser's output to the benchmark log. The harness required a successful child exit and the expected DOM output of 42.
 
 In 24 interleaved timings per case the scheduler kernel took 370.45 ms, the previous kernel took 371.65 ms and Apple took 376.60 ms. The scheduler kernel was 1.63% faster than Apple. Over three separate peak measurements it used 523.7 MiB versus 963.1 MiB on Apple. All 81 launches passed under the prefix `matcheddom-`. These timings are reported separately from the standard headless series.
+
+### Scheduler release build
+
+The default build at scheduler revision `61e96c6` produced the same ELF loadable segments as the candidate in the four preceding comparisons. All six guest runtime checks passed across normal and forced block extents. The standalone guest JavaScript test returned 42 and exited successfully.
+
+The fifth comparison tested the default build against preloaded Apple Container with balanced platform order. All 208 launches passed under the CSV prefix `schedrelease-`. The table gives medians for this batch alone.
+
+| Workload | Kykeon / Apple time (ms) | Kykeon / Apple peak VM-process footprint (MiB) |
+|---|---:|---:|
+| Verified screenshot | 383.80 / 382.50 | 630.1 / 991.0 |
+| Headless JavaScript | 364.05 / 360.70 | 531.3 / 960.4 |
+
+Across all five batches, each platform contributed 192 timings and 19 separate peak-footprint measurements per workload. Both guests had one vCPU and 4 GiB of configured RAM. The [common exec-timer comparison](#identical-headless-timing-boundaries) used a different measurement interval and is reported separately.
