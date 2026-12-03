@@ -1,0 +1,2 @@
+Theorem unscoped_reads_use_vfs : forall (A : Type) (pread : A), select pread None = pread.
+Proof. reflexivity. Qed.

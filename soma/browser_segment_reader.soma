@@ -1,0 +1,13 @@
+From Soma Require Import Native Handles.
+Import browser_segment_reader_native.
+Definition select {A : Type} (default : A) (active : option A) :=
+  match active with Some custom => custom | None => default end.
+Definition services := Native.Export (
+  Native.Bind (Native.Call_callback new_key tt) (fun make =>
+  Native.Invoke make (fun key =>
+  Native.Bind (Native.Call_callback current tt) (fun lookup =>
+  Native.Bind (Native.Call_callback base tt) (fun pread =>
+  Native.Return (key,fun file offset address length => select pread (lookup key) file offset address length)))))).
+Definition main := services.
+OCaml Native Assembly services As "(key,read)".
+Verification Properties "" Invariants "unscoped_reads_use_vfs" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

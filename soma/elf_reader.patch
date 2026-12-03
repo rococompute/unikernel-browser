@@ -1,0 +1,11 @@
+--- a/elf_root_native.definition
++++ b/elf_root_native.definition
+@@ -98,7 +98,7 @@
+ OCaml Native External Value in_space :
+   option space -> cb unit (promise unit) -> promise unit := "Guest.with_space".
+ OCaml Native External Value pread :
+-  node -> word -> word -> word -> promise word := "Vfs.pread_guest".
++  node -> word -> word -> word -> promise word := "Browser_segment_reader.read".
+ OCaml Native External Value memset : word -> word -> word -> unit := "Guest.memset".
+ OCaml Native External Callback format_range : word -> word -> string :=
+   "Printf.sprintf" With "segment 0x%x-0x%x outside guest memory" After 0.

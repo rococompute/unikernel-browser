@@ -1,0 +1,9 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type file := "Vfs.node".
+OCaml Native External Type key (A : Type) := "Lwt.key".
+Local Abbreviation reader := (file -> word -> word -> word -> promise word).
+OCaml Native External Value new_key : unit -> key reader := "Lwt.new_key".
+OCaml Native External Value current : key reader -> option reader := "Lwt.get".
+OCaml Native External Value base : reader := "Vfs.pread_guest".
