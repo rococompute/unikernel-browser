@@ -1,6 +1,6 @@
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import List Bool Strings.String.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import browser_packet_native.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -12,9 +12,9 @@ Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
 Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
   (at level 100,effect at next level,right associativity).
 Definition has_rights {A : Type} (rights : list A) := match rights with [] => false | _ => true end.
-Definition channel_new (_ : unit) := Native.Export (
+Definition channel_new := 
   allocate <- get new_queue tt ;; q <- Native.Invoke allocate Native.Return ;;
-  build <- get channel_with tt ;; Native.Return (build q 0 false)).
+  build <- get channel_with tt ;; Native.Return (build q 0 false).
 Definition keep_channel (close : obj -> unit) ch p :=
   count <- get readers p ;; q <- get messages ch ;;
   if PrimInt63.eqb count 0 then
@@ -136,7 +136,46 @@ Definition io watched lookup hold close notify (fd_for : word -> option fd) (cur
   else control <- (if eq nr 212 then capacity <-! word_at (add msg 40) ;; addr <-! word_at (add msg 32) ;;
          Native.Return (addr,capacity) else Native.Return (0,0)) ;;
     await_ready wait file flags (fun _ => try_receive close notify pid_for ids install ep rx nr msg flags (fst control) (snd control) ranges)).
-Definition main := (channel_new,sweep,io).
+Definition cached_endpoint recent (lookup : obj -> option endpoint) fd file :=
+  let index := PrimInt63.land fd 127 in slot <- Native.Vector_get recent index ;;
+  cached <- (match slot with None => Native.Return None | Some cell =>
+    test <- get query tt ;; Native.tail_invoke (fun _ => test cell file) end) ;;
+  match cached with Some ep => Native.Return (Some ep) | None =>
+    match lookup file with None => Native.Return None | Some ep =>
+      weak <- get weak_pair tt ;; pair <-! weak file ep ;; _ <- Native.Vector_set recent index (Some pair) ;;
+      Native.Return (Some ep) end end.
+Definition attach_pair (fd_for : word -> option fd) (register : obj -> endpoint -> unit) stream out :=
+  left <- channel_new ;; right <- channel_new ;; at_fd <- get read32 tt ;; unwrap <- get require_fd tt ;;
+  build <- get endpoint_with tt ;; let attach := fun ptr rx tx =>
+    file <- get object_of (unwrap (fd_for (at_fd ptr))) ;; Native.tail_invoke (fun _ => register file (build rx tx stream)) in
+  _ <- attach out left right ;; attach (add out 4) right left.
+Definition passcred_bytes enabled :=
+  let zero := ascii_of_nat 0 in String (if enabled : bool then ascii_of_nat 1 else zero)
+    (String zero (String zero (String zero EmptyString))).
+Definition passcred (arg : word -> word) nr ep :=
+  ch <- get receiver ep ;; read <- get read32 tt ;;
+  if eq nr 208 then if lt (arg 4) 4 then Native.Promise_return (sub 0 22) else
+    v <-! read (arg 3) ;; _ <- get set_passcred (ch,negb (eq v 0)) ;; Native.Promise_return 0
+  else size <-! read (arg 4) ;; let n := minimum 4 size in enabled <- get passcred_of ch ;;
+    put <- get put_string tt ;; slice <- get substring tt ;; _ <-! put (arg 3) (slice (passcred_bytes enabled) 0 n) ;;
+    write <- get write32 tt ;; _ <-! write (arg 4) n ;; Native.Promise_return 0.
+Definition handle recent lookup register fd_for (transfer : word -> obj -> endpoint -> pipe -> pipe -> promise word)
+    (base : unit -> promise word) (arg : word -> word) nr := Native.Export (
+  let fallback := fun _ : unit => Native.tail_invoke base in
+  if eq nr 199 && eq (arg 0) 1 && one_of (PrimInt63.land (arg 1) 15) [1;5] then
+    let stream := eq (PrimInt63.land (arg 1) 15) 1 in let out := arg 3 in
+    Native.Promise_map base (fun rc => Native.Export (
+      _ <- (if eq rc 0 then attach_pair fd_for register stream out else Native.Return tt) ;; Native.Return rc))
+  else if one_of nr [63;64;65;66;206;207;208;209;211;212] then
+    match fd_for (arg 0) with None => fallback tt | Some fd => file <- get object_of fd ;; k <- get kind_of file ;;
+      rx <- get sock_rx k ;; match rx with None => fallback tt | Some reader =>
+        cached <- cached_endpoint recent lookup (arg 0) file ;;
+        match cached with None => fallback tt | Some ep =>
+          if one_of nr [208;209] then if eq (arg 1) 1 && eq (arg 2) 16 then passcred arg nr ep else fallback tt
+          else tx <- get sock_tx k ;; match tx with None => fallback tt | Some writer =>
+            Native.tail_invoke (fun _ => transfer nr file ep reader writer) end end end end
+  else fallback tt).
+Definition main := (sweep,io,handle).
 OCaml Native Public Modules main With [Module "Layout" := browser_packet_native.endpoint].
 Verification Properties "empty_message_has_no_rights" Invariants "descriptor_is_tracked"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -66,3 +66,17 @@ OCaml Native External Value vector_length : word -> ranges -> Native.result word
 OCaml Native External Value read_rights : (word -> option obj) -> word -> Native.result (list obj) word := "Browser_unix_io.read_rights".
 OCaml Native External Type reply (A : Type) := "Kernel_process_calls.reply".
 OCaml Native External Value classify : reply word -> Native.result word (Native.result unit (Native.result unit unit)) := "Kernel_process_calls.inspect".
+OCaml Native External Type cell (K : Type; V : Type) := "Ephemeron.K1.t".
+OCaml Native External Value query : cell obj endpoint -> obj -> option endpoint := "Ephemeron.K1.query".
+OCaml Native External Value weak_pair : obj -> endpoint -> cell obj endpoint := "Ephemeron.K1.make".
+OCaml Native Record Factory endpoint_with : channel -> channel -> bool -> endpoint := "rx" "tx" "stream".
+OCaml Native External Type kind := "Kernel_objects.Layout.okind".
+OCaml Native Get kind_of : obj -> kind := "k".
+OCaml Native Inline Get sock_rx : kind -> option pipe := "Kernel_objects.Layout.Sockpair" "rx".
+OCaml Native Inline Get sock_tx : kind -> option pipe := "Kernel_objects.Layout.Sockpair" "tx".
+OCaml Native Set set_passcred : channel -> bool -> unit := "passcred".
+OCaml Native External Value read32 : word -> word := "Guest.get_u32".
+OCaml Native External Value write32 : word -> word -> unit := "Guest.set_u32".
+OCaml Native External Value put_string : word -> string -> unit := "Guest.poke".
+OCaml Native External Value substring : string -> word -> word -> string := "String.sub".
+OCaml Native External Value require_fd : option fd -> fd := "Option.get".
