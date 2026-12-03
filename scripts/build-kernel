@@ -24,7 +24,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     subprocess.run(["rsync", "-a", "--delete", "--exclude=/_build", "--exclude=/dist",
                     "--exclude=/.extract", "--exclude=/.receipts", f"{source}/", f"{tree}/"], check=True)
-    for name in ("el0.patch", "private-frames.patch", "user-cache.patch", "runnable-timers.patch", "idle-epoll.patch", "event-collection.patch", "filesystem-paths.patch", "event-actions.patch", "memory-pieces.patch", "allocator-cut.patch",
+    for name in ("el0.patch", "private-frames.patch", "user-cache.patch", "idle-epoll.patch", "event-collection.patch", "filesystem-paths.patch", "event-actions.patch", "memory-pieces.patch", "allocator-cut.patch",
                  "vdso.patch", "page-pieces.patch", "hvt-block-read.patch", "user-memory-zero.patch", "disk-fault.patch", "guest-asid.patch", "ocaml-inline.patch", "guest-read.patch"):
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime" / name)],
                        cwd=tree, check=True)
@@ -132,18 +132,33 @@ with (build / "kykeon-build.lock").open("a") as lock:
     for root in ("kernel_exec_clone_root", "kernel_runtime_root"):
         extract(scheduler / (root + ".soma"), root)
 
+    def library_assembly(name, directory):
+        extracted = extract(local / (name + ".soma"), name)
+        for runtime_unit in ("uint63.ml", "soma_effect.ml"):
+            shutil.copy2(extracted / runtime_unit, directory)
+        return (extracted / (name + ".assembly")).read_text()
+
+    solo5_dir = tree / "duniverse/mirage-solo5/lib"
+    main = solo5_dir / "main.ml"
+    event_loop = main.read_text()
+    start = "        let timeout =\n"
+    stop = "        in\n        let ready_set = solo5_yield timeout in"
+    if event_loop.count(start) != 1 or event_loop.count(stop) != 1:
+        sys.exit("Mirage Solo5 timeout selection changed")
+    begin = event_loop.index(start)
+    end = event_loop.index(stop, begin)
+    main.write_text(event_loop[:begin] + library_assembly("browser_timer", solo5_dir) + "\n" + event_loop[end:])
+
     # Keep Mirage's sector alignment check and read loop. Its chunk-size argument
     # is independent of the sector size used to convert the initial disk offset.
     block_dir = tree / "duniverse/mirage-block-solo5/src"
-    extracted = extract(local / "browser_block_reader.soma", "browser_block_reader")
-    for runtime_unit in ("uint63.ml", "soma_effect.ml"):
-        shutil.copy2(extracted / runtime_unit, block_dir)
+    read_chunk = library_assembly("browser_block_reader", block_dir)
     block = block_dir / "block.ml"
     block_source = block.read_text()
     read_entry = "let read x sector_start buffers ="
     if block_source.count(read_entry) != 1:
         sys.exit("Mirage block read entry point changed")
-    block.write_text(block_source.replace(read_entry, (extracted / "browser_block_reader.assembly").read_text() + "\n" + read_entry))
+    block.write_text(block_source.replace(read_entry, read_chunk + "\n" + read_entry))
 
     compiled = ["browser_scheduler_bindings", "browser_stack_bindings", "browser_kernel_memory_bindings"]
     for name in policies:

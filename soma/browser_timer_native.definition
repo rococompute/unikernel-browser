@@ -1,0 +1,9 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+OCaml Native External Type timestamp := "Time.t".
+OCaml Native External Value select_next : unit -> option timestamp := "Time.select_next".
+OCaml Native External Value paused_count : unit -> PrimInt63.int := "Lwt.paused_count".
+OCaml Native External Value now : unit -> timestamp := "Time.time".
+OCaml Native External Value day : PrimInt63.int -> timestamp := "Duration.of_day".
+OCaml Native External Value plus : timestamp -> timestamp -> timestamp := "Int64.add".
+OCaml Native External Value immediate : timestamp := "Int64.zero".

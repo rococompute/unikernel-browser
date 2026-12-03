@@ -1,0 +1,6 @@
+Theorem runnable_thread_yields_immediately : forall (A : Type) next (zero : A) idle,
+  choose true next zero idle = zero.
+Proof. reflexivity. Qed.
+Theorem sleeping_thread_observes_deadline : forall (A : Type) (next zero : A) idle,
+  choose false (Some next) zero idle = next.
+Proof. reflexivity. Qed.

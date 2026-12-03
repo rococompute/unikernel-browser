@@ -1,0 +1,19 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import browser_timer_native.
+Local Open Scope uint63_scope.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Definition choose {A : Type} runnable next (zero : A) idle :=
+  if runnable : bool then zero else match next with Some timer => timer | None => idle tt end.
+(* select_next registers sleeping threads even when the current yield is immediate. *)
+Definition deadline := Native.Export (
+  select <- get select_next tt ;; timer <- Native.Invoke select Native.Return ;;
+  count <- get paused_count tt ;; paused <- Native.Invoke count Native.Return ;;
+  zero <- get immediate tt ;; time <- get now tt ;; days <- get day tt ;; sum <- get plus tt ;;
+  Native.Return (choose (PrimInt63.ltsb 0 paused) timer zero (fun _ => sum (time tt) (days 1)))).
+Definition main := deadline.
+OCaml Native Assembly deadline As "timeout".
+Verification Properties "" Invariants "runnable_thread_yields_immediately; sleeping_thread_observes_deadline"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
