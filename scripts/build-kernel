@@ -24,8 +24,8 @@ with (build / "kykeon-build.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     subprocess.run(["rsync", "-a", "--delete", "--exclude=/_build", "--exclude=/dist",
                     "--exclude=/.extract", "--exclude=/.receipts", f"{source}/", f"{tree}/"], check=True)
-    for name in ("el0.patch", "private-frames.patch", "user-cache.patch", "runnable-timers.patch", "idle-epoll.patch", "event-collection.patch", "filesystem-paths.patch", "event-actions.patch", "memory-actions.patch", "memory-pieces.patch", "allocator-cut.patch",
-                 "vdso.patch", "page-pieces.patch", "low-snapshots.patch", "frame-initialization.patch", "fork-ranges.patch", "hvt-block-read.patch", "user-memory-zero.patch", "disk-fault.patch", "guest-asid.patch", "ocaml-inline.patch", "guest-read.patch"):
+    for name in ("el0.patch", "private-frames.patch", "user-cache.patch", "runnable-timers.patch", "idle-epoll.patch", "event-collection.patch", "filesystem-paths.patch", "event-actions.patch", "memory-pieces.patch", "allocator-cut.patch",
+                 "vdso.patch", "page-pieces.patch", "hvt-block-read.patch", "user-memory-zero.patch", "disk-fault.patch", "guest-asid.patch", "ocaml-inline.patch", "guest-read.patch"):
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime" / name)],
                        cwd=tree, check=True)
     if args.compact:
@@ -33,7 +33,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))
-    policies = ("browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_vm", "browser_page_lookup", "browser_segment_reader", "browser_range_index", "browser_memory", "browser_data_views", "browser_data_calls", "browser_segment", "browser_loader", "browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_userns", "browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall", "browser_guest_read", "browser_disk")
+    policies = ("browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_vm", "browser_page_lookup", "browser_segment_reader", "browser_fork_ranges", "browser_range_index", "browser_memory", "browser_data_views", "browser_data_calls", "browser_segment", "browser_loader", "browser_namespace", "browser_spans", "browser_elf", "browser_backing", "browser_views", "browser_identity", "browser_pid", "browser_abi", "browser_maps", "browser_limits", "browser_clone", "browser_wait", "browser_files", "browser_threads", "browser_frames", "browser_unix_io", "browser_stream", "browser_packet", "browser_userns", "browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall", "browser_guest_read", "browser_disk")
     # Derive the browser scheduler from Kykeon's checked action interpreter.
     scheduler = build / "scheduler-source"
     scheduler.mkdir(exist_ok=True)
@@ -104,7 +104,13 @@ with (build / "kykeon-build.lock").open("a") as lock:
     extracted = extract(scheduler / "elf_stack.soma", "browser_elf_stack", "Browser_stack_bindings")
     publish_policy(extracted, "elf_stack", "browser_stack_bindings")
 
-    compiled = ["browser_scheduler_bindings", "browser_stack_bindings"]
+    stage(("kernel_memory.soma", "kernel_memory.exp", "kernel_space.soma", "kernel_space.exp"), upstream)
+    stage(("browser_kernel_memory_native.definition",), local)
+    overlay("kernel_memory.patch")
+    extracted = extract(scheduler / "kernel_memory.soma", "browser_kernel_memory", "Browser_kernel_memory_bindings")
+    publish_policy(extracted, "kernel_memory", "browser_kernel_memory_bindings")
+
+    compiled = ["browser_scheduler_bindings", "browser_stack_bindings", "browser_kernel_memory_bindings"]
     for name in policies:
         bindings = name + "_bindings"
         extracted = extract(local / (name + ".soma"), name, bindings.capitalize())
@@ -125,7 +131,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
             products = {}
         elif name in ("browser_segment", "browser_loader", "browser_data_views", "browser_data_calls", "browser_memory", "browser_userns", "browser_ns_frames", "browser_ns_services", "browser_member", "browser_entry", "browser_packet_runtime", "browser_syscall"):
             products = {}  # These assemblies use the live kernel services below.
-        elif name in ("browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_range_index", "browser_page_lookup", "browser_segment_reader"):
+        elif name in ("browser_object_key", "browser_process_key", "browser_thread_key", "browser_tables", "browser_range_index", "browser_page_lookup", "browser_segment_reader", "browser_fork_ranges"):
             products = {name + ".assembly": name + ".ml"}
         elif name == "browser_abi":
             products = {bindings + ".ml": bindings + ".ml"}

@@ -1,0 +1,4 @@
+Theorem absent_snapshot_allows_inheritance : forall page, eligible page None = true.
+Proof. reflexivity. Qed.
+Theorem empty_snapshot_blocks_high_pages : forall page, eligible page (Some nil) = false.
+Proof. reflexivity. Qed.

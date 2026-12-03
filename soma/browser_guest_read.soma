@@ -22,8 +22,8 @@ Definition driver := Native.Export (
               Native.Write_reference result s else Native.Return tt) ;;
         out <- Native.Read_reference result ;; get copy_bytes (physical,(bytes_of out,(offset,length))) end) ;;
     _ <- Native.Invoke (fun _ => walk addr count visit) Native.Return ;; Native.Read_reference result) ;;
-  Native.Return (read,(copy,peek))).
+  release <- get release_space tt ;; Native.Return (read,(copy,(peek,release)))).
 Definition main := driver.
-OCaml Native Assembly driver As "(read_span, (read_into_bytes, peek))".
+OCaml Native Assembly driver As "(read_span, (read_into_bytes, (peek,space_free)))".
 Verification Properties "empty_piece_skips_read" Invariants "split_piece_starts_buffer_at_offset_zero"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

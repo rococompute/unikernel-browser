@@ -1,0 +1,89 @@
+--- a/kernel_memory.soma
++++ b/kernel_memory.soma
+@@ -8,0 +9 @@
++Import browser_kernel_memory_native.
+@@ -40,0 +42,3 @@
++| Memory_clear_fresh (address : PrimInt63.int) (continue : memory_action H A)
++| Memory_source (root page : PrimInt63.int) (parent : bool)
++    (continue : PrimInt63.int -> bool -> memory_action H A)
+@@ -60,0 +65,2 @@
++Arguments Memory_clear_fresh {H A} address continue.
++Arguments Memory_source {H A} root page parent continue.
+@@ -67 +73,5 @@
+-Definition frame {H A} (high : H) state (continue : PrimInt63.int -> memory_action H A) :=
++Definition frame_for_page {H A} (clear : bool) (high : H) state (continue : PrimInt63.int -> memory_action H A) :=
++  let publish fresh value := if clear then
++    if fresh : bool then Memory_clear_fresh value (continue value)
++    else Memory_zero value memory_page (continue value)
++    else continue value in
+@@ -69 +79 @@
+-  | value :: rest => Memory_spare high rest (Memory_zero value memory_page (continue value))
++  | value :: rest => Memory_spare high rest (publish false value)
+@@ -74,2 +84,3 @@
+-            (Memory_current high (add address memory_page) (continue address)))) end)
+-    else Memory_current high (add (high_current state) memory_page) (continue (high_current state)) end.
++            (Memory_current high (add address memory_page) (publish true address)))) end)
++    else Memory_current high (add (high_current state) memory_page) (publish true (high_current state)) end.
++Definition frame {H A} := @frame_for_page H A true.
+@@ -81,4 +92,4 @@
+-    frame high state (fun value =>
+-      let finish := match inherited with None => map_frame high space page value
+-        | Some source => Memory_copy value source memory_page (map_frame high space page value) end in
+-      if cow then Memory_copy value page memory_page finish else finish)
++    frame_for_page (negb cow && match inherited with None => true | Some _ => false end) high state (fun value =>
++      let finish := map_frame high space page value in
++      match inherited with Some source => Memory_copy value source memory_page finish
++      | None => if cow then Memory_copy value page memory_page finish else finish end)
+@@ -90,2 +101,5 @@
+-      | None => Memory_snapshot high (fun state => if high_parent state then Memory_parent_lookup high page (resolve_page high state space page)
+-        else resolve_page high state space page None) end) end.
++      | None => Memory_snapshot high (fun state =>
++        Memory_source space page (high_parent state) (fun snapshot parent =>
++          if negb (eq snapshot zero) then resolve_page high state space page (Some snapshot)
++          else if parent then Memory_parent_lookup high page (resolve_page high state space page)
++          else resolve_page high state space page None)) end) end.
+@@ -143,2 +157,2 @@
+-Definition perform_step {A} (ops : effects) (self : Native.callback (memory_action H A) A) plan
+- : Native.program A :=
++Definition perform_step {A} (ops : effects) plan
++ : Native.program (Native.progress (memory_action H A) A) :=
+@@ -146 +160 @@
+-    Native.Invoke before (fun value => Native.Call_callback self (next value)) in
++    Native.Invoke before (fun value => Native.Return (Native.Continue (next value))) in
+@@ -149 +163 @@
+-  | Memory_done value => Native.Return value
++  | Memory_done value => Native.Return (Native.Finish value)
+@@ -164,0 +179,9 @@
++  | Memory_clear_fresh address next =>
++    clean <- Native.Call_callback clean_chunk tt ;;
++    Native.Return (Native.Continue (if clean then next else Memory_zero address memory_page next))
++  | Memory_source root address parent next =>
++    snapshot <- Native.Call_callback low_snapshot (root,address) ;;
++    if eq snapshot zero && parent then
++      allowed <- Native.Call_callback inherits tt ;;
++      Native.Return (Native.Continue (next snapshot (allowed root address)))
++    else Native.Return (Native.Continue (next snapshot false))
+@@ -167,2 +190,2 @@
+-  | Memory_scan high space page stop next => Native.Call_callback self (scan_step high space page stop next)
+-  | Memory_drop_list high space entries next => Native.Call_callback self (drop_step high space entries next)
++  | Memory_scan high space page stop next => Native.Return (Native.Continue (scan_step high space page stop next))
++  | Memory_drop_list high space entries next => Native.Return (Native.Continue (drop_step high space entries next))
+@@ -172,2 +195 @@
+-  run <- Native.New_callback (perform_step ops) ;;
+-  Native.Borrowed_scope plan (Native.Call_callback run plan) Native.Return).
++  Native.Loop (perform_step ops) plan).
+--- a/kernel_memory.exp
++++ b/kernel_memory.exp
+@@ -11 +11 @@
+-Proof. intros. unfold frame. now rewrite H0. Qed.
++Proof. intros. unfold frame,frame_for_page. now rewrite H0. Qed.
+@@ -38,2 +38,2 @@
+-Theorem native_memory_fault_is_the_supplied_fault : forall H A (ops : @effects H) self,
+- @perform_step H A ops self Memory_fault = Native.Throw (fault ops).
++Theorem native_memory_fault_is_the_supplied_fault : forall H A (ops : @effects H),
++ @perform_step H A ops Memory_fault = Native.Throw (fault ops).
+@@ -41,2 +41,2 @@
+-Theorem native_memory_done_returns_the_same_payload : forall H A (ops : @effects H) self value,
+- @perform_step H A ops self (Memory_done value) = Native.Return value.
++Theorem native_memory_done_returns_the_same_payload : forall H A (ops : @effects H) value,
++ @perform_step H A ops (Memory_done value) = Native.Return (Native.Finish value).

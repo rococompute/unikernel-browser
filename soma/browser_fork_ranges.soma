@@ -1,0 +1,24 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import browser_fork_ranges_native.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation ranges := (list (word * word)).
+Definition eligible page (saved : option ranges) :=
+  match saved with None => true | Some items => existsb (fun interval =>
+    let '(start,size) := interval in PrimInt63.lesb start page && PrimInt63.ltsb (PrimInt63.sub page start) size) items end.
+Definition services := Native.Export (
+  Native.Bind (@Native.New_table word ranges 16) (fun table =>
+  Native.Bind (Native.Call_callback prezeroed tt) (fun clean =>
+  Native.Bind (Native.New_callback (fun _ root => Native.New_callback (fun _ page =>
+    if PrimInt63.ltsb page 8589934592 then Native.Return true
+    else Native.Bind (Native.Table_find_opt table root) (fun saved => Native.Return (eligible page saved))))) (fun inherit =>
+  Native.Bind (Native.Call_callback free tt) (fun free =>
+  Native.Bind (Native.New_callback (fun _ root => Native.Bind (Native.Table_remove table root)
+    (fun _ => Native.Invoke (fun _ => free root) Native.Return))) (fun release =>
+  Native.Return (table,inherit,release,clean))))))).
+Definition main := services.
+OCaml Native Assembly services As "(((ranges,may_inherit),space_free),fresh_chunk_is_zero)".
+Verification Properties "" Invariants "absent_snapshot_allows_inheritance; empty_snapshot_blocks_high_pages"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

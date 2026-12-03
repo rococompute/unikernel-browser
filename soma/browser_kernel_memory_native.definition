@@ -1,0 +1,6 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native Primitive low_snapshot : word -> word -> word := "browser_low_snapshot".
+OCaml Native External Value inherits : word -> word -> bool := "Browser_fork_ranges.may_inherit".
+OCaml Native External Value clean_chunk : bool := "Browser_fork_ranges.fresh_chunk_is_zero".
