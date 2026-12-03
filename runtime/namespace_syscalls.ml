@@ -482,12 +482,13 @@ module Browser_credentials = struct
       | 293 | 435 -> ret (-38)
       | 222 ->
         let addr, size, flags = a 0, a 1, a 3 in
-        if flags = 1 && List.mem (a 2) [1;3] && size > 0 && size <= !Mem.hi - Mem.lo &&
-           a 5 >= 0 && a 5 land 4095 = 0 then begin
-          let writable = a 2 = 3 and offset = a 5 in
-          match get_fd th.proc (a 4) with
+        (match Browser_namespace.mmap_action_for flags (a 2) size (a 5) (!Mem.hi - Mem.lo)
+                 (fun () -> readable_file th (a 4)) (fun () -> owns_mapping th addr size) with
+        | SharedFile writable ->
+          let offset = a 5 in
+          (match get_fd th.proc (a 4) with
           | Some {obj={k=Reg node;fl;_};_} when
-              fl land 0x200000 = 0 && (fl land 3 = 2 || (fl land 3 = 0 && not writable)) &&
+              Browser_namespace.shared_file_access fl writable &&
               (match node.kind with Vfs.File _ -> true | _ -> false) ->
             let backing = match shared_lookup node.Vfs.ino offset (Mem.round_up size) with
               | Some addr -> ret addr
@@ -497,18 +498,19 @@ module Browser_credentials = struct
                 Guest.with_space None (fun () -> fallback th nr) in
             Lwt.map (fun addr -> if addr < 0 then addr
               else Browser_data.file_view th.proc addr size writable) backing
-          | _ -> ret (-13)
-        end else if flags land 3 <> 2 || (flags land 32 = 0 && not (readable_file th (a 4))) then ret (-13)
-        else if flags land 0x100010 <> 0 && not (owns_mapping th addr size) then ret (-12)
-        else if flags land 0x100010 = 0 && flags land 0x20020 = 0x20020 && a 2 = 0 then
-          ret (Browser_data.reserve_high th.proc size)
-        else if flags land 0x100010 = 0 && flags land 32 <> 0 && a 2 = 0 && size >= 64 lsl 20 then
-          (* PROT_NONE reserves address space. Kykeon selects its lazy high
-             allocator for large anonymous mappings carrying MAP_NORESERVE. *)
-          with_reg th 3 (flags lor 0x4000) (fun () -> fallback th nr)
-        else fallback th nr
-      | 226 when a 0 >= Guest.high_base && List.mem (a 2) [1;3] &&
-                 owns_mapping th (a 0) (a 1) && Members.mem snapshotted th.proc ->
+          | _ -> ret (-13))
+        | MappingError errno -> ret (-errno)
+        | ReserveStack -> ret (Browser_data.reserve_high th.proc size)
+        | AddNoReserve -> with_reg th 3 (flags lor 0x4000) (fun () -> fallback th nr)
+        | BaseMmap -> fallback th nr)
+      | 226 ->
+        (match Browser_namespace.protection_for (a 0) (a 1) (a 2) Guest.high_base (!Mem.hi - Mem.lo)
+                 (fun () -> owns_mapping th (a 0) (a 1))
+                 (fun () -> explicit_readonly th.proc.process_state.Process.proc_space (a 0))
+                 (fun () -> Members.mem snapshotted th.proc) with
+        | BaseProtection -> fallback th nr
+        | DenyProtection -> ret (-1)
+        | ResidentFrames ->
         let start = a 0 and stop = a 0 + Mem.round_up (a 1) in
         let state = th.proc.process_state in
         let high = (Option.get state.Process.proc_hvm).high_state in
@@ -531,10 +533,7 @@ module Browser_credentials = struct
           (page, Option.value ~default:0 (private_frame th.proc page)) :: rest) pages [] in
         ret (if protect_private_pages state.Process.proc_space (Array.of_list frames) (a 2 = 3)
              then 0 else -13)
-      | 226 when a 0 land 4095 = 0 && a 1 > 0 && a 1 <= !Mem.hi - Mem.lo &&
-                 (a 2 = 1 || (a 2 = 3 && (a 1 <= 4096 ||
-                   explicit_readonly th.proc.process_state.Process.proc_space (a 0)))) &&
-                 Members.mem snapshotted th.proc ->
+        | PrivateFrames ->
         let addr, len = a 0, a 1 in
         (match private_frame th.proc addr with
          | None when owns_mapping th addr len -> fallback th nr
@@ -545,7 +544,8 @@ module Browser_credentials = struct
              page, (if i = 0 then first else Option.value ~default:0 (private_frame th.proc page))) in
            ret (if protect_private_pages th.proc.process_state.Process.proc_space frames (a 2 = 3)
                 then 0 else -13))
-      | 215 | 226 | 233 when owns_mapping th (a 0) (a 1) -> fallback th nr
+        )
+      | 215 | 233 when owns_mapping th (a 0) (a 1) -> fallback th nr
       | 174 | 175 -> ret (visible ns.uid)
       | 176 | 177 -> ret (visible ns.gid)
       | 148 | 150 ->

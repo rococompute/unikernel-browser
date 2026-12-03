@@ -44,3 +44,7 @@ Theorem installed_gid_prevents_setgroups_change : forall ops size text parent ef
   control_write ops Groups size text true parent effective capability denied =
     Native.Return (sub 0%uint63 1%uint63).
 Proof. intros. unfold control_write. now rewrite H. Qed.
+
+Theorem path_descriptor_cannot_back_shared_write : forall writable,
+  shared_file_access 0x200002%uint63 writable = false.
+Proof. reflexivity. Qed.

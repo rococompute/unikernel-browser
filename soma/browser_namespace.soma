@@ -271,8 +271,35 @@ Definition control_io ops nr flags pos size key mapped parent effective capabili
   else Native.Invoke (fun _ => read_input ops size)
     (fun text => control_write ops key size text mapped parent effective capability denied)).
 
-Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan, run_capability, @wait_attempt, delegates, control_io).
+Inductive mmap_action :=
+| SharedFile (writable : bool) | MappingError (errno : word)
+| ReserveStack | AddNoReserve | BaseMmap.
+Definition mmap_action_for flags prot size offset limit (readable owned : unit -> bool) :=
+  let anonymous := negb (eq (mask flags 32%uint63) 0%uint63) in
+  let fixed := negb (eq (mask flags 0x100010%uint63) 0%uint63) in
+  if eq flags 1%uint63 && one_of prot [1;3]%uint63 && lt 0%uint63 size &&
+     le size limit && le 0%uint63 offset && aligned offset then SharedFile (eq prot 3%uint63)
+  else if negb (eq (mask flags 3%uint63) 2%uint63) || (negb anonymous && negb (readable tt))
+    then MappingError 13%uint63
+  else if fixed && negb (owned tt) then MappingError 12%uint63
+  else if negb fixed && eq (mask flags 0x20020%uint63) 0x20020%uint63 && eq prot 0%uint63 then ReserveStack
+  else if negb fixed && anonymous && eq prot 0%uint63 && le 67108864%uint63 size then AddNoReserve
+  else BaseMmap.
+Definition shared_file_access flags writable :=
+  let mode := mask flags 3%uint63 in
+  eq (mask flags 0x200000%uint63) 0%uint63 &&
+    (eq mode 2%uint63 || (eq mode 0%uint63 && negb writable)).
+
+Inductive protection := ResidentFrames | PrivateFrames | BaseProtection | DenyProtection.
+Definition protection_for addr size prot high limit (owned readonly snapshot : unit -> bool) :=
+  if le high addr && one_of prot [1;3]%uint63 && owned tt && snapshot tt then ResidentFrames
+  else if aligned addr && lt 0%uint63 size && le size limit &&
+    (eq prot 1%uint63 || (eq prot 3%uint63 && (le size 4096%uint63 || readonly tt))) &&
+    snapshot tt then PrivateFrames
+  else if owned tt then BaseProtection else DenyProtection.
+
+Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan, run_capability, @wait_attempt, delegates, control_io, mmap_action_for, shared_file_access, protection_for).
 
 Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; first_ready_child_selected; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
-  Invariants "unaligned_mapping_rejected; empty_snapshot_skipped"
+  Invariants "unaligned_mapping_rejected; empty_snapshot_skipped; path_descriptor_cannot_back_shared_write"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
