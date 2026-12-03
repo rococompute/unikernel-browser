@@ -1758,3 +1758,83 @@ screenshot,Kykeon/Solo5,read-only root archive,4096,footprint,popcontrol-screen-
 screenshot,Apple Container,preloaded files,4096,footprint,popcontrol-screen-warm-defer-18,PASS,202.4,1574.5,964.1
 screenshot,Kykeon/Solo5,read-only root archive,4096,footprint,popcontrol-screen-solo-base-18,PASS,357.4,838.3,614.7
 screenshot,Apple Container,preloaded files,4096,footprint,popcontrol-screen-warm-base-18,PASS,257.7,1602.9,992.1
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-0,PASS,457.8,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-0,PASS,402.4,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-1,PASS,399.1,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-1,PASS,498.0,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-2,PASS,457.6,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-2,PASS,572.3,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-3,PASS,548.6,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-3,PASS,450.3,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-4,PASS,507.6,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-4,PASS,410.3,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-5,PASS,613.2,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-5,PASS,529.1,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-6,PASS,483.8,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-6,PASS,546.3,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-7,PASS,542.5,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-7,PASS,428.4,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-8,PASS,429.1,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-8,PASS,549.9,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-9,PASS,377.5,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-9,PASS,461.9,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-10,PASS,456.2,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-10,PASS,552.0,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-11,PASS,602.6,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-11,PASS,456.9,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-12,PASS,460.3,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-12,PASS,396.5,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-13,PASS,422.8,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-13,PASS,506.7,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-14,PASS,510.2,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-14,PASS,540.6,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-15,PASS,626.5,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-15,PASS,463.4,,
+headless DOM,Apple Container,preloaded files,4096,timing,releaserepeat-head-warm-16,PASS,437.4,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-head-new-16,PASS,389.2,,
+headless DOM,Kykeon/Solo5,read-only root archive,4096,footprint,releaserepeat-head-new-17,PASS,395.3,774.5,555.8
+headless DOM,Apple Container,preloaded files,4096,footprint,releaserepeat-head-warm-17,PASS,433.8,1588.8,983.7
+headless DOM,Apple Container,preloaded files,4096,footprint,releaserepeat-head-warm-18,PASS,468.1,1585.7,980.3
+headless DOM,Kykeon/Solo5,read-only root archive,4096,footprint,releaserepeat-head-new-18,PASS,392.1,772.3,554.0
+headless DOM,Kykeon/Solo5,read-only root archive,4096,footprint,releaserepeat-head-new-19,PASS,390.4,772.3,553.4
+headless DOM,Apple Container,preloaded files,4096,footprint,releaserepeat-head-warm-19,PASS,439.9,1588.8,983.6
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-0,PASS,357.3,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-0,PASS,382.6,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-1,PASS,375.8,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-1,PASS,339.8,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-2,PASS,345.9,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-2,PASS,457.2,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-3,PASS,351.4,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-3,PASS,348.7,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-4,PASS,261.5,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-4,PASS,391.3,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-5,PASS,415.4,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-5,PASS,340.1,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-6,PASS,349.4,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-6,PASS,357.5,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-7,PASS,369.6,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-7,PASS,279.4,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-8,PASS,270.6,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-8,PASS,365.9,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-9,PASS,370.7,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-9,PASS,276.7,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-10,PASS,393.5,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-10,PASS,392.5,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-11,PASS,384.7,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-11,PASS,386.3,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-12,PASS,377.4,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-12,PASS,393.0,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-13,PASS,392.2,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-13,PASS,358.8,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-14,PASS,342.6,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-14,PASS,388.9,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-15,PASS,407.0,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-15,PASS,338.9,,
+screenshot,Apple Container,preloaded files,4096,timing,releaserepeat-screen-warm-16,PASS,359.9,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,timing,releaserepeat-screen-new-16,PASS,556.3,,
+screenshot,Kykeon/Solo5,read-only root archive,4096,footprint,releaserepeat-screen-new-17,PASS,357.0,848.7,624.5
+screenshot,Apple Container,preloaded files,4096,footprint,releaserepeat-screen-warm-17,PASS,343.5,1602.6,991.8
+screenshot,Apple Container,preloaded files,4096,footprint,releaserepeat-screen-warm-18,PASS,358.4,1600.2,989.4
+screenshot,Kykeon/Solo5,read-only root archive,4096,footprint,releaserepeat-screen-new-18,PASS,348.4,835.1,611.5
+screenshot,Kykeon/Solo5,read-only root archive,4096,footprint,releaserepeat-screen-new-19,PASS,364.2,845.4,621.2
+screenshot,Apple Container,preloaded files,4096,footprint,releaserepeat-screen-warm-19,PASS,346.8,1602.0,991.0
