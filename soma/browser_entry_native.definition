@@ -15,7 +15,7 @@ OCaml Native External Value serve : entry -> word -> (word -> word) -> option na
 OCaml Native External Value paths : word -> (word -> word) -> (string -> string) -> (string -> option string) -> (path -> path -> proc_path -> result) -> result := "Browser_namespace.with_paths".
 OCaml Native External Value normalize : thread -> string -> string := "browser_path".
 OCaml Native External Value proc_fd_path : thread -> string -> option string := "browser_proc_fd_path".
-OCaml Native External Value lookup : proc -> option namespace := "Browser_userns.lookup".
+OCaml Native External Value lookup : proc -> option namespace := "browser_ns_lookup".
 OCaml Native External Value fd_for : thread -> string -> word -> object_kind -> file * word := "browser_fd_for".
 OCaml Native External Value descriptor_for : proc -> word -> option descriptor := "get_fd".
 OCaml Native External Value signed : word -> word := "s32".
@@ -27,12 +27,12 @@ OCaml Native External Value stat : (word -> option descriptor) -> (word -> resul
 OCaml Native External Value fork : thread -> word -> word -> word -> word -> word -> result := "browser_fork_in_namespace".
 OCaml Native External Value dir : delayed node := "browser_proc_dir".
 OCaml Native External Value groups : delayed node := "browser_root_groups".
-OCaml Native External Value boot : delayed node := "Browser_userns.boot_pid_ns".
-OCaml Native External Value initial : delayed node := "Browser_userns.initial".
-OCaml Native External Value count_threads : proc -> word := "Browser_userns.threads".
+OCaml Native External Value boot : delayed node := "browser_ns_boot".
+OCaml Native External Value initial : delayed node := "browser_ns_initial".
+OCaml Native External Value count_threads : proc -> word := "Browser_pid.threads".
 OCaml Native External Value open_dir : thread -> word -> result := "browser_open_fd_directory".
 OCaml Native External Value reserve : proc -> word -> word := "Browser_data.reserve_high".
-OCaml Native External Callback fresh : forall (pid_admin:bool), word -> word -> word -> bool -> namespace := "Browser_userns.fresh".
+OCaml Native External Value fresh : bool -> namespace := "browser_ns_fresh".
 OCaml Native External Value start_ns : key (Native.triple proc namespace bool) -> thread -> bool -> (bool -> namespace) -> (unit -> bool) -> (unit -> result) -> (unit -> result) -> result := "Browser_clone.start_namespace".
 OCaml Native External Value tracing : reference bool := "trace".
 OCaml Native External Callback log_caps : Native.callback cap_format unit -> unit := "Logs.info".
@@ -51,7 +51,7 @@ OCaml Native External Value execve : thread -> string -> list string -> list str
 OCaml Native External Value range : context -> word -> bool := "Browser_abi_bindings.Browser_abi_native.allocated_file_range".
 OCaml Native External Value mem_hi : reference word := "Mem.hi".
 OCaml Native External Value mem_lo : word := "Mem.lo".
-OCaml Native External Value clone_flags : word -> bool := "Browser_userns.allowed_clone".
+OCaml Native External Value clone_flags : word -> bool := "Browser_identity.allowed_clone".
 OCaml Native External Type timestamp := "float".
 OCaml Native External Type filesystem (T : Type) := "Kernel_filesystem.filesystem_intrinsics".
 OCaml Native External Value fs : filesystem timestamp := "filesystem_native".

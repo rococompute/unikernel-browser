@@ -23,7 +23,7 @@ Definition dispatch (fallback : thread -> word -> result) th nr raw normalized p
   install <- get fd_for tt ;; force <- get (force node) tt ;; dir <- get dir tt ;; groups <- get groups tt ;;
   boot <- get boot tt ;; initial <- get initial tt ;; ids <- get identify tt ;; threads <- get count_threads tt ;;
   open_dir <- get open_dir tt ;; reserve <- get reserve tt ;; start <- get start_ns tt ;; key <- get pending tt ;;
-  create <- get (borrow (bool * (word * (word * (word * bool)))) namespace) tt ;;
+  create <- get fresh tt ;;
   capabilities <- get caps tt ;; tid <- get tid tt ;; kernel_id <- get (borrow thread word) tt ;;
   trace <- get tracing tt ;; logger <- get (borrow (Native.callback cap_format unit) unit) tt ;;
   host <- get host_file tt ;; shared <- get shared tt ;; view <- get view tt ;;
@@ -31,7 +31,7 @@ Definition dispatch (fallback : thread -> word -> result) th nr raw normalized p
   context <- get ctx th ;; range <- get range tt ;; make <- get build_entry tt ;;
   let entries := make (descriptors p) sign (install th) (fun _ => force dir) (fun _ => force groups)
     (fun _ => force boot) (fun _ => force initial) (fun _ => ids p) (fun _ => threads p) (open_dir th)
-    stat_fd (reserve p) fork (fun flag => start key th flag (fun admin => create fresh (admin,(1,(1000,(1000,false))))) cow_ok fork base)
+    stat_fd (reserve p) fork (fun flag => start key th flag create cow_ok fork base)
     (fun _ => capabilities a (fun _ => tid th) (fun _ => kernel_id kernel_tid th) trace (logger log_caps) member_ns nr)
     (fun _ => host a (descriptors p) shared (view p) base) (fun _ => text exe (state state_of p)) (exec th) (range context) in
   log <- Native.New_callback (fun _ path => enabled <- Native.Read_reference trace ;;

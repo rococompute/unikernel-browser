@@ -1,0 +1,28 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import browser_credentials_native.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type members (V : Type) := "Browser_tables.Members.t".
+OCaml Native External Type threads (V : Type) := "Browser_tables.Threads.t".
+OCaml Native External Type key (V : Type) := "Lwt.key".
+Local Abbreviation pending := (key (Native.triple proc namespace bool)).
+OCaml Native External Value new_members : forall (A : Type), word -> members A := "Browser_tables.Members.create".
+OCaml Native External Value find : forall (A : Type), members A -> proc -> option A := "Browser_tables.Members.find_opt".
+OCaml Native External Value replace : forall (A : Type), members A -> proc -> A -> unit := "Browser_tables.Members.replace".
+OCaml Native External Value new_threads : word -> threads word := "Browser_tables.Threads.create".
+OCaml Native External Value find_tid : threads word -> thread -> option word := "Browser_tables.Threads.find_opt".
+OCaml Native External Value new_key : unit -> pending := "Lwt.new_key".
+OCaml Native External Value ids : (proc -> option pid) -> proc -> pid := "Browser_pid.ids".
+OCaml Native External Value visible_pid : (proc -> pid) -> proc -> pid -> word := "Browser_pid.visible_id".
+OCaml Native External Value tid : (proc -> pid) -> (thread -> option word) -> thread -> word := "Browser_pid.tid".
+OCaml Native External Value child : (proc -> pid) -> Native.table word proc -> (proc -> pid -> word) -> proc -> word -> option word := "Browser_pid.local_child".
+OCaml Native External Value inherit : (proc -> pid) -> pending -> (proc -> option namespace) -> (proc -> namespace -> unit) -> (proc -> pid -> unit) -> (option proc -> proc) -> option proc -> proc := "Browser_pid.inherit_child".
+OCaml Native External Value retire : (proc -> pid) -> Native.table word proc -> (proc -> pid -> word) -> (proc -> word -> unit) -> proc -> word -> unit := "Browser_pid.retire".
+OCaml Native External Value processes : Native.table word proc := "procs".
+OCaml Native External Value exit : proc -> word -> unit := "proc_exit".
+OCaml Native Record Factory new_fs : option node -> fs := "root".
+OCaml Native Callable factory Optional parent := forall (parent : option proc), unit -> proc.
+OCaml Native Apply call : factory -> option proc -> unit -> proc.
+OCaml Native Wrap AtFullApplication labelled : (option proc -> unit -> proc) -> factory.
+OCaml Native External Value create : factory := "new_proc".

@@ -1,0 +1,2 @@
+Theorem first_namespace_uses_host_user : (initial_depth,host_user) = (1,1000).
+Proof. reflexivity. Qed.

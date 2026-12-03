@@ -1,0 +1,34 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import browser_credentials_native browser_userns_native.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Definition initial_depth := 1.
+Definition host_user := 1000.
+Definition driver := Native.Export (
+  ns_table <- get (new_members namespace) tt ;; members <-! ns_table 16 ;;
+  pid_table <- get (new_members pid) tt ;; pids <-! pid_table 16 ;;
+  lookup <- get (find namespace) tt ;; remember <- get (replace namespace) tt ;;
+  pid_of <- get (find pid) tt ;; assign <- get (replace pid) tt ;; identify <- get ids tt ;;
+  let identify := identify (pid_of pids) in visible <- get visible_pid tt ;; let translate := visible identify in
+  new_ids <- get new_threads tt ;; tids <-! new_ids 16 ;; find_tid <- get find_tid tt ;; thread_id <- get tid tt ;;
+  table <- get processes tt ;; find_child <- get child tt ;; later <- get (delay node) tt ;;
+  file <- get (borrow (word * string) node) tt ;; let inode := fun _ : unit => file new_file (33060,""%string) in
+  boot <-! later inode ;; make_key <- get new_key tt ;; pending <- Native.Invoke make_key Native.Return ;;
+  init <-! later inode ;; fs <- get new_fs tt ;; fresh <- get new_namespace tt ;;
+  let fresh_ns := fun admin => fresh (fs None) admin initial_depth host_user host_user false (inode tt) in
+  previous <- get create tt ;; apply <- get (borrow _ _) tt ;; inherit <- get inherit tt ;;
+  let make := inherit identify pending (lookup members) (remember members) (assign pids) (fun p => apply call (previous,(p,tt))) in
+  factory <- get labelled (fun p (_ : unit) => make p) ;; base <- get exit tt ;; retire <- get retire tt ;;
+  Native.Return (identify, translate, tids, thread_id identify (find_tid tids), find_child identify table translate,
+    boot, pending, fresh_ns, init, lookup members, remember members, factory, retire identify table translate base)).
+Definition main := driver.
+OCaml Native Assembly driver As "((((((((((((browser_ns_ids,browser_ns_pid_for),browser_ns_tids),browser_ns_thread_id),browser_ns_local_child),browser_ns_boot),browser_ns_pending),browser_ns_fresh),browser_ns_initial),browser_ns_lookup),browser_ns_attach),new_proc),proc_exit)".
+Verification Properties "first_namespace_uses_host_user" Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

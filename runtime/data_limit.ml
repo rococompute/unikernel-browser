@@ -4,7 +4,7 @@
 module Browser_data = struct
   open Browser_abi_bindings.Browser_abi_native
   let ret = Lwt.return
-  module Members = Browser_userns.Members
+  module Members = Browser_tables.Members
   open Browser_spans
   type view = Browser_views.view
   module Address = Browser_tables.Address
@@ -57,7 +57,7 @@ module Browser_data = struct
   let file_view = Browser_views.file_view vm_for views set_views ensure_hvm
   let remove_views = Browser_views.remove_views vm_for views set_views
 
-  let limit_call th = Browser_limits.data_limit (reg th) (fun () -> (Browser_userns.ids th.proc).local)
+  let limit_call th = Browser_limits.data_limit (reg th) (fun () -> (browser_ns_ids th.proc).local)
     (fun () -> get th.proc) (fun state -> state.soft) (fun state -> state.hard)
     (fun state soft hard -> state.soft <- soft; state.hard <- hard)
 
