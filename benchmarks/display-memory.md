@@ -1,6 +1,8 @@
 # Chromium time and memory on Apple M4 Pro
 
-Across five batches, Chromium on Kykeon/Solo5 was **0.10% faster** to produce a verified Xvfb screenshot and **0.93% slower** to render and exit with the expected headless JavaScript result, compared with preloaded Apple Container. Median peak VM-process footprint was 37.03% lower for the screenshot and 44.69% lower for headless JavaScript. These figures are medians of within-batch percentage differences. 3 of five batches were individually within the 1% slowdown limit on both workloads. See the [release measurements](#scheduler-release-build).
+With the [shared font mapping fix](#shared-font-mapping), the verified screenshot was 2.65% slower and headless JavaScript was 3.50% slower than preloaded Apple Container. Peak VM-process footprints were 37.85% lower and 44.72% lower, respectively. These figures use the same median within-batch percentage comparison as the preceding release.
+
+Before the shared font mapping fix, across five batches Chromium on Kykeon/Solo5 was **0.10% faster** to produce a verified Xvfb screenshot and **0.93% slower** to render and exit with the expected headless JavaScript result, compared with preloaded Apple Container. Median peak VM-process footprint was 37.03% lower for the screenshot and 44.69% lower for headless JavaScript. These figures are medians of within-batch percentage differences. 3 of five batches were individually within the 1% slowdown limit on both workloads. See the [release measurements](#scheduler-release-build).
 
 Across four comparisons of the [socket endpoint cache](#socketpair-endpoint-lookup) in revision `ee43b1c`, Kykeon took 2.02% longer for the screenshot and 0.62% less time for headless JavaScript than preloaded Apple Container. Those figures are medians of the four within-batch percentage differences. Peak VM-process footprints were 36.81% and 44.40% lower. Two batches met the 1% target on both workloads. Each platform contributed 90 timings and 13 separate footprint measurements per workload.
 
@@ -767,3 +769,18 @@ The fifth comparison tested the default build against preloaded Apple Container 
 | Headless JavaScript | 364.05 / 360.70 | 531.3 / 960.4 |
 
 Across all five batches, each platform contributed 192 timings and 19 separate peak-footprint measurements per workload. Both guests had one vCPU and 4 GiB of configured RAM. The [common exec-timer comparison](#identical-headless-timing-boundaries) used a different measurement interval and is reported separately.
+
+### Shared font mapping
+
+Two batches compared the fixed kernel at `11ef58e`, the preceding scheduler kernel, and preloaded Apple Container on one vCPU with 4 GiB of configured RAM. All three ran the same Chromium build. Each batch used every platform order four times per workload and collected three separate peak-footprint measurements per case. The second batch ran headless JavaScript first. Both kernels used the same guest archive within each workload. Each timing covers startup through the verified calculator frame or DOM result. The table gives within-batch medians.
+
+| Batch and workload | Fixed / previous / Apple time (ms) | Fixed / previous / Apple peak footprint (MiB) |
+|---|---:|---:|
+| Screenshot first, screenshot | 383.10 / 395.25 / 377.00 | 619.00 / 620.80 / 990.10 |
+| Screenshot first, headless DOM | 403.55 / 382.00 / 383.10 | 532.10 / 521.80 / 960.60 |
+| DOM first, screenshot | 387.90 / 394.70 / 374.15 | 612.40 / 651.60 / 991.30 |
+| DOM first, headless DOM | 374.70 / 377.00 / 368.60 | 530.00 / 532.00 / 960.60 |
+
+A separate offline screenshot comparison drew “Browser text” in 24 px sans-serif and checked for nontransparent glyph pixels before drawing the calculator result. Both platforms used the same fixture and required X11 readback of the completed result. In 24 timings per platform the fixed guest and preloaded Apple took 370.90 / 289.55 ms, respectively. Four separate measurements per platform gave peak footprints of 616.05 / 992.30 MiB. This test measures local font rendering without external website traffic.
+
+All 380 launches passed. The raw CSV prefixes are `textpaint-`, `textreverse-` and `textglyph-`. The `base` case is the previous kernel and `candidate` is the fixed kernel.
