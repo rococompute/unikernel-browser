@@ -119,34 +119,25 @@ module Browser_data = struct
       state.soft <- soft; state.hard <- hard; ret 0
     end
 
-  let elf_ranges bias headers =
-    List.filter_map (fun (h:Elf.phdr) ->
-      if h.typ <> 1 || h.memsz = 0 then None else
-      let start = bias+h.vaddr in
-      Some {lo=down start; hi=up (start+h.memsz); charged=h.flags land 3 = 2; readonly=false; stack_guard=false}) headers
-
-  let large_segment flags (h:Elf.phdr) =
-    h.typ = 1 && h.flags = flags && h.filesz > 32 * 1024 * 1024
-  let install_segment ~deferred ?previous p node bias (headers:Elf.phdr list) (h:Elf.phdr) =
-    let valid_segment (h:Elf.phdr) =
-      bias >= 0 && bias <= !Mem.hi && h.vaddr >= 0 && h.vaddr <= !Mem.hi - bias &&
-      h.memsz >= 0 && h.memsz <= !Mem.hi - bias - h.vaddr in
+  let elf : Elf.phdr Browser_spans.headers = {
+    kind = (fun h -> h.typ); flags = (fun h -> h.flags); vaddr = (fun h -> h.vaddr);
+    file_size = (fun h -> h.filesz); mem_size = (fun h -> h.memsz);
+    offset = (fun h -> h.off); identical = (==)
+  }
+  let elf_ranges = Browser_spans.segment_spans elf
+  let large_segment = Browser_spans.large_segment elf
+  let install_segment ~deferred ?previous p node bias headers (h:Elf.phdr) =
     match node.Vfs.kind with
-    | Vfs.File {data=Vfs.Disk {off; size}} when valid_segment h &&
-        off >= 0 && size >= h.filesz && off <= max_int - size && h.off >= 0 &&
-        h.off <= size - h.filesz && h.memsz >= h.filesz ->
-      let base = bias + h.vaddr in
-      let lo = up base and hi = down (base + h.filesz) in
-      let conflicts (other:Elf.phdr) = other != h && other.typ = 1 && other.memsz <> 0 &&
-        (not (valid_segment other) ||
-         (bias + other.vaddr < hi && bias + other.vaddr + other.memsz > lo)) in
-      if lo >= Mem.lo && lo < hi && not (List.exists conflicts headers) then begin
+    | Vfs.File {data=Vfs.Disk {off; size}} ->
+      (match Browser_spans.disk_plan elf Mem.lo !Mem.hi bias off size headers h with
+       | None -> None
+       | Some {first_page=lo; stop_page=hi; disk_offset} ->
         ignore (ensure_hvm p);
         let state = p.process_state in
         match state.Process.proc_gspace with
         | Some g when g.Guest.lo = g.hi &&
             (g.cow_lo = g.cow_hi || previous = Some (g.cow_lo,g.cow_hi)) &&
-            exec_disk state.proc_space lo hi (off + h.off + (lo - base)) deferred ->
+            exec_disk state.proc_space lo hi disk_offset deferred ->
           if !trace then Logs.info (fun m -> m "disk-backed ELF %s: %d full pages"
             (if h.flags = 5 then "text" else "rodata") ((hi-lo)/4096));
           (* Guest translation has one CoW window. Inside the gap between
@@ -159,8 +150,7 @@ module Browser_data = struct
               min a lo,max b hi,page in
           p.process_state <- Process.with_gspace state (Some {g with Guest.cow_lo; cow_hi; page});
           Some (lo, hi)
-        | _ -> None
-      end else None
+        | _ -> None)
     | _ -> None
 
   let discard_fork child =
@@ -190,10 +180,7 @@ module Browser_data = struct
       let attempted = ref false in
       (* The segment reader receives file offsets, not a program header.
          Require an unambiguous match before using its virtual address. *)
-      let eligible flags =
-        List.find_opt (fun h -> large_segment flags h && not (List.exists (fun (other:Elf.phdr) ->
-            other != h && other.typ = 1 && other.off = h.off && other.filesz = h.filesz) headers)) headers in
-      let candidates = ref (if etype = 3 then List.filter_map eligible [4;5] else []) in
+      let candidates = ref (Browser_spans.candidates elf etype headers) in
       let previous = ref None in
       let fresh_image bias = match !previous with
         | Some (first_bias,_) -> bias = first_bias

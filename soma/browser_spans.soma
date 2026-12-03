@@ -159,6 +159,47 @@ Definition mapping ops old nr := Native.Export (
   else if PrimInt63.eqb nr 215 then map_remove ops old
   else if PrimInt63.eqb nr 226 then map_protect ops old else map_remap ops old).
 End Mapping.
-Definition main := (@of_list, @overlaps, @add_span, @matches, @cut, @mapping).
+Section Elf.
+Context {H : Type}.
+Record headers := Headers { kind : H -> word; flags : H -> word; vaddr : H -> word;
+  file_size : H -> word; mem_size : H -> word; offset : H -> word; identical : H -> H -> bool }.
+Local Open Scope uint63_scope.
+Definition equal := PrimInt63.eqb.
+Definition align_down x := PrimInt63.land x 0x7ffffffffffff000.
+Definition align_up x := align_down (add x 4095).
+Definition segment_spans ops bias (items : list H) :=
+  rev_append (fold_left (fun rest h =>
+    if equal (kind ops h) 1 && negb (equal (mem_size ops h) 0) then
+      let start := add bias (vaddr ops h) in
+      Span (align_down start) (align_up (add start (mem_size ops h))) (masked (flags ops h) 3 2) false false :: rest
+    else rest) items []) [].
+Definition large_segment ops wanted h :=
+  equal (kind ops h) 1 && equal (flags ops h) wanted && lt 33554432 (file_size ops h).
+Definition unique_candidate ops items wanted := find (fun h =>
+  large_segment ops wanted h && negb (existsb (fun other =>
+    negb (identical ops other h) && equal (kind ops other) 1 && equal (offset ops other) (offset ops h) &&
+    equal (file_size ops other) (file_size ops h)) items)) items.
+Definition candidates ops etype items :=
+  if equal etype 3 then fold_right (fun wanted rest =>
+    match unique_candidate ops items wanted with Some h => h :: rest | None => rest end) [] [4;5] else [].
+Definition valid_segment ops high bias h :=
+  le 0 bias && le bias high && le 0 (vaddr ops h) && le (vaddr ops h) (sub high bias) &&
+  le 0 (mem_size ops h) && le (mem_size ops h) (sub (sub high bias) (vaddr ops h)).
+Record disk_segment := Segment { first_page : word; stop_page : word; disk_offset : word }.
+Definition disk_plan ops low high bias off size items h :=
+  if valid_segment ops high bias h && le 0 off && le (file_size ops h) size &&
+    le off (sub 4611686018427387903 size) && le 0 (offset ops h) &&
+    le (offset ops h) (sub size (file_size ops h)) && le (file_size ops h) (mem_size ops h) then
+    let base := add bias (vaddr ops h) in
+    let first := align_up base in let stop := align_down (add base (file_size ops h)) in
+    let conflicts := fun other =>
+      negb (identical ops other h) && equal (kind ops other) 1 && negb (equal (mem_size ops other) 0) &&
+      (negb (valid_segment ops high bias other) ||
+       (lt (add bias (vaddr ops other)) stop && lt first (add (add bias (vaddr ops other)) (mem_size ops other)))) in
+    if le low first && lt first stop && negb (existsb conflicts items)
+    then Some (Segment first stop (add (add off (offset ops h)) (sub first base))) else None
+  else None.
+End Elf.
+Definition main := (@of_list, @overlaps, @add_span, @matches, @cut, @mapping, @segment_spans, @large_segment, @candidates, @disk_plan).
 Verification Properties "uncharged_contributes_zero; cutting_middle_preserves_edges"
-  Invariants "equal_starts_preserve_order; failed_mapping_preserves_spans" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+  Invariants "equal_starts_preserve_order; failed_mapping_preserves_spans; non_pie_has_no_deferred_candidates" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

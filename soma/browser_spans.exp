@@ -16,3 +16,7 @@ Proof. reflexivity. Qed.
 Theorem failed_mapping_preserves_spans : forall (S : Type) ops update rc,
   lt rc 0%uint63 = true -> @publish_result S ops update rc = Native.Return rc.
 Proof. intros. unfold publish_result. now rewrite H. Qed.
+
+Theorem non_pie_has_no_deferred_candidates : forall (H : Type) ops items,
+  @candidates H ops 2%uint63 items = [].
+Proof. reflexivity. Qed.
