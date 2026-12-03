@@ -327,28 +327,7 @@ module Browser_credentials = struct
         else if List.exists (fun t -> t.alive && t.clear_tid = a 0 &&
                   thread_id t = u32 (a 2)) th.proc.process_state.Process.proc_threads
         then fallback th nr else ret (-1)
-      | MaskedPoll ->
-        let mask = Guest.get_u64 (a 3) land (lnot ((1 lsl 8) lor (1 lsl 18))) in
-        let previous = th.sigmask in
-        let restore = ref true in
-        Lwt.finalize (fun () ->
-          th.sigmask <- mask;
-          let eligible () = List.exists (fun s -> mask land (1 lsl (s-1)) = 0) th.pending in
-          let rec poll () =
-            Lwt.bind (if eligible () then ret (-4) else fallback th nr) (fun rc ->
-              if rc <> -4 || not (eligible ()) then ret rc else begin
-                (* Save EINTR as the interrupted syscall result before constructing
-                   the AArch64 signal frame. rt_sigreturn restores the pre-poll mask. *)
-                let pc = reg th Guest.r_pc and old_arg = reg th 0 in
-                set_reg th 0 (-4);
-                deliver_pending th;
-                if not th.alive then ret min_int
-                else if reg th Guest.r_pc <> pc then begin
-                  Guest.set_u64 (reg th Guest.r_sp + 168) previous;
-                  restore := false; ret min_int
-                end else begin set_reg th 0 old_arg; poll () end
-              end)
-          in poll ()) (fun () -> if !restore then th.sigmask <- previous; Lwt.return_unit)
+      | MaskedPoll -> Browser_threads.masked_poll reg set_reg deliver_pending fallback th nr
       | ThreadSignal ->
         (match List.find_opt (fun t -> t.alive && thread_id t = a 1)
             th.proc.process_state.Process.proc_threads with

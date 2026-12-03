@@ -33,7 +33,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))
-    policies = ("browser_namespace", "browser_spans", "browser_views", "browser_identity", "browser_abi", "browser_frames", "browser_unix_io", "browser_disk")
+    policies = ("browser_namespace", "browser_spans", "browser_views", "browser_identity", "browser_abi", "browser_threads", "browser_frames", "browser_unix_io", "browser_disk")
     # Derive the browser scheduler from Kykeon's checked action interpreter.
     scheduler = build / "scheduler-source"
     scheduler.mkdir(exist_ok=True)
@@ -83,7 +83,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
                 products[layout] = layout
         else:
             products = {f"prog.{suffix}": f"{name}.{suffix}" for suffix in ("ml", "mli")}
-        if name in ("browser_unix_io", "browser_frames"):
+        if name in ("browser_unix_io", "browser_threads", "browser_frames"):
             products[bindings + ".ml"] = bindings + ".ml"
         if name in ("browser_frames", "browser_disk"):
             manifest = (extracted / "native_callables.manifest").read_text().splitlines()

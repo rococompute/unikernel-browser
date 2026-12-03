@@ -1,0 +1,13 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type thread := "Kernel_proc_layout.Layout.thread".
+OCaml Native Get saved_mask : thread -> word := "sigmask".
+OCaml Native Set set_mask : thread -> word -> unit := "sigmask".
+OCaml Native Get pending : thread -> list word := "pending".
+OCaml Native Get alive : thread -> bool := "alive".
+OCaml Native External Value read_word : word -> word := "Guest.get_u64".
+OCaml Native External Value write_word : word -> word -> unit := "Guest.set_u64".
+OCaml Native External Value pc_index : word := "Guest.r_pc".
+OCaml Native External Value sp_index : word := "Guest.r_sp".

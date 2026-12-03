@@ -1,0 +1,58 @@
+(** Namespace thread syscalls. An interrupted ppoll leaves the previous mask
+    in the signal frame for rt_sigreturn when delivery transfers control. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import browser_threads_native.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation eq := PrimInt63.eqb.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Definition interrupted := PrimInt63.sub 0 4.
+Definition no_result := PrimInt63.lsl 1 62.
+Definition mask_for_poll bits := PrimInt63.land bits (PrimInt63.lxor 0x40100 9223372036854775807).
+Definition eligible mask signals := existsb (fun signo =>
+  eq (PrimInt63.land mask (PrimInt63.lsl 1 (PrimInt63.sub signo 1))) 0) signals.
+Definition has_signal th mask := signals <- get pending th ;; Native.Return (eligible mask signals).
+
+Section Poll.
+Variable reg : thread -> word -> word.
+Variable put : thread -> word -> word -> unit.
+Variable deliver : thread -> unit.
+Variable fallback : thread -> word -> promise word.
+Variable th : thread.
+Definition handle_interrupt self previous restore :=
+  pc <- get pc_index tt ;; before <-! reg th pc ;; arg <-! reg th 0 ;;
+  _ <-! put th 0 interrupted ;; _ <-! deliver th ;; live <- get alive th ;;
+  if live then current <-! reg th pc ;;
+    if eq current before then _ <-! put th 0 arg ;; get self tt
+    else sp <- get sp_index tt ;; stack <-! reg th sp ;; write <- get write_word tt ;;
+      _ <-! write (PrimInt63.add stack 168) previous ;;
+      _ <- Native.Write_reference restore false ;; Native.Promise_return no_result
+  else Native.Promise_return no_result.
+Definition poll_once nr mask previous restore self :=
+  ready <- has_signal th mask ;;
+  Native.Promise_bind_entry (fun _ => Native.Export (
+    if ready then Native.Promise_return interrupted
+    else Native.tail_invoke (fun _ => fallback th nr))) (fun rc => Native.Export (
+    if eq rc interrupted then still_ready <- has_signal th mask ;;
+      if still_ready then handle_interrupt self previous restore else Native.Promise_return rc
+    else Native.Promise_return rc)).
+Definition masked_poll nr := Native.Export (
+  addr <-! reg th 3 ;; read <- get read_word tt ;; bits <-! read addr ;;
+  let mask := mask_for_poll bits in
+  previous <- get saved_mask th ;; restore <- Native.New_reference true ;;
+  Native.Promise_finally (fun _ => Native.Export (
+    _ <- get set_mask (th,mask) ;;
+    poll <- Native.New_callback (fun self (_ : unit) => poll_once nr mask previous restore self) ;;
+    get poll tt)) (fun _ => Native.Export (
+    needed <- Native.Read_reference restore ;;
+    if needed then _ <- get set_mask (th,previous) ;; Native.Promise_unit else Native.Promise_unit))).
+End Poll.
+Definition main := masked_poll.
+Verification Properties "kill_and_stop_unblocked" Invariants "empty_queue_ineligible"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -1,0 +1,7 @@
+Theorem kill_and_stop_unblocked :
+  let mask := mask_for_poll 9223372036854775807 in
+  (eligible mask (9 :: nil),eligible mask (19 :: nil),eligible mask (10 :: nil)) =
+  (true,true,false).
+Proof. reflexivity. Qed.
+Theorem empty_queue_ineligible : forall mask, eligible mask nil = false.
+Proof. reflexivity. Qed.
