@@ -21,21 +21,6 @@ module Browser_credentials = struct
 
   let field = Browser_namespace.field
 
-  let capability th member nr =
-    let a = reg th in
-    let hdr = a 0 and data = a 1 in
-    let ops = Browser_namespace.{
-      cap_read = Guest.get_u32; cap_write = Guest.set_u32;
-      cap_zero = (fun addr size -> Guest.memset addr 0 size);
-      cap_thread = (fun () -> thread_id th);
-      cap_trace = (fun e p available -> if !trace then Logs.info (fun m -> m
-        "userns[%d] capset effective=%#x permitted=%#x available=%#x" th.tid e p available));
-      cap_tail_zero = (fun addr -> Guest.peek addr 16 = String.make 16 '\000');
-      cap_install = (fun e p -> Option.iter (fun ns -> ns.effective <- e; ns.permitted <- p) member)
-    } in
-    Browser_namespace.run_capability ops nr hdr data
-      (Option.map (fun ns -> ns.effective,ns.permitted) member)
-
   let fd_for th path flags kind =
     let f = mkobj ~fl:(flags land 3) kind in
     f.opath <- path;
@@ -203,7 +188,8 @@ module Browser_credentials = struct
         Guest.memset buf 0 128;
         Guest.set_u32 (buf + 16) 0o40555;
         Guest.set_u32 (buf + 20) (2 + threads th.proc); ret 0
-    | Capabilities -> ret (capability th member nr)
+    | Capabilities -> ret (Browser_namespace.run_capability a (fun () -> thread_id th)
+        (fun () -> th.tid) trace Logs.info member nr)
     | SharedHostFile ->
       (match get_fd th.proc (a 4) with
        | Some {obj={k=Reg n;fl;_};_} when fl land 3 <> 1 ->

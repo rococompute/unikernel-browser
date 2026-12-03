@@ -123,6 +123,21 @@ static int write_control(const char *path, const char *value) {
     return rc;
 }
 
+static int control_equals(const char *path, const char *expected) {
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) return 0;
+    char chunk[3];
+    size_t remaining = strlen(expected);
+    ssize_t n;
+    while ((n = read(fd, chunk, sizeof(chunk))) > 0) {
+        if ((size_t)n > remaining || memcmp(chunk, expected, n)) break;
+        expected += n;
+        remaining -= n;
+    }
+    close(fd);
+    return n == 0 && remaining == 0;
+}
+
 static int namespace_child(void *inherited_fd) {
     int fd = *(int *)inherited_fd;
     volatile char *shared = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
@@ -136,6 +151,9 @@ static int namespace_child(void *inherited_fd) {
     if (write_control("/proc/self/uid_map", "42 1000 1") != 9) return 6;
     if (write_control("/proc/self/uid_map", "0 1000 1") >= 0 || errno != EPERM) return 7;
     if (getuid() != 42 || getgid() != 43) return 8;
+    if (!control_equals("/proc/self/uid_map", "42 1000 1\n") ||
+        !control_equals("/proc/self/gid_map", "43 1000 1\n") ||
+        !control_equals("/proc/self/setgroups", "deny\n")) return 61;
     struct __user_cap_header_struct hdr = {.version = _LINUX_CAPABILITY_VERSION_3};
     struct __user_cap_data_struct caps[2] = {0};
     if (syscall(SYS_capset, &hdr, caps) || syscall(SYS_capget, &hdr, caps)) return 9;

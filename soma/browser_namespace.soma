@@ -124,9 +124,9 @@ Record cap_operations := CapOperations {
   cap_write : word -> word -> unit;
   cap_zero : word -> word -> unit;
   cap_thread : unit -> word;
-  cap_trace : word -> word -> word -> unit;
+  cap_trace : word -> word -> word -> Native.program unit;
   cap_tail_zero : word -> bool;
-  cap_install : word -> word -> unit
+  cap_install : word -> word -> Native.program unit
 }.
 Fixpoint cap_program ops action : Native.program word := match action with
   | CapResult value => Native.Return value
@@ -137,15 +137,12 @@ Fixpoint cap_program ops action : Native.program word := match action with
   | CapZero addr size next => Native.Invoke (fun _ => cap_zero ops addr size)
       (fun _ => cap_program ops next)
   | CapThread next => Native.Invoke (cap_thread ops) (fun tid => cap_program ops (next tid))
-  | CapTrace e p available next => Native.Invoke (fun _ => cap_trace ops e p available)
+  | CapTrace e p available next => Native.Bind (cap_trace ops e p available)
       (fun _ => cap_program ops next)
   | CapTailZero addr next => Native.Invoke (fun _ => cap_tail_zero ops addr)
       (fun clean => cap_program ops (next clean))
-  | CapInstall e p => Native.Invoke (fun _ => cap_install ops e p) (fun _ => Native.Return 0%uint63)
+  | CapInstall e p => Native.Bind (cap_install ops e p) (fun _ => Native.Return 0%uint63)
   end.
-Definition run_capability ops nr hdr data member :=
-  Native.Export (cap_program ops (capability nr hdr data member)).
-
 Section Wait.
 Context {child : Type}.
 Record wait_operations := WaitOperations {
@@ -257,6 +254,26 @@ Definition control_program ops nr flags pos size key mapped parent effective cap
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100,p at next level,right associativity).
 Local Notation "'native_value' f" := (Native.Call_callback f tt) (at level 8).
+Definition run_capability (arg : word -> word) (local_tid kernel_tid : unit -> word)
+    (trace : Soma.Handles.reference bool) (log : Native.callback cap_format unit -> unit)
+    member nr := Native.Export (
+  let hdr := arg 0%uint63 in let data := arg 1%uint63 in
+  read <- native_value read32 ;; write <- native_value write32 ;; zero <- native_value fill ;;
+  peek <- native_value read_bytes ;; make <- native_value repeated ;;
+  let report := fun e p available =>
+    enabled <- Native.Read_reference trace ;;
+    if enabled then render <- Native.New_callback (fun _ out =>
+      Native.Call_callback print_caps (out,(kernel_tid tt,(e,(p,available))))) ;;
+      Native.tail_invoke (fun _ => log render)
+    else Native.Return tt in
+  let install := fun e p => match member with None => Native.Return tt | Some ns =>
+    _ <- Native.Call_callback set_effective (ns,e) ;; Native.Call_callback set_permitted (ns,p) end in
+  let ops := CapOperations read write (fun addr size => zero addr 0%uint63 size) local_tid report
+    (fun addr => String.eqb (peek addr 16%uint63) (make 16%uint63 (ascii_of_nat 0))) install in
+  caps <- (match member with None => Native.Return None | Some ns =>
+    e <- Native.Call_callback effective_of ns ;; p <- Native.Call_callback permitted_of ns ;;
+    Native.Return (Some (e,p)) end) ;;
+  cap_program ops (capability nr hdr data caps)).
 Definition newline := String (ascii_of_nat 10) EmptyString.
 Definition control_contents (number : word -> string) key inside outside deny :=
   match key with
