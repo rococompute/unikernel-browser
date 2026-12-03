@@ -374,3 +374,16 @@ In a first comparison with both I/O changes, 15 verified screenshot timings per 
 | Apple Container, fresh VM | 730.6 ms | 687.5 MiB | 882.4 ms | 687.7 MiB |
 
 All 164 launches passed in the final four-way comparison, with 20 screenshot timings, 15 DOM timings and three separate footprint measurements per workload and platform. The final build used less peak memory and completed headless DOM sooner than the preceding release. The earlier screenshot improvement did not repeat in this batch. Against preloaded Apple Container the screenshot took 6.2% longer, headless DOM completed 8.7% sooner, and peak footprints were 38.6% and 43.3% lower. The screenshot needs another 18.0 ms to reach 101% of this Apple baseline. The CSV includes all 323 measurements under `combined-`, `iorepeat-` and `iofinal-`.
+
+### Address-bar renderer activity during startup
+
+Chromium startup traces show two address-bar documents loading in the same renderer during a default launch. They are `chrome://omnibox-popup.top-chrome/` and its `omnibox_popup_aim.html` document. The calculator loads in a separate renderer. This occurred on both Kykeon and preloaded Apple Container. Guest PIDs vary across launches, so the navigation URL identifies the renderer more reliably than the process number alone.
+
+Single-flag traces on Chromium 156 showed that disabling `WebUIOmniboxPopup` removed the first address-bar navigation and disabling `WebUIOmniboxAimPopup` removed the second. A trace with both disabled contained only the calculator navigation. The similarly named flags with a leading `k` left both address-bar navigations present in four Kykeon traces.
+
+| Screenshot configuration | Kykeon | Preloaded Apple Container | Kykeon peak footprint | Apple peak footprint |
+|---|---:|---:|---:|---:|
+| Default Chromium | 396.4 ms | 272.3 ms | 615.1 MiB | 990.8 MiB |
+| Both address-bar features disabled | 336.0 ms | 205.6 ms | 602.6 MiB | 964.1 MiB |
+
+The test rotated four cases, with 16 timing runs and three separate footprint runs per case. Both platforms ran the same browser flags for each configuration, and all 76 runs verified the full calculator screenshot. Removing the two navigations saved 60.4 ms on Kykeon and 66.8 ms on Apple, leaving a larger absolute platform gap (130.4 ms against 124.1 ms). The control establishes that the address-bar work costs startup time on both platforms. It does not explain the remaining difference. This test did not exercise interactive address-bar behavior. The release retains Chromium's defaults. Trial names start with `popcontrol-` for this comparison and `nativebox-` for the earlier flags with a leading `k`.
