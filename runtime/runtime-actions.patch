@@ -51,14 +51,16 @@
  
  (** val run :
      ('a1, 'a2) effects -> runtime_config -> 'a1 -> unit Soma_handles.promise
-@@ -1264,9 +1305,7 @@
+@@ -1264,9 +1305,9 @@
      ('a1, 'a2) effects -> runtime_config -> 'a1 -> unit Soma_effect.entry **)
  
  let spawn_thread e config thread =
 -  Soma_effect.export (Soma_effect.bind
 -    ((Obj.magic perform_program e (spawn config thread)), (fun _ ->
 -    Soma_effect.return ())))
-+  e.async (fun () -> run e config thread)
++  e.async (fun () ->
++    if Lwt.paused_count () = 0 then run e config thread
++    else Lwt.bind (e.pause ()) (fun () -> run e config thread))
  
  (** val guest_error : 'a1 -> 'a1 runtime_error **)
  
