@@ -478,3 +478,16 @@ A diagnostic HVF tender interrupted the vCPU every 750 microseconds and recorded
 The loop copies 64 bytes per iteration. Only seven of the 305 archive-read store samples were at the start of the copy, while 304 were at a host-page boundary. This concentration points to destination page residency or address translation as a source of cost. The sampler records interrupted instructions and addresses. Counting actual stage-2 faults would require an independent fault counter.
 
 A separate host-side experiment issued `MADV_WILLNEED` on the read-only root archive before starting the guest. Across 12 timing runs per case, elapsed time measured from the host rose from 643.5 to 695.4 ms for the screenshot and from 599.2 to 654.7 ms for headless DOM. The screenshot timer inside the guest moved from 407.7 to 407.9 ms and DOM from 377.5 to 376.1 ms. Eager archive read-ahead did not recover the time seen at destination page boundaries.
+
+### Independent check of the 256 KiB zeroing threshold
+
+A second 224-launch comparison included fresh Apple VMs and used a different ordering of the 24 timing rounds. Each configuration occupied each position six times per workload. Four additional rounds measured peak physical footprint. All launches passed.
+
+| Platform | Verified screenshot | Peak footprint | Headless DOM | Peak footprint |
+|---|---:|---:|---:|---:|
+| Kykeon, 64 KiB threshold | 363.7 ms | 638.7 MiB | 380.4 ms | 558.4 MiB |
+| Kykeon, 256 KiB threshold | 354.8 ms | 627.0 MiB | 385.7 ms | 553.3 MiB |
+| Apple Container, preloaded | 350.6 ms | 990.3 MiB | 374.4 ms | 960.2 MiB |
+| Apple Container, fresh VM | 730.6 ms | 685.6 MiB | 864.4 ms | 658.1 MiB |
+
+The 256 KiB threshold improved the screenshot median by 8.9 ms and lowered its peak footprint by 11.7 MiB in this comparison. Headless DOM took 5.3 ms longer than the 64 KiB build and used 5.1 MiB less. Relative to preloaded Apple, the 256 KiB build took 1.2% longer for the screenshot and 3.0% longer for DOM, with 36.7% and 42.4% lower peak footprint respectively. In the previous balanced comparison its gaps were 4.8% and 3.4%. The independent comparison is recorded under `zerofinal-` in the CSV.

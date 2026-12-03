@@ -1,6 +1,6 @@
 --- a/lx/lx_stubs.c
 +++ b/lx/lx_stubs.c
-@@ -519,9 +519,45 @@
+@@ -519,9 +519,47 @@
      return Val_unit;
  }
  
@@ -41,7 +41,9 @@
  {
      CHECK(addr, Long_val(len));
 -    memset(ADDR(addr), Int_val(c), Long_val(len));
-+    if (Int_val(c) == 0 && Long_val(len) >= 65536 && host_zero_available())
++    /* Clear smaller buffers in the guest. Larger spans can release whole
++     * host pages and keep sparse allocations inexpensive. */
++    if (Int_val(c) == 0 && Long_val(len) >= 256 * 1024 && host_zero_available())
 +        host_zero(ADDR(addr), Long_val(len));
 +    else
 +        memset(ADDR(addr), Int_val(c), Long_val(len));
