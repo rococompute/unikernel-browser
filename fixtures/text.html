@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Guest text rendering</title>
+<style>body { font: 32px sans-serif; }</style>
+<span>Browser text</span>
+<canvas width="240" height="60"></canvas>
+<output>pending</output>
+<script>
+  const label = document.querySelector('span');
+  const canvas = document.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.font = getComputedStyle(label).font;
+  ctx.fillText(label.textContent, 5, 40);
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  const painted = pixels.some((value, index) => index % 4 === 3 && value > 0);
+  document.querySelector('output').textContent =
+    label.offsetWidth > 0 && ctx.measureText(label.textContent).width > 0 && painted
+      ? 'text painted' : 'missing text';
+</script>

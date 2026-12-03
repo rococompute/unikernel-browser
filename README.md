@@ -35,6 +35,8 @@ After building the kernel, run `scripts/test-xvfb`. Apple Container stages the D
 
 ## Measuring startup
 
+Run `scripts/test guest-text` on a freshly built image to check page text layout and canvas glyph pixels. The [headful PixelScan screenshot](screenshots/solo5-xvfb-pixelscan.png) shows the live result banner and detail labels at 1440×1200 on the guest Xvfb display.
+
 For headful screenshot and headless DOM timings, host memory peaks, and minimum tested VM sizes, see the [time and memory comparison](benchmarks/display-memory.md).
 
 Run `scripts/bench-startup` on the Apple Silicon host after building the browser. It rotates through five trials per case using a new guest, a fresh profile, the same Chromium binary and the offline JavaScript fixture. Timing starts at browser launch and includes shutdown. VM boot, Linux archive extraction and cache preparation are outside the measurement. Each run must render `42` and exit successfully. To measure how much of the gap is already present when Chromium prints its version and exits, run `scripts/bench-startup --workload version` with the same cache controls.

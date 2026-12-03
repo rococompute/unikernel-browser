@@ -1,17 +1,19 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+expected=42
 case "${1:-guest}" in
   guest) set -- scripts/run ;;
+  guest-text) expected="text painted"; set -- scripts/run text ;;
   linux) set -- container run --rm --arch arm64 --memory 4G -v "$PWD/_build:/input:ro" debian:trixie-slim sh -ec '
     tar --no-overwrite-dir -xf /input/rootfs.tar -C /
     cd /home/browser
     exec unshare --net setpriv --reuid=1000 --regid=1000 --clear-groups env HOME=/home/browser LANG=C \
       timeout -k 2 60 /opt/chromium/chrome --headless --disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup --user-data-dir=/tmp/browser-profile --dump-dom file:///fixtures/calc.html' ;;
-  *) echo 'usage: scripts/test [linux|guest]' >&2; exit 2 ;;
+  *) echo 'usage: scripts/test [linux|guest|guest-text]' >&2; exit 2 ;;
 esac
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 if ! "$@" >"$log" 2>&1; then cat "$log" >&2; exit 1; fi
 cat "$log"
-grep -Fq '<output>42</output>' "$log"
+grep -Fq "<output>$expected</output>" "$log"
