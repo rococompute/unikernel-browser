@@ -30,3 +30,7 @@ Theorem unsupported_version_updates_header : forall nr hdr data member,
   (match capability nr hdr data member with CapRead _ next => next 0%uint63 | other => other end) =
   CapWrite hdr 537396514%uint63 (CapResult (sub 0%uint63 22%uint63)).
 Proof. reflexivity. Qed.
+
+Theorem first_ready_child_selected : forall (A : Type) (status : A -> option word) c value rest,
+  status c = Some value -> first_exited status (c :: rest) = Some (c,value).
+Proof. intros. simpl. now rewrite H. Qed.

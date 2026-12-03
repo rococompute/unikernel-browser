@@ -163,8 +163,44 @@ Fixpoint cap_program ops action : Native.program word := match action with
 Definition run_capability ops nr hdr data member :=
   Native.Export (cap_program ops (capability nr hdr data member)).
 
-Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan, run_capability).
+Section Wait.
+Context {child : Type}.
+Record wait_operations := WaitOperations {
+  child_status : child -> option word;
+  clear_info : word -> unit;
+  write_info : word -> word -> unit;
+  local_pid : child -> word;
+  caller_uid : unit -> word;
+  reap : child -> unit
+}.
+Fixpoint first_exited (status : child -> option word) (children : list child) :=
+  match children with
+  | [] => None
+  | c :: rest => match status c with Some value => Some (c,value) | None => first_exited status rest end end.
+Local Notation "x <-! effect ;; next" := (Native.Invoke (fun _ => effect) (fun x => next))
+  (at level 100, effect at next level, right associativity).
+Definition wait_attempt (ops : wait_operations) buf options children : Native.entry (option word) :=
+  Native.Export (match first_exited (child_status ops) children with
+  | Some (c,status) =>
+    let '(code,value) := wait_status status in
+    _ <-! clear_info ops buf ;;
+    _ <-! write_info ops buf 17%uint63 ;;
+    _ <-! write_info ops (add buf 8%uint63) code ;;
+    pid <-! local_pid ops c ;;
+    _ <-! write_info ops (add buf 16%uint63) pid ;;
+    uid <-! caller_uid ops tt ;;
+    _ <-! write_info ops (add buf 20%uint63) uid ;;
+    _ <-! write_info ops (add buf 24%uint63) value ;;
+    _ <-! reap ops c ;;
+    Native.Return (Some 0%uint63)
+  | None => match children with
+    | [] => Native.Return (Some (sub 0%uint63 10%uint63))
+    | _ :: _ => if eq (mask options 1%uint63) 0%uint63 then Native.Return None else
+      Native.Invoke (fun _ => clear_info ops buf) (fun _ => Native.Return (Some 0%uint63)) end end).
+End Wait.
 
-Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header"
+Definition main := (owns_mapping, map_permitted, capset_permitted, wait_status, field, open_path, mapping_line, snapshot_plan, run_capability, @wait_attempt).
+
+Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; first_ready_child_selected"
   Invariants "unaligned_mapping_rejected; empty_snapshot_skipped"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

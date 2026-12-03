@@ -260,25 +260,19 @@ module Browser_credentials = struct
       Clone.launch ops Guest.r_sp Guest.r_tpidr th flags stack ptid tls ctid
 
   let waitid_all th buf options =
+    let ops = Browser_namespace.{
+      child_status = (fun c -> c.process_state.Process.proc_status);
+      clear_info = (fun addr -> Guest.memset addr 0 128);
+      write_info = Guest.set_u32;
+      local_pid = (fun child -> pid_for th.proc (ids child));
+      caller_uid = (fun () -> visible (Option.get (lookup th.proc)).uid);
+      reap = (fun child -> child.process_state <- Process.with_reaped child.process_state true)
+    } in
     let attempt () =
       let children = Hashtbl.fold (fun _ child cs ->
         if child.process_state.Process.proc_ppid = (ids th.proc).global &&
            not child.process_state.Process.proc_reaped then child :: cs else cs) procs [] in
-      match List.find_opt (fun c -> c.process_state.Process.proc_status <> None) children with
-      | Some child ->
-        let status = Option.get child.process_state.Process.proc_status in
-        let code, child_status = Browser_namespace.wait_status status in
-        Guest.memset buf 0 128;
-        Guest.set_u32 buf 17;
-        Guest.set_u32 (buf+8) code;
-        Guest.set_u32 (buf+16) (pid_for th.proc (ids child));
-        Guest.set_u32 (buf+20) (visible (Option.get (lookup th.proc)).uid);
-        Guest.set_u32 (buf+24) child_status;
-        child.process_state <- Process.with_reaped child.process_state true;
-        Some 0
-      | None when children = [] -> Some (-10)
-      | None when options land 1 <> 0 -> Guest.memset buf 0 128; Some 0
-      | None -> None in
+      Browser_namespace.wait_attempt ops buf options children in
     Lwt.map (function `Ok n -> n | _ -> -4) (wait_until th attempt)
 
   let open_fd_directory th flags =
