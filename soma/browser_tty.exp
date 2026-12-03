@@ -1,0 +1,6 @@
+Theorem escape_uses_parser : ordinary 27 = false.
+Proof. reflexivity. Qed.
+Theorem delete_uses_parser : ordinary 127 = false.
+Proof. reflexivity. Qed.
+Theorem newline_uses_screen : ordinary 10 = true.
+Proof. reflexivity. Qed.

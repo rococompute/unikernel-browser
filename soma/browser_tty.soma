@@ -1,0 +1,51 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool Strings.Ascii Strings.String.
+Import tty_screen_storage tty_stream_storage browser_tty_native.
+Local Open Scope uint63_scope.
+Local Abbreviation get := Native.Call_callback.
+Local Abbreviation eq := PrimInt63.eqb.
+Local Abbreviation lt := PrimInt63.ltsb.
+Local Abbreviation sub := PrimInt63.sub.
+Local Abbreviation add := PrimInt63.add.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Definition ordinary n := (PrimInt63.lesb 32 n && lt n 127) || eq n 10 || eq n 13.
+Definition expand terminal text :=
+  bytes <- get termios terminal ;; flags <- get flag_word tt ;; value <- get as_word tt ;;
+  chr <- get chr tt ;; has <- get contains tt ;; let nl := chr 10 in
+  if eq (PrimInt63.land (value (flags bytes 4)) 5) 5 && has text nl then
+    size <- get length tt ;; make <- get allocate tt ;; out <-! make (add (size text) 8) ;;
+    at_byte <- get at_byte tt ;; emit <- get append tt ;; code <- get code tt ;;
+    visit <- Native.New_callback (fun _ i => Native.New_callback (fun _ c =>
+      _ <- (if eq (code c) 10 && (eq i 0 || negb (eq (code (at_byte text (sub i 1))) 13))
+        then Native.Invoke (fun _ => emit out (chr 13)) Native.Return else Native.Return tt) ;;
+      Native.Invoke (fun _ => emit out c) Native.Return)) ;;
+    each <- get indices tt ;; _ <-! each visit text ;; freeze <- get contents tt ;; Native.Return (freeze out)
+  else Native.Return text.
+Definition render terminal cells screen c :=
+  code <- get code tt ;; let n := code c in wrap <- get screen_wrap_pending screen ;;
+  if lt n 32 || wrap then feed <- get feed tt ;; Native.Invoke (fun _ => feed terminal c) Native.Return
+  else y <- get cursor_row screen ;; x <- get cursor_col screen ;; grid <- get screen_grid screen ;;
+    line <- Native.Vector_get grid y ;; cell <- Native.Vector_get cells n ;; _ <- Native.Vector_set line x cell ;;
+    width <- get cols screen ;; if eq x (sub width 1) then get set_wrap (screen,true) else get set_cursor_col (screen,add x 1).
+Definition writer cells terminal text :=
+  parser <- get parser_state terminal ;; ground <- get ground parser ;; pending <- get need terminal ;;
+  all <- get all tt ;; code <- get code tt ;;
+  if ground && eq pending 0 && all (fun c => ordinary (code c)) text then
+    text <- expand terminal text ;; total <- get total terminal ;; size <- get length tt ;;
+    _ <- get set_total (terminal,add total (size text)) ;; screen <- get terminal_screen terminal ;;
+    visit <- Native.New_callback (fun _ c => render terminal cells screen c) ;;
+    each <- get each tt ;; _ <-! each visit text ;; notify <- get output_handler terminal ;;
+    Native.Invoke (fun _ => notify text) Native.Return
+  else slow <- get slow tt ;; Native.Invoke (fun _ => slow terminal text) Native.Return.
+Definition services := Native.Export (
+  table <- get init_cells tt ;; chr <- get chr tt ;; make <- get make tt ;;
+  cells <-! table 128 (fun i => make 1 (chr i)) ;;
+  Native.New_callback (fun _ terminal => Native.New_callback (fun _ text => writer cells terminal text))).
+Definition main := services.
+OCaml Native Assembly services As "write".
+Verification Properties "escape_uses_parser; delete_uses_parser; newline_uses_screen" Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

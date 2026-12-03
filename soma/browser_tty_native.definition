@@ -1,0 +1,23 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Local Abbreviation word := PrimInt63.int.
+Import tty_screen_storage tty_stream_storage.
+OCaml Native Tag ground : parser -> bool := "Tty_stream.Ground" 0.
+OCaml Native External Value code : ascii -> word := "Char.code".
+OCaml Native External Value chr : word -> ascii := "Char.chr".
+OCaml Native External Value make : word -> ascii -> string := "String.make".
+OCaml Native External Value length : string -> word := "String.length".
+OCaml Native External Value at_byte : string -> word -> ascii := "String.get".
+OCaml Native External Value all : (ascii -> bool) -> string -> bool := "String.for_all".
+OCaml Native External Value contains : string -> ascii -> bool := "String.contains".
+OCaml Native External Value allocate : word -> Native.text_buffer := "Buffer.create".
+OCaml Native External Value append : Native.text_buffer -> ascii -> unit := "Buffer.add_char".
+OCaml Native External Value contents : Native.text_buffer -> string := "Buffer.contents".
+OCaml Native External Value each : Native.callback ascii unit -> string -> unit := "String.iter".
+OCaml Native External Value indices : Native.callback word (Native.callback ascii unit) -> string -> unit := "String.iteri".
+OCaml Native External Value init_cells : word -> (word -> string) -> Native.vector string := "Array.init".
+OCaml Native External Value flag_word : buffer -> word -> int32 := "Bytes.get_int32_le".
+OCaml Native External Value as_word : int32 -> word := "Int32.to_int".
+OCaml Native External Value feed : tty -> ascii -> unit := "feed_byte".
+OCaml Native External Value slow : tty -> string -> unit := "write".
