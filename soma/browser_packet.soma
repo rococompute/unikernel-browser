@@ -1,8 +1,9 @@
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import List Bool.
+From Stdlib Require Import List Bool Strings.String.
 Import browser_packet_native.
 Import ListNotations.
+Local Open Scope string_scope.
 Local Open Scope uint63_scope.
 Local Abbreviation word := PrimInt63.int.
 Local Abbreviation get := Native.Call_callback.
@@ -33,7 +34,7 @@ Definition sweep watched close := Native.Export (
 Fixpoint any_right (test : obj -> Native.program bool) items :=
   match items with [] => Native.Return false | obj::rest =>
     found <- test obj ;; if found then Native.Return true else any_right test rest end.
-Definition check_cycle (lookup : obj -> option endpoint) destination rights := Native.Export (
+Definition check_cycle (lookup : obj -> option endpoint) destination rights : Native.program unit :=
   equal <- get same tt ;; scan <- get fold tt ;;
   reaches <- Native.New_callback (fun self arg => let '(seen,o) := arg in
     match lookup o with None => Native.Return false | Some ep => ch <- get receiver ep ;;
@@ -43,8 +44,56 @@ Definition check_cycle (lookup : obj -> option endpoint) destination rights := N
             any_right (fun obj => get self (ch::seen,obj)) next) ;;
         Native.tail_invoke (fun _ => scan visit false q) end) ;;
   cycle <- any_right (fun o => get reaches ([],o)) rights ;;
-  if cycle then ex <- get vfs_error 40 ;; Native.Throw ex else Native.Return tt).
-Definition main := (channel_new,sweep,check_cycle).
+  if cycle then ex <- get vfs_error 40 ;; Native.Throw ex else Native.Return tt.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition lt := PrimInt63.ltsb.
+Definition eq := PrimInt63.eqb.
+Definition minimum a b := if lt a b then a else b.
+Definition signal p (notify : unit -> unit) :=
+  n <- get generation p ;; _ <- get publish_generation (p,add n 1) ;; Native.tail_invoke notify.
+Definition try_send watched lookup (hold : obj -> unit) notify ch tx pkt total := Native.Export (
+  n <- get readers tx ;; if eq n 0 then Native.Return (Some (sub 0 32)) else
+    used <- get queued_bytes ch ;; q <- get messages ch ;; size <- get queue_size tt ;;
+    if lt 212992 (add used total) || PrimInt63.lesb 1024 (size q) then Native.Return None else
+      rights <- get descriptors pkt ;;
+      _ <- (if has_rights rights then _ <- check_cycle lookup ch rights ;; seen <- Native.Read_reference watched ;;
+        equal <- get same tt ;;
+        _ <- (if existsb (fun item => equal (fst item) ch) seen then Native.Return tt
+              else Native.Write_reference watched ((ch,tx)::seen)) ;;
+        each <- get obj_iter tt ;; Native.tail_invoke (fun _ => each hold rights)
+      else Native.Return tt) ;;
+      push <- get enqueue tt ;; _ <-! push pkt q ;; _ <- get set_bytes (ch,add used total) ;;
+      buf <- get buffer_of tx ;; append <- get append_byte tt ;; _ <-! append buf "p" ;;
+      _ <- signal tx notify ;; Native.Return (Some total)).
+Fixpoint copy_out (put : word -> bytes -> word -> word -> unit) data offset size pos ranges :=
+  match ranges with [] => Native.Return pos | (addr,n)::rest =>
+    let count := minimum n (sub size pos) in
+    _ <- (if lt 0 count then Native.tail_invoke (fun _ => put addr data (add offset pos) count)
+          else Native.Return tt) ;;
+    copy_out put data offset size (add pos count) rest end.
+Definition try_receive (close : obj -> unit) notify (pid_for : pid -> word) ids install ep rx nr msg flags ctrl capacity ranges := Native.Export (
+  ch <- get receiver ep ;; q <- get messages ch ;; peek <- get front tt ;; found <-! peek q ;;
+  match found with None => n <- get writers rx ;; if eq n 0 then
+    _ <- (if eq nr 212 then finish <- get finish_message tt ;; Native.tail_invoke (fun _ => finish msg)
+          else Native.Return tt) ;; Native.Return (Some 0) else Native.Return None
+  | Some pkt => body <- get contents pkt ;; offset <- get skipped pkt ;; length <- get string_size tt ;;
+    let size := sub (length body) offset in put <- get poke tt ;; as_bytes <- get as_bytes tt ;;
+    copied <- copy_out put (as_bytes body) offset size 0 ranges ;; stream <- get stream_of ep ;;
+    rights <- get descriptors pkt ;;
+    _ <- (if eq nr 212 then pass <- get passcred_of ch ;; pid <- get sender pkt ;; receive <- get control tt ;;
+      Native.tail_invoke (fun _ => receive msg ctrl capacity flags stream size copied pass
+        (fun _ => pid_for pid) ids rights install)
+      else Native.Return tt) ;;
+    _ <- (if eq (PrimInt63.land flags 2) 0 then each <- get obj_iter tt ;; _ <-! each close rights ;;
+      _ <- get set_descriptors (pkt,[]) ;; let consumed := if stream then copied else size in
+      _ <- (if eq consumed size then remove <- get pop tt ;; _ <-! remove q ;; Native.Return tt
+            else get skip (pkt,add offset consumed)) ;;
+      used <- get queued_bytes ch ;; _ <- get set_bytes (ch,sub used consumed) ;;
+      buf <- get buffer_of rx ;; count <- get queue_size tt ;; shorten <- get truncate tt ;;
+      _ <-! shorten buf (count q) ;; signal rx notify else Native.Return tt) ;;
+    Native.Return (Some (if negb stream && negb (eq (PrimInt63.land flags 32) 0) then size else copied)) end).
+Definition main := (channel_new,sweep,try_send,try_receive).
 OCaml Native Public Modules main With [Module "Layout" := browser_packet_native.endpoint].
 Verification Properties "empty_message_has_no_rights" Invariants "descriptor_is_tracked"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -34,8 +34,6 @@ module Browser_packets = struct
     checked (Browser_unix_io.read_rights (fun fd ->
       Option.map (fun entry -> entry.obj) (get_fd th.proc fd)) msg)
 
-  let check_cycle = Browser_packet.check_cycle (Endpoints.find_opt endpoints)
-
   let vectors ptr n = checked (Browser_unix_io.read_vectors ptr n)
   let length ranges = checked (Browser_unix_io.vector_length 0 ranges)
 
@@ -72,52 +70,17 @@ module Browser_packets = struct
         let bytes = payload ranges total in
         let rights = if nr = 211 then read_rights th msg else [] in
         let packet = { bytes; offset=0; pid = Browser_userns.ids th.proc; rights } in
-        wait (fun () ->
-          if tx.readers = 0 then Some (-32)
-          else if ep.tx.bytes + total > 212992 || Queue.length ep.tx.packets >= 1024 then None
-          else begin
-            if rights <> [] then begin
-              check_cycle ep.tx rights;
-              if not (List.exists (fun (q,_) -> q == ep.tx) !in_flight) then
-                in_flight := (ep.tx, tx) :: !in_flight;
-              List.iter obj_open rights
-            end;
-            Queue.push packet ep.tx.packets;
-            ep.tx.bytes <- ep.tx.bytes + total;
-            Buffer.add_char tx.pbuf 'p'; tx.pgen <- tx.pgen + 1;
-            notify (); Some total
-          end)
+        wait (fun () -> Browser_packet.try_send in_flight (Endpoints.find_opt endpoints)
+          obj_open notify ep.tx tx packet total)
     end else
       let ctrl, capacity = if nr = 212 then
           Guest.get_u64 (msg + 32), Guest.get_u64 (msg + 40) else 0, 0 in
-      wait (fun () -> match Queue.peek_opt ep.rx.packets with
-        | None when rx.writers = 0 ->
-          if nr = 212 then Browser_unix_io.end_message msg; Some 0
-        | None -> None
-        | Some pkt ->
-          let size = String.length pkt.bytes - pkt.offset in
-          let copied = List.fold_left (fun pos (addr,n) ->
-            let count = min n (size - pos) in
-            if count > 0 then Guest.poke_sub addr (Bytes.unsafe_of_string pkt.bytes) (pkt.offset+pos) count;
-            pos + count) 0 ranges in
-          if nr = 212 then begin
-            let ids () = match Browser_userns.lookup th.proc with
-              | None -> 1000, 1000
-              | Some ns -> Browser_userns.visible ns.uid, Browser_userns.visible ns.gid in
-            Browser_unix_io.receive_control msg ctrl capacity flags ep.stream size copied ep.rx.passcred
-              (fun () -> Browser_userns.pid_for th.proc pkt.pid) ids pkt.rights
-              (fun obj cloexec -> obj_open obj; install_fd ~cloexec th.proc obj)
-          end;
-          if flags land 2 = 0 then begin
-            List.iter obj_close pkt.rights; pkt.rights <- [];
-            let consumed = if ep.stream then copied else size in
-            if consumed = size then ignore (Queue.pop ep.rx.packets)
-            else pkt.offset <- pkt.offset + consumed;
-            ep.rx.bytes <- ep.rx.bytes - consumed;
-            Buffer.truncate rx.pbuf (Queue.length ep.rx.packets);
-            rx.pgen <- rx.pgen + 1; notify ()
-          end;
-          Some (if not ep.stream && flags land 0x20 <> 0 then size else copied))
+      let ids () = match Browser_userns.lookup th.proc with
+        | None -> 1000, 1000
+        | Some ns -> Browser_userns.visible ns.uid, Browser_userns.visible ns.gid in
+      wait (fun () -> Browser_packet.try_receive obj_close notify (Browser_userns.pid_for th.proc)
+        ids (fun obj cloexec -> obj_open obj; install_fd ~cloexec th.proc obj)
+        ep rx nr msg flags ctrl capacity ranges)
 
   let handle fallback th nr =
     let a = reg th in
