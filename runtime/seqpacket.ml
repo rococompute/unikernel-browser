@@ -38,19 +38,10 @@ module Browser_packets = struct
         Queue.clear q.packets; q.bytes <- 0; false
       end else Queue.fold (fun any pkt -> any || pkt.rights <> []) false q.packets) !in_flight
 
+  let checked = function Ok value -> value | Error n -> raise (Vfs.Err n)
   let read_rights th msg =
-    let ptr = Guest.get_u64 (msg+32) and size = Guest.get_u64 (msg+40) in
-    if size = 0 then [] else begin
-      if size < 16 || size > 1032 then raise (Vfs.Err 22);
-      let len = Guest.get_u64 ptr in
-      if len < 16 || len > size || size > (len+7) land (lnot 7) ||
-         (len-16) mod 4 <> 0 then raise (Vfs.Err 22);
-      if Guest.get_u32 (ptr+8) <> 1 || Guest.get_u32 (ptr+12) <> 1
-      then raise (Vfs.Err 95);
-      List.init ((len-16)/4) (fun i ->
-        match get_fd th.proc (Guest.get_u32 (ptr+16+i*4)) with
-        | Some fd -> fd.obj | None -> raise (Vfs.Err 9))
-    end
+    checked (Browser_unix_io.read_rights (fun fd ->
+      Option.map (fun entry -> entry.obj) (get_fd th.proc fd)) msg)
 
   let check_cycle destination rights =
     let rec reaches seen obj = match Endpoints.find_opt endpoints obj with
@@ -61,13 +52,8 @@ module Browser_packets = struct
             List.exists (reaches (ep.rx :: seen)) pkt.rights) false ep.rx.packets in
     if List.exists (reaches []) rights then raise (Vfs.Err 40)
 
-  let vectors ptr n =
-    if n < 0 || n > 1024 then raise (Vfs.Err 90);
-    List.init n (fun i ->
-      let p = ptr + 16 * i in Guest.get_u64 p, Guest.get_u64 (p + 8))
-  let length ranges = List.fold_left (fun total (_, n) ->
-    if n < 0 || n > max_int - total then raise (Vfs.Err 22);
-    total + n) 0 ranges
+  let vectors ptr n = checked (Browser_unix_io.read_vectors ptr n)
+  let length ranges = checked (Browser_unix_io.vector_length 0 ranges)
 
   let payload ranges total =
     match ranges with

@@ -70,6 +70,45 @@ Definition writev (arg : word -> word) buf capacity (changed : unit -> unit) := 
           if eq n 0 then advance (chunks cursor) else
           Native.Invoke (fun _ => peek addr n) (fun bytes => advance (bytes :: chunks cursor)))))
       (Cursor 0 0 0 []))).
-Definition main := (sockaddr,write_name,writev).
-Verification Properties "unnamed_socket_only_reports_family" Invariants "nul_ends_path"
+(* A trailing iovec is read even if preceding lengths already exceed the
+   transfer limit. Validate the aggregate only after decoding the array. *)
+Definition read_vectors ptr n := Native.Export (
+  if lt n 0 || lt 1024 n then Native.Return (Native.Error 90) else
+  get <- raw read64 ;;
+  Native.Loop (fun state =>
+    let '(i,acc) := state in
+    if eq i n then Native.Return (Native.Finish (Native.Ok (rev_append acc []))) else
+    let p := add ptr (PrimInt63.mul 16 i) in
+    Native.Invoke (fun _ => get (add p 8)) (fun len =>
+    Native.Invoke (fun _ => get p) (fun addr =>
+      Native.Return (Native.Continue (add i 1,(addr,len)::acc))))) (0,[])).
+Fixpoint vector_length (total : word) (ranges : list (word * word)) :=
+  match ranges with
+  | [] => Native.Ok total
+  | (_,n)::rest => if lt n 0 || lt (sub 4611686018427387903 total) n
+    then Native.Error 22 else vector_length (add total n) rest end.
+Definition valid_rights_length size len :=
+  le 16 len && le len size && le size (PrimInt63.land (add len 7) 0x7ffffffffffffff8) &&
+  eq (PrimInt63.land (sub len 16) 3) 0.
+Definition read_rights {O : Type} (lookup : word -> option O) msg := Native.Export (
+  get <- raw read64 ;; get32 <- raw read32 ;;
+  Native.Invoke (fun _ => get (add msg 32)) (fun ptr =>
+  Native.Invoke (fun _ => get (add msg 40)) (fun size =>
+    if eq size 0 then Native.Return (Native.Ok []) else
+    if lt size 16 || lt 1032 size then Native.Return (Native.Error 22) else
+    Native.Invoke (fun _ => get ptr) (fun len =>
+      if negb (valid_rights_length size len) then Native.Return (Native.Error 22) else
+      if negb (eq (get32 (add ptr 8)) 1 && eq (get32 (add ptr 12)) 1)
+      then Native.Return (Native.Error 95) else
+      let endp := add ptr len in
+      Native.Loop (fun state =>
+        let '(current,acc) := state in
+        if eq current endp then Native.Return (Native.Finish (Native.Ok (rev_append acc []))) else
+        Native.Invoke (fun _ => get32 current) (fun fd =>
+          match lookup fd with
+          | None => Native.Return (Native.Finish (Native.Error 9))
+          | Some obj => Native.Return (Native.Continue (add current 4,obj::acc))
+          end)) (add ptr 16,[]))))).
+Definition main := (sockaddr,write_name,writev,read_vectors,vector_length,@read_rights).
+Verification Properties "unnamed_socket_only_reports_family" Invariants "nul_ends_path; negative_vector_length_rejected"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

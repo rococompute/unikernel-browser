@@ -2,3 +2,7 @@ Theorem unnamed_socket_only_reports_family : name_bytes "" = family.
 Proof. reflexivity. Qed.
 Theorem nul_ends_path : forall suffix, path_prefix (String nul suffix) = "".
 Proof. reflexivity. Qed.
+
+Theorem negative_vector_length_rejected : forall total addr len rest,
+  lt len 0 = true -> vector_length total ((addr,len)::rest) = Native.Error 22.
+Proof. intros. simpl. now rewrite H. Qed.
