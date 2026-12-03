@@ -67,47 +67,7 @@ module Browser_credentials = struct
     let stat_fd canonical = Browser_files.stat_fd (get_fd th.proc)
       (fun fd -> with_reg th 0 fd (fun () -> with_reg th 1 (a 2) (fun () -> fallback th 80)))
       (fun () -> fallback th nr) canonical in
-    match Browser_namespace.entry_route nr a (member <> None) rooted (!Mem.hi - Mem.lo)
-            raw normalized proc_fd
-            Filename.dirname held_fd_dir cow_allowed (fun () -> Guest.cstring (a 0) = "/proc/self/exe")
-            allowed_clone with
-    | EntryError errno -> ret (-errno)
-    | HeldProc ->
-      (match get_fd th.proc (s32 (a 0)) with
-       | Some {obj={k=Dirh (node, _); _}; _} when node == Lazy.force proc_dir ->
-         ret (snd (fd_for th "/proc" (a 2) (Dirh (node, ref None))))
-       | _ -> ret (-2))
-    | EmptyRoot ->
-      let root = Option.get (Option.get member).fs.root in
-      ret (snd (fd_for th "/" (a 2) (Dirh (root, ref None))))
-    | OpenFdDir -> open_fd_directory th (a 2)
-    | StatFdEntry -> stat_fd true (raw ())
-    | HostStack -> ret (Browser_data.reserve_high th.proc (a 1))
-    | HostFork -> fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4)
-    | FreshNamespace new_pid ->
-      Browser_clone.start_namespace pending th new_pid (fun pid_admin -> fresh ~pid_admin 1 1000 1000 false)
-        cow_allowed (fun () -> fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4)) (fun () -> fallback th nr)
-    | InspectNode (name, kind) ->
-      let node = match kind with
-        | RootGroups -> Lazy.force root_groups
-        | PidNode -> (match (ids th.proc).space with Some space -> space.node | None -> Lazy.force boot_pid_ns)
-        | UserNode -> (match member with Some ns -> ns.identity | None -> Lazy.force initial) in
-      ret (Browser_files.inspect_node (fd_for th) nr name node a)
-    | StatTask -> ret (Browser_files.stat_task (a 2) (fun () -> threads th.proc))
-    | Capabilities -> ret (Browser_namespace.run_capability a (fun () -> thread_id th)
-        (fun () -> th.tid) trace Logs.info member nr)
-    | SharedHostFile -> Browser_maps.host_file a (get_fd th.proc) shared_lookup
-        (Browser_data.file_view th.proc) (fun () -> fallback th nr)
-    | ExecSelf ->
-      let exe = th.proc.process_state.Process.proc_exe in
-      if exe = "" then ret (-2) else
-        do_execve th exe (Guest.cstring_array (a 1)) (Guest.cstring_array (a 2))
-    | AllocateFile ->
-      if Browser_backing.allocated (get_fd th.proc) (allocated_file_range th.ctx) (a 0)
-      then ret 0 else fallback th nr
-    | BaseCall -> fallback th nr
-    | MemberCall ->
-      let ns = Option.get member in
+    let member_call ns =
       (* Dispatch namespaced operations explicitly. The base kernel assumes
          a single UID and cannot enforce these credentials on its own. *)
       match Browser_namespace.route_member ns nr a rooted (fun () -> ids th.proc)
@@ -166,6 +126,30 @@ module Browser_credentials = struct
       | StatDescriptor -> stat_fd false (normalized ())
       | ControlIO -> Browser_namespace.member_io a ns nr (get_fd th.proc)
           (Handles.find_opt controls) (readable_file th) (fun () -> fallback th nr)
+
+    in
+    let base () = fallback th nr in
+    let fork () = fork_in_namespace th (a 0) (a 1) (a 2) (a 3) (a 4) in
+    let ops : Browser_namespace.entry_services = {
+      descriptor_for = get_fd th.proc; signed_fd = s32; install_file = fd_for th;
+      held_proc = (fun () -> Lazy.force proc_dir); host_groups = (fun () -> Lazy.force root_groups);
+      host_pid_node = (fun () -> Lazy.force boot_pid_ns); host_user_node = (fun () -> Lazy.force initial);
+      caller_ids = (fun () -> ids th.proc); thread_count = (fun () -> threads th.proc);
+      descriptor_directory = open_fd_directory th; stat_descriptor = stat_fd;
+      reserve_stack = Browser_data.reserve_high th.proc; fork_process = fork;
+      new_namespace_call = (fun new_pid -> Browser_clone.start_namespace pending th new_pid
+        (fun pid_admin -> fresh ~pid_admin 1 1000 1000 false) cow_allowed fork base);
+      capabilities = (fun () -> Browser_namespace.run_capability a (fun () -> thread_id th)
+        (fun () -> th.tid) trace Logs.info member nr);
+      host_mapping = (fun () -> Browser_maps.host_file a (get_fd th.proc) shared_lookup
+        (Browser_data.file_view th.proc) base);
+      executable = (fun () -> th.proc.process_state.Process.proc_exe); execute = do_execve th;
+      existing_extent = allocated_file_range th.ctx
+    } in
+    Browser_namespace.serve_entry ops nr a member raw base member_call
+      (Browser_namespace.entry_route nr a (member <> None) rooted (!Mem.hi - Mem.lo)
+        raw normalized proc_fd Filename.dirname held_fd_dir cow_allowed
+        (fun () -> Guest.cstring (a 0) = "/proc/self/exe") allowed_clone)
 
   let handle fallback th nr =
     Browser_namespace.with_paths nr (reg th) (path th) (proc_fd_path th) (dispatch fallback th nr)
