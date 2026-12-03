@@ -1,0 +1,70 @@
+(** Proc directory capabilities and descriptors used by the browser sandbox. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import browser_files_native.
+Open Scope string_scope.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation eq := PrimInt63.eqb.
+Local Abbreviation get := Native.Call_callback.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100,p at next level,right associativity).
+Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+  (at level 100,effect at next level,right associativity).
+Local Abbreviation access flags := (PrimInt63.land flags 3).
+Definition dir_name (lookup : word -> option fd) n :=
+  found <-! lookup n ;;
+  match found with None => Native.Return None | Some d =>
+    o <- get object_of d ;; k <- get kind_of o ;; dir <- get directory k ;;
+    match dir with None => Native.Return None | Some _ =>
+      name <- get name_of o ;; Native.Return (Some name) end end.
+Definition path (cwd : unit -> string) (dirfd : unit -> word) lookup name := Native.Export (
+  rel <- get relative tt ;;
+  base <- (if negb (rel name) || eq (dirfd tt) (PrimInt63.sub 0 100)
+    then Native.Invoke cwd Native.Return else
+      dir <- dir_name lookup (dirfd tt) ;;
+      match dir with Some base => Native.Return base | None =>
+        err <- get vfs_error 9 ;; Native.Throw err end) ;;
+  get normalize (base,name)).
+Definition is_proc_dir name := String.eqb name "/proc" || String.eqb name "/proc/self/fd".
+Definition proc_fd_path (dirfd : unit -> word) lookup name := Native.Export (
+  rel <- get relative tt ;; parts <- get split tt ;;
+  if negb (rel name) || existsb (String.eqb "..") (parts (ascii_of_nat 47) name)
+  then Native.Return None else
+    dir <- dir_name lookup (dirfd tt) ;;
+    match dir with Some base => if is_proc_dir base then
+      normalized <- get normalize (base,name) ;; Native.Return (Some normalized)
+      else Native.Return None | None => Native.Return None end).
+Definition held_fd_dir (lookup : word -> option fd) n := Native.Export (
+  name <- dir_name lookup n ;;
+  Native.Return (match name with Some s => String.eqb s "/proc/self/fd" | None => false end)).
+Definition readable (lookup : word -> option fd) n := Native.Export (
+  found <-! lookup n ;;
+  match found with None => Native.Return false | Some d =>
+    o <- get object_of d ;; k <- get kind_of o ;; r <- get regular k ;;
+    match r with None => Native.Return false | Some node =>
+      fl <- get flags_of o ;; if eq (access fl) 0 then t <- get node_type node ;; get ordinary t
+      else Native.Return false end end).
+Definition fd_for (make : word -> kind -> obj) (install : bool -> obj -> word) name flags k := Native.Export (
+  f <-! make (access flags) k ;; _ <- get set_name (f,name) ;;
+  n <-! install (negb (eq (PrimInt63.land flags 0x80000) 0)) f ;;
+  Native.Return (f,n)).
+Definition new_dir capacity :=
+  table <- @Native.New_table string node capacity ;; k <- get directory_kind table ;;
+  make <- get mk tt ;; Native.tail_invoke (fun _ => make k 16749).
+Definition empty_directory (_ : unit) := Native.Export (new_dir 0).
+Definition fd_directory (install : string -> word -> kind -> obj * word)
+    (entries : unit -> Native.table word fd) flags := Native.Export (
+  node <- new_dir 16 ;; cursor <- Native.New_reference (@None (Native.vector (string * browser_files_native.node))) ;;
+  handle <- get dir_handle (node,cursor) ;; result <-! install "/proc/self/fd" flags handle ;;
+  make <- get mk tt ;; add <- get link tt ;;
+  visit <- Native.New_callback2 (fun _ n d =>
+    o <- get object_of d ;; name <- get name_of o ;; k <- get symlink_kind name ;;
+    child <-! make k 41471 ;; text <- Native.Word_decimal n ;;
+    Native.tail_invoke (fun _ => add node text child)) ;;
+  iter <- get iterate tt ;; table <-! entries tt ;; _ <-! iter visit table ;;
+  Native.Return (snd result)).
+Definition main := (path,proc_fd_path,held_fd_dir,readable,fd_for,fd_directory,empty_directory).
+Verification Properties "held_proc_directories" Invariants "other_directory_is_unprivileged"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

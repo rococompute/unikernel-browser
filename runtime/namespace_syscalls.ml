@@ -8,29 +8,15 @@ module Browser_credentials = struct
     let hash _ = 0
   end)
   let controls = Handles.create 8
-  let proc_dir = lazy (Vfs.mk (Vfs.Dir (Hashtbl.create 0)) 0o40555)
+  let proc_dir = lazy (Browser_files.empty_directory ())
   let root_groups = lazy (Vfs.new_file ~mode:0o100444 "allow\n")
-  let path th path =
-    let a = reg th in
-    let cwd = if not (Filename.is_relative path) || s32 (a 0) = -100 then
-        th.proc.process_state.Process.proc_cwd
-      else match get_fd th.proc (s32 (a 0)) with
-        | Some { obj = { k = Dirh _; opath; _ }; _ } -> opath
-        | _ -> raise (Vfs.Err 9) in
-    Vfs.normalize ~cwd path
+  let path th = Browser_files.path (fun () -> th.proc.process_state.Process.proc_cwd)
+    (fun () -> s32 (reg th 0)) (get_fd th.proc)
 
-  let field = Browser_namespace.field
+  let fd_for th = Browser_files.fd_for (fun fl k -> mkobj ~fl k)
+    (fun cloexec f -> install_fd ~cloexec th.proc f)
 
-  let fd_for th path flags kind =
-    let f = mkobj ~fl:(flags land 3) kind in
-    f.opath <- path;
-    f, install_fd ~cloexec:(flags land 0x80000 <> 0) th.proc f
-
-  let readable_file th fd =
-    match get_fd th.proc fd with
-    | Some { obj = { k = Reg node; fl; _ }; _ } ->
-      fl land 3 = 0 && (match node.kind with Vfs.File _ -> true | _ -> false)
-    | _ -> false
+  let readable_file th = Browser_files.readable (get_fd th.proc)
 
   let owns_mapping th address size =
     let state = th.proc.process_state in
@@ -46,13 +32,7 @@ module Browser_credentials = struct
   (* A held proc directory is a capability. After chroot, allow only the
      operations used to audit the caller's own descriptors through that fd.
      Absolute paths and AT_FDCWD are always rooted in the new empty directory. *)
-  let proc_fd_path th raw =
-    let a = reg th in
-    if not (Filename.is_relative raw) || List.mem ".." (String.split_on_char '/' raw)
-    then None else match get_fd th.proc (s32 (a 0)) with
-    | Some {obj={k=Dirh _; opath=("/proc" | "/proc/self/fd" as cwd); _}; _} ->
-      Some (Vfs.normalize ~cwd raw)
-    | _ -> None
+  let proc_fd_path th = Browser_files.proc_fd_path (fun () -> s32 (reg th 0)) (get_fd th.proc)
 
   let with_reg = Browser_threads.with_register reg set_reg
 
@@ -113,13 +93,8 @@ module Browser_credentials = struct
       Browser_namespace.wait_attempt ops buf options children in
     Lwt.map (function `Ok n -> n | _ -> -4) (wait_until th attempt)
 
-  let open_fd_directory th flags =
-    let node = Vfs.mk (Vfs.Dir (Hashtbl.create 16)) 0o40555 in
-    let _, fd = fd_for th "/proc/self/fd" flags (Dirh (node, ref None)) in
-    Hashtbl.iter (fun n entry ->
-      Vfs.add node (string_of_int n) (Vfs.mk (Vfs.Symlink entry.obj.opath) 0o120777))
-      th.proc.process_state.Process.proc_fds;
-    ret fd
+  let open_fd_directory th flags = ret (Browser_files.fd_directory (fd_for th)
+    (fun () -> th.proc.process_state.Process.proc_fds) flags)
 
   let delegates th nr =
     let kind fd : Browser_namespace.descriptor_kind = match get_fd th.proc fd with
@@ -135,8 +110,7 @@ module Browser_credentials = struct
   let dispatch fallback th nr raw normalized proc_fd =
     let a = reg th in
     let member = lookup th.proc in
-    let held_fd_dir () = match get_fd th.proc (s32 (a 0)) with
-      | Some {obj={k=Dirh _; opath="/proc/self/fd"; _}; _} -> true | _ -> false in
+    let held_fd_dir () = Browser_files.held_fd_dir (get_fd th.proc) (s32 (a 0)) in
     let cow_allowed () = Clone.cow_allowed (clone_effects.Clone.cow_state th.proc) in
     let rooted = match member with Some ns -> ns.fs.root <> None | None -> false in
     match Browser_namespace.entry_route nr a (member <> None) rooted (!Mem.hi - Mem.lo)
@@ -262,7 +236,7 @@ module Browser_credentials = struct
            Lwt.map (fun rc -> if rc > 0 then local else rc)
              (with_reg th 0 global (fun () -> fallback th nr)))
       | SetRoot ->
-        ns.fs.root <- Some (Vfs.mk (Vfs.Dir (Hashtbl.create 0)) 0o40555); ret 0
+        ns.fs.root <- Some (Browser_files.empty_directory ()); ret 0
       | ExecImage ->
         (* Re-exec preserves the process object and its namespace restrictions.
            Use only ordinary ELF images; Kykeon shell builtins execute in EL1. *)

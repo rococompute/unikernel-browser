@@ -1,0 +1,29 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type fd := "Kernel_objects.Layout.fd".
+OCaml Native External Type obj := "Kernel_objects.Layout.obj".
+OCaml Native External Type kind := "Kernel_objects.Layout.okind".
+OCaml Native External Type node := "Vfs.node".
+OCaml Native External Type node_kind := "Vfs.kind".
+Local Abbreviation cursor := (reference (option (Native.vector (string * node)))).
+OCaml Native Get object_of : fd -> obj := "obj".
+OCaml Native Get kind_of : obj -> kind := "k".
+OCaml Native Get name_of : obj -> string := "opath".
+OCaml Native Set set_name : obj -> string -> unit := "opath".
+OCaml Native Get flags_of : obj -> word := "fl".
+OCaml Native Case directory : kind -> option (node * cursor) := "Kernel_objects.Layout.Dirh" 2.
+OCaml Native Case regular : kind -> option node := "Kernel_objects.Layout.Reg" 1.
+OCaml Native Get node_type : node -> node_kind := "kind".
+OCaml Native Tag ordinary : node_kind -> bool := "Vfs.File" 1.
+OCaml Native External Value relative : string -> bool := "Filename.is_relative".
+OCaml Native External Value split : ascii -> string -> list string := "String.split_on_char".
+OCaml Native External Callback normalize : forall (cwd:string), string -> string := "Vfs.normalize".
+OCaml Native Constructor vfs_error : word -> exception_value := "Vfs.Err" 1.
+OCaml Native Constructor directory_kind : Native.table string node -> node_kind := "Vfs.Dir" 1.
+OCaml Native Constructor symlink_kind : string -> node_kind := "Vfs.Symlink" 1.
+OCaml Native Constructor dir_handle : node -> cursor -> kind := "Kernel_objects.Layout.Dirh" 2.
+OCaml Native External Value mk : node_kind -> word -> node := "Vfs.mk".
+OCaml Native External Value link : node -> string -> node -> unit := "Vfs.add".
+OCaml Native External Value iterate : Native.callback word (Native.callback fd unit) -> Native.table word fd -> unit := "Hashtbl.iter".

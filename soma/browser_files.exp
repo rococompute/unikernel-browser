@@ -1,0 +1,6 @@
+Theorem held_proc_directories : (is_proc_dir "/proc", is_proc_dir "/proc/self/fd") = (true,true).
+Proof. reflexivity. Qed.
+Theorem other_directory_is_unprivileged : forall name,
+  String.eqb name "/proc" = false -> String.eqb name "/proc/self/fd" = false ->
+  is_proc_dir name = false.
+Proof. intros. unfold is_proc_dir. now rewrite H,H0. Qed.
