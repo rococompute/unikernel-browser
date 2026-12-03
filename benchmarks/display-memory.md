@@ -539,3 +539,17 @@ A prototype sent large copies from the mapped archive through the existing HVT b
 | Skip zeroing page tables immediately overwritten in full | 440.5 / 419.5 ms | 443.3 / 440.6 ms | 24 |
 
 The two 24-round guest experiments shared a batch. Preloaded Apple took 408.5 ms for the screenshot and 418.8 ms for DOM. Separate footprint rounds gave 615.8 and 534.0 MiB for the band fill, compared with 626.4 and 533.6 MiB for the release. The CSV records the eight-descriptor comparison under `leafcheck-`, the band and page-table comparisons under `bulkfill-`, and the host-copy comparison under `hostarchive-`.
+
+### Where the slower screenshot launches spent time
+
+In three batches, a quarter or fewer of the Solo5 screenshot timings exceeded 500 ms. In the 24-round band-fill batch, the 54 faster timings had medians of 407.8 ms and 34,460 system calls. The 18 slower timings had medians of 609.6 ms and 44,323 system calls. Counts cover the whole guest invocation. An additional 30 launches counted calls by executable in 25 ms intervals through the verified frame. The five slow launches took a median 590.9 ms against 399.5 ms for the other 25. The shell and keyboard compiler last ran in the same interval in both groups. Chromium continued to issue calls later. The largest median increases were 1,186 clock reads via `gettimeofday`, 1,181 `recvmsg` calls, 1,091 epoll waits and 1,013 futex calls. This locates the extra activity without establishing which event the page was waiting for.
+
+A macOS VM-process sampling check captured both workload markers on five Solo5 and eight Apple launches. In each observed interval, the reported performance-core share rounded to 99.9–100.0%, and all classified CPU time was at legacy QoS on both platforms. This check found no performance-core placement difference to explain the gap.
+
+| Experiment | Screenshot, experiment / release / preloaded Apple | Headless DOM, experiment / release / preloaded Apple |
+|---|---:|---:|
+| Fill archive origins by band and check file-backed page-table entries in groups of eight during fork | 414.5 / 425.9 / 421.2 ms | 434.5 / 434.5 / 413.4 ms |
+| Filter non-socket descriptors before pathname endpoint lookup and hash packet endpoints by creator PID | 401.8 / 415.9 / 413.9 ms | 418.1 / 418.4 / 409.4 ms |
+| Index the immutable syscall catalog by number | 456.3 / 431.1 / 427.6 ms | 445.7 / 436.6 / 417.5 ms |
+
+The first two comparisons used 24 timing rounds and four footprint rounds per workload and configuration. The catalog comparison used 18 timing and three footprint rounds. All 574 launches passed. The CSV prefixes are `forkbulk-`, `sockindex-` and `sysindex-`.
