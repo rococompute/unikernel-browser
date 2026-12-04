@@ -1,0 +1,11 @@
+batch,mode,vm,counters
+frame-descriptors,control,0,413479 0 413479 0 0
+frame-descriptors,small,0,115658 297821 111562 301917 4096
+frame-descriptors,large,0,11098 402468 0 413566 11098
+frame-descriptors,large,1,11097 402443 0 413540 11097
+frame-descriptors,small,1,115764 297820 111668 301916 4096
+frame-descriptors,control,1,413554 0 413554 0 0
+source-frame,control,0,0 0 0 0 0 12533 8694
+source-frame,reuse,0,391318 221915 162195 8 391310 12286 8462
+source-frame,control,1,0 0 0 0 0 12445 8614
+source-frame,reuse,1,391314 221576 161927 6 391308 12462 8660

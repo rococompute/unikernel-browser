@@ -1,0 +1,81 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -1126,4 +1126,37 @@
+ }
+
++/* Only descriptor storage survives. The backing and all indexed ownership
++ * are released before a descriptor reaches this list. */
++static const volatile uint32_t pool_limit[]={0x357219bd,0,0x759012cd};
++static struct snap_page *empty_pages;
++static unsigned empty_count;
++static uint64_t pool_stats[5];
++value browser_pool_stat(value i) {return Val_long(pool_stats[Long_val(i)]);}
++static struct snap_page *take_descriptor(void)
++{
++    if(!empty_pages) {
++        ++pool_stats[0];
++        return malloc(sizeof(struct snap_page));
++    }
++    struct snap_page *p=empty_pages;
++    empty_pages=p->next;
++    --empty_count;
++    ++pool_stats[1];
++    return p;
++}
++static void return_descriptor(struct snap_page *p)
++{
++    if(empty_count>=pool_limit[1]) {
++        ++pool_stats[2];
++        free(p);
++        return;
++    }
++    ++pool_stats[3];
++    p->next=empty_pages;
++    empty_pages=p;
++    ++empty_count;
++    if(empty_count>pool_stats[4]) pool_stats[4]=empty_count;
++}
++
+ static struct snap_page *snap_intern(const uint64_t *data, uint64_t sample)
+ {
+@@ -1155,5 +1188,5 @@
+     }
+
+-    struct snap_page *p = malloc(sizeof(*p));
++    struct snap_page *p = take_descriptor();
+     if (!p) return NULL;
+     struct snap_slab *s = snap_slabs;
+@@ -1162,10 +1195,10 @@
+         if (!snap_by_chunk) {
+             snap_by_chunk = calloc((frame_end - frame_begin) / FRAME_CHUNK, sizeof(*snap_by_chunk));
+-            if (!snap_by_chunk) { free(p); return NULL; }
++            if (!snap_by_chunk) { return_descriptor(p); return NULL; }
+         }
+         s = calloc(1, sizeof(*s));
+-        if (!s) { free(p); return NULL; }
++        if (!s) { return_descriptor(p); return NULL; }
+         s->base = claim_frame_chunk();
+-        if (!s->base) { free(s); free(p); return NULL; }
++        if (!s->base) { free(s); return_descriptor(p); return NULL; }
+         snap_by_chunk[(s->base - frame_begin) / FRAME_CHUNK] = s;
+         s->next = snap_slabs;
+@@ -1311,5 +1344,5 @@
+             --p->slab->used;
+             forget_disk_page(p);
+-            free(p);
++            return_descriptor(p);
+         }
+         free(b);
+--- a/boot_outer_logging.ml
++++ b/boot_outer_logging.ml
+@@ -1,2 +1,3 @@
++external pool_stat : int -> int = "browser_pool_stat"
+ open Lx
+ let unknown, missing, failed, ready, summary, exec, exited, timeout, checkpoint, dump, absent =
+@@ -367,5 +368,5 @@
+ (* native boot_outer_logging_native.print_exit *)
+ let soma_native_626f6f745f6f757465725f6c6f6767696e675f6e6174697665_7072696e745f65786974 : ((Soma_callable_30ff0cfe2e6c1e7e90379b3c1ff3b068d3df6da08b6f90244ddb622b4d2cea84.t) * ((Uint63.t) * ((float) * (Uint63.t)))) -> (unit) =
+-  fun (a0, (a1, (a2, a3))) -> Fun.id a0 "agent exited with status %d after %.4fs and %d system calls" a1 a2 a3
++  fun (a0, (a1, (a2, a3))) -> Printf.printf "FRAME_POOL"; for i=0 to 4 do Printf.printf " %d" (pool_stat i) done; Printf.printf "\n%!"; Fun.id a0 "agent exited with status %d after %.4fs and %d system calls" a1 a2 a3
+
+ (* native boot_outer_logging_native.report_unknown *)
