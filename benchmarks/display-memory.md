@@ -1,5 +1,20 @@
 # Chromium time and memory on Apple M4 Pro
 
+## Coarse monotonic reads through the vDSO
+
+Release `89eeae5` lets applications read CLOCK_MONOTONIC_COARSE from the same virtual counter that Kykeon uses for its monotonic clock. The existing scheduling deadline still returns control to the kernel during a tight polling loop. The runtime suite brackets each clock read with direct system calls and checks that a second thread wakes while the first polls either clock. It passed with both archive modes, as did the static and PIE exec checks. All eight browser compatibility cases passed.
+
+Across 12 balanced launches per platform, 100,000 reads took 88.562 ms on the preceding Solo5 release, 5.343 ms on the updated release, and 0.185 ms on Apple Container. In six instrumented browser launches per workload, median coarse-clock syscalls fell from 495 to zero before headless exit and from 639.5 to zero before screenshot probe exit. These counts exclude reads completed entirely inside the vDSO.
+
+| Median | Previous Solo5 | Updated Solo5 | Fresh Apple | Preloaded Apple |
+|---|---:|---:|---:|---:|
+| Headless JavaScript (ms) | 382.30 | 382.65 | 733.50 | 325.15 |
+| Headless peak VM footprint (MiB) | 570.70 | 571.40 | 672.65 | 962.85 |
+| Verified screenshot (ms) | 378.05 | 367.15 | 695.05 | 324.00 |
+| Screenshot peak VM footprint (MiB) | 620.60 | 621.00 | 687.05 | 990.60 |
+
+The release comparison used all 24 platform orders per workload and six additional rounds for peak footprint. The two Solo5 kernels used identical disk images. The initial 12-timing pilot measured 382.75 versus 357.15 ms for screenshots and 379.15 versus 378.40 ms for headless JavaScript. Screenshot medians improved in both batches, with a smaller improvement in the repeat. Host memory measures the VM process’s lifetime peak. In-guest timing excludes boot and Apple preloading. All 330 uninstrumented browser launches passed the DOM or X11 pixel check. [Per-launch results](coarse-clock.csv).
+
 ## Single-pass pathname normalization
 
 Kykeon `22cf224` filters and resolves pathname components in one traversal. A machine-checked equivalence proof covers arbitrary paths, current directories and results from the native splitter. In a native differential test of 10,000 generated path pairs, the normalizer allocated 1,110 versus 1,607 bytes per path on average. The existing VFS path suite passed all 145,368 comparison cases in both native and bytecode builds in an isolated Dune project using the production modules and repository test adapters.
