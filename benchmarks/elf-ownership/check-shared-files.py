@@ -26,7 +26,7 @@ def main():
                        check=True)
         with disk.open("ab") as output:
             output.write(bytes(-output.tell() % 32768))
-        for mode in ("unique", "reuse", "private", "children", "inherit", "orphan"):
+        for mode in ("unique", "reuse", "private", "children", "inherit", "orphan", "shared-vm"):
             command = ["/usr/bin/probe", mode]
             if args.check_reclaim and mode != "inherit":
                 command.append("report")
@@ -38,6 +38,7 @@ def main():
                                  capture_output=True, text=True, errors="replace", timeout=45)
             log = run.stdout + run.stderr
             marker = {"inherit": "inherited mapping returned 42",
+                      "shared-vm": "shared VM mapping returned 42",
                       "orphan": "orphan mapping returned 42"}.get(mode, f"{mode} completed 16 mappings")
             if run.returncode or marker not in log or "solo5_exit(0)" not in log:
                 raise SystemExit(f"{mode} failed\n{log}")

@@ -1,4 +1,6 @@
 #define _GNU_SOURCE
+#include <sched.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -122,6 +124,43 @@ static int check_creator_exit(const char *program, int report)
     return 0;
 }
 
+/* A process sharing its parent's VM creates a mapping after clone. The
+ * parent still uses the mapping after its creator closes the fd and exits. */
+static int map_in_shared_vm(void *arg)
+{
+    int fd = new_file(length);
+    if (fd < 0) return 53;
+    unsigned char *mapping = mmap(NULL, length, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (mapping == MAP_FAILED || close(fd)) return 54;
+    mapping[0] = 40;
+    mapping[length - 1] = 2;
+    *(unsigned char **)arg = mapping;
+    return 0;
+}
+
+static int check_shared_vm(int report)
+{
+    enum { stack_size = 65536 };
+    void *stack = mmap(NULL, stack_size, PROT_READ | PROT_WRITE,
+                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (stack == MAP_FAILED) return 55;
+    unsigned char *mapping = NULL;
+    pid_t child = clone(map_in_shared_vm, (char *)stack + stack_size, CLONE_VM | SIGCHLD, &mapping);
+    int status;
+    if (child < 0 || waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
+        WEXITSTATUS(status) != 0 || !mapping) return 56;
+    if (report && syscall(9998, 1) != 0) return 57;
+    int fd = new_file(length);
+    if (fd < 0) return 58;
+    unsigned char *fresh = mmap(NULL, length, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (fresh == MAP_FAILED || close(fd)) return 59;
+    fresh[0] = fresh[length - 1] = 0;
+    if (mapping[0] + mapping[length - 1] != 42) return 60;
+    if (munmap(fresh, length) || munmap(mapping, length) || munmap(stack, stack_size)) return 61;
+    puts("shared VM mapping returned 42");
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 4 && !strcmp(argv[1], "creator"))
@@ -133,6 +172,10 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "orphan")) {
         if (argc == 3 && strcmp(argv[2], "report")) return 2;
         return check_creator_exit(argv[0], argc == 3);
+    }
+    if (!strcmp(argv[1], "shared-vm")) {
+        if (argc == 3 && strcmp(argv[2], "report")) return 2;
+        return check_shared_vm(argc == 3);
     }
     int reuse = !strcmp(argv[1], "reuse");
     int private = !strcmp(argv[1], "private");
