@@ -659,3 +659,9 @@ The guest trace included 97 reservations of 8 MiB plus a 64 KiB guard. A [static
 In separate VMs the median host footprint increase after touching 32 stacks was 5.06 MiB with 512 KiB stacks and 5.25 MiB with 8 MiB stacks on Solo5. Apple Container increased by 0.16 and 0.19 MiB respectively. The zero-stack control underwent the same observation delays. These measurements include the guest runtime and show that reserving larger stacks did little to increase physical footprint at this stage. [Footprint at each checkpoint](stack-mappings-memory.csv).
 
 Timing just the syscall handler for the matching mmap, mprotect and munmap signatures during four headless launches gave 0.68–0.70 ms total per launch and approximately 5 MiB of cumulative managed allocations. Four headful launches spent 0.50–0.84 ms in those handlers. The measurement excludes subsequent page faults and thread creation. [Handler totals by launch and syscall](stack-mappings-browser.csv).
+
+### Readiness sampling during startup
+
+OCaml Memprof sampled guest managed allocations between command execution and exit at one sample per 20,000 allocated words. The three headless runs produced 7,741–7,829 samples. The most frequent top frame, kernel_events.sample, accounted for about 3% of samples in each. The headful command included capture and teardown, with greater variability. [Sampled words by launch and top frame](browser-allocation-samples.csv).
+
+An [experimental Soma change](readiness-sample-direct.patch) evaluated the registration mask, object and readiness directly. All 72 browser trials passed. Across nine timing runs per cell, headless startup went from 360.6 to 362.1 ms and headful startup from 351.4 to 352.8 ms. Across three separate footprint runs per cell, headless peak went from 568.8 to 567.5 MiB and headful peak from 645.9 to 655.5 MiB. The shipping implementation was retained. [Per-VM results](readiness-sample-startup.csv).

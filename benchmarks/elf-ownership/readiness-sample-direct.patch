@@ -1,0 +1,15 @@
+--- a/kernel_events.soma
++++ b/kernel_events.soma
+@@ -299,9 +299,9 @@
+ Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
+   (at level 100,effect at next level,right associativity).
+ Definition sample counter address maximum (entry : E) :=
+-  mask <-! NativeBindings.entry_get ops entry Entry_mask ;;
+-  object <-! NativeBindings.entry_object ops entry ;;
+-  now <-! NativeBindings.ready ops object mask ;;
++  let mask := NativeBindings.entry_get ops entry Entry_mask in
++  let object := NativeBindings.entry_object ops entry in
++  let now := NativeBindings.ready ops object mask in
+   let set := NativeBindings.entry_set ops entry in
+   if eq now zero then Native.Invoke (fun _ => set Entry_last zero) Native.Return else
+   report <-! NativeBindings.report ops entry ;; saved <-! NativeBindings.entry_get ops entry Entry_last ;;
