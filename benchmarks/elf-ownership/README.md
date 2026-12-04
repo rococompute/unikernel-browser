@@ -352,3 +352,16 @@ An instrumented Solo5 host runner queried macOS `mincore` over the guest RAM map
 | 64 | 570.11 / 575.17 | 425.70 / 431.16 |
 
 A second pair of VMs enumerated the guest allocator's free ranges at exits 48 and 64. For each range, the host counted resident 16 KiB pages wholly inside it. At exit 64 the two VMs had 572.52 and 576.84 MiB resident in the lower region. Of that, 353.56 and 358.02 MiB lay wholly inside free ranges. Interiors from 256 KiB up to 4 MiB held 194.92 and 190.19 MiB resident. Interiors of at least 4 MiB held a further 143.59 and 153.56 MiB. Sub-page range edges are excluded. This locates host-backed pages that the guest considers available for reuse. These sums cover the guest RAM mapping, while whole-VM physical footprint also includes memory outside that mapping. [Per-band residency](guest-ram-residency.csv) and [free ranges grouped by size](allocator-free-residency.csv).
+
+#### Returning free pages after the browser exits
+
+A diagnostic guest cleared the host-page-aligned interiors of dirty free ranges at exits 48 and 64, skipping interiors smaller than 256 KiB. Its host runner lowered the minimum size for anonymous page replacement in the [zero-remapping experiment](../host-zero-remap.patch) from 4 MiB to 256 KiB. Both arms used this same runner and kernel. The control emitted the same checkpoints and skipped the clear. The host read its current and lifetime peak physical footprint synchronously before and after each pass.
+
+| VM at exit 64, in run order | Footprint before (MiB) | Footprint after (MiB) | Lifetime peak through exit 64 (MiB) | Mean time, launches 49–64 (ms) |
+|---|---:|---:|---:|---:|
+| Control | 993.64 | 993.64 | 1,010.86 | 465.22 |
+| Reclaim | 962.67 | 709.19 | 975.63 | 464.24 |
+| Reclaim | 991.47 | 717.38 | 991.47 | 466.10 |
+| Control | 968.41 | 968.41 | 971.86 | 463.78 |
+
+The exit-64 passes returned 253.48 and 274.09 MiB to macOS in 5.75 and 6.92 ms. Maintenance ran outside the reported browser timings. Subsequent launches after the first pass reused memory, and the two arms' lifetime peaks overlapped. All 256 browser launches verified 42 and exited successfully. Runtime, fixed-address executable and PIE executable probes passed under ordinary and forced block extents. The earlier Apple idle measurement at exit 64 was 782.6 MiB. The later runs here used an experimental tender on every launch, and the cross-platform startup and lifetime-peak gap remains open. [Individual timings, reclamation and footprint readings](idle-reclaim.csv).
