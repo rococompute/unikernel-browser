@@ -1,0 +1,91 @@
+workload,platform,trial,metric,value
+head,Apple fresh,0,guest_ms,748.1
+head,Solo5,0,guest_ms,409.7
+head,Apple preloaded,0,guest_ms,356.4
+head,Apple fresh,1,guest_ms,726.4
+head,Apple preloaded,1,guest_ms,258.4
+head,Solo5,1,guest_ms,395.6
+head,Solo5,2,guest_ms,387.1
+head,Apple preloaded,2,guest_ms,343.3
+head,Apple fresh,2,guest_ms,731.9
+head,Solo5,3,guest_ms,395.4
+head,Apple fresh,3,guest_ms,751.9
+head,Apple preloaded,3,guest_ms,331.5
+head,Apple preloaded,4,guest_ms,327.9
+head,Apple fresh,4,guest_ms,738.4
+head,Solo5,4,guest_ms,402.9
+head,Apple preloaded,5,guest_ms,345.7
+head,Solo5,5,guest_ms,397.2
+head,Apple fresh,5,guest_ms,741.0
+head,Apple fresh,6,guest_ms,751.3
+head,Solo5,6,guest_ms,398.8
+head,Apple preloaded,6,guest_ms,350.5
+head,Apple fresh,7,guest_ms,760.5
+head,Apple preloaded,7,guest_ms,342.8
+head,Solo5,7,guest_ms,398.3
+head,Solo5,8,guest_ms,387.8
+head,Apple preloaded,8,guest_ms,326.1
+head,Apple fresh,8,guest_ms,748.4
+head,Solo5,9,guest_ms,401.3
+head,Apple fresh,9,guest_ms,731.0
+head,Apple preloaded,9,guest_ms,336.5
+head,Apple preloaded,10,guest_ms,342.2
+head,Apple fresh,10,guest_ms,728.5
+head,Solo5,10,guest_ms,399.0
+head,Apple preloaded,11,guest_ms,338.4
+head,Solo5,11,guest_ms,397.2
+head,Apple fresh,11,guest_ms,737.7
+head,Apple fresh,12,vm_peak_mib,672.3
+head,Solo5,12,vm_peak_mib,573.9
+head,Apple preloaded,12,vm_peak_mib,962.5
+head,Apple fresh,13,vm_peak_mib,672.5
+head,Apple preloaded,13,vm_peak_mib,962.9
+head,Solo5,13,vm_peak_mib,573.6
+head,Solo5,14,vm_peak_mib,573.1
+head,Apple preloaded,14,vm_peak_mib,962.8
+head,Apple fresh,14,vm_peak_mib,672.9
+screen,Apple fresh,0,guest_ms,707.7
+screen,Solo5,0,guest_ms,369.7
+screen,Apple preloaded,0,guest_ms,338.8
+screen,Apple fresh,1,guest_ms,721.3
+screen,Apple preloaded,1,guest_ms,334.2
+screen,Solo5,1,guest_ms,551.3
+screen,Solo5,2,guest_ms,381.5
+screen,Apple preloaded,2,guest_ms,250.8
+screen,Apple fresh,2,guest_ms,723.4
+screen,Solo5,3,guest_ms,350.3
+screen,Apple fresh,3,guest_ms,718.8
+screen,Apple preloaded,3,guest_ms,333.8
+screen,Apple preloaded,4,guest_ms,335.6
+screen,Apple fresh,4,guest_ms,718.5
+screen,Solo5,4,guest_ms,425.7
+screen,Apple preloaded,5,guest_ms,251.2
+screen,Solo5,5,guest_ms,498.4
+screen,Apple fresh,5,guest_ms,714.8
+screen,Apple fresh,6,guest_ms,710.3
+screen,Solo5,6,guest_ms,368.3
+screen,Apple preloaded,6,guest_ms,330.0
+screen,Apple fresh,7,guest_ms,712.5
+screen,Apple preloaded,7,guest_ms,331.7
+screen,Solo5,7,guest_ms,483.2
+screen,Solo5,8,guest_ms,352.1
+screen,Apple preloaded,8,guest_ms,326.9
+screen,Apple fresh,8,guest_ms,708.0
+screen,Solo5,9,guest_ms,387.0
+screen,Apple fresh,9,guest_ms,621.1
+screen,Apple preloaded,9,guest_ms,330.4
+screen,Apple preloaded,10,guest_ms,240.8
+screen,Apple fresh,10,guest_ms,710.7
+screen,Solo5,10,guest_ms,407.2
+screen,Apple preloaded,11,guest_ms,341.2
+screen,Solo5,11,guest_ms,574.7
+screen,Apple fresh,11,guest_ms,721.3
+screen,Apple fresh,12,vm_peak_mib,682.9
+screen,Solo5,12,vm_peak_mib,629.7
+screen,Apple preloaded,12,vm_peak_mib,988.5
+screen,Apple fresh,13,vm_peak_mib,687.3
+screen,Apple preloaded,13,vm_peak_mib,991.2
+screen,Solo5,13,vm_peak_mib,622.0
+screen,Solo5,14,vm_peak_mib,616.2
+screen,Apple preloaded,14,vm_peak_mib,988.3
+screen,Apple fresh,14,vm_peak_mib,684.8

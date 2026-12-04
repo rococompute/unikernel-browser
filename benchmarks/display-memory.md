@@ -1,5 +1,17 @@
 # Chromium time and memory on Apple M4 Pro
 
+## December 4 release with combined page publication
+
+The shipping build applies the checked Soma page publication change. Its SHA-256 digest matched the independently linked candidate used for the paired measurements. The normal launcher computed 42 and exited successfully. The runtime, fixed ELF and PIE probes passed with both ordinary and forced block extents. The headless and headful compatibility suite passed at both window sizes on both platforms.
+
+| Platform | JavaScript to exit (ms) | Peak VM footprint (MiB) | Xvfb startup to verified digits (ms) | Peak VM footprint (MiB) |
+|---|---:|---:|---:|---:|
+| Kykeon/Solo5 | 397.75 | 573.6 | 397.10 | 622.0 |
+| Apple Container, fresh | 739.70 | 672.5 | 713.65 | 684.8 |
+| Apple Container, files preloaded | 340.30 | 962.8 | 331.05 | 988.5 |
+
+All 90 launches passed on the M4 Pro. Every run used a fresh VM, one vCPU, 4 GiB configured RAM and the same arm64 Chromium binary. Times are guest startup medians from 12 runs. The separate footprint measurements use the median of three macOS VM process lifetime peaks. Preloading happens before the guest timer and contributes to physical footprint. The direct release-versus-control batch measured a 0.80 ms improvement for JavaScript and a 5.25 ms improvement for the verified frame. [Shipping release trials](soma-page-publication.csv) and [paired control trials](elf-ownership/release-publish.csv).
+
 ## December 4 release comparison after the Soma changes
 
 The shipping Solo5 image and Apple Container ran the same arm64 ungoogled Chromium 156.0.8078.79 binary on an Apple M4 Pro. Each trial started a fresh VM and browser profile with one vCPU and 4 GiB configured. All 90 trials passed. Each timing is the median of 12 launches, and each footprint is the median of three separate measurements of the macOS VM process's lifetime peak physical footprint.
