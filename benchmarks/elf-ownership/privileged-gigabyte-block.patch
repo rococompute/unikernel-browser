@@ -1,0 +1,16 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -421,6 +421,13 @@
+         goto allocation_failed;
+     pgd[0] = (uint64_t)pud | PG_TABLE;
+     for (uint64_t gb = 0; gb < 4; gb++) {
++        /* Uniform privileged identity mappings need no level-two table.
++         * pgt_walk can split this block if a later mapping needs finer permissions. */
++        uint64_t base_gb = gb << 30;
++        if (gb && base_gb >= lx_hi && base_gb >= hi && base_gb >= rhi) {
++            pud[gb] = base_gb | block_exec;
++            continue;
++        }
+         uint64_t *pmd = pgt_page();
+         if (!pmd)
+             goto allocation_failed;
