@@ -1,5 +1,18 @@
 # Chromium time and memory on Apple M4 Pro
 
+## Current release, private backing and Apple Container
+
+On December 4, a four-way run on an Apple M4 Pro compared the release at `be0bd04` and the private-backing branch at `2636dce` with fresh and preloaded Apple Container guests. Every launch started a new VM and browser profile. Each guest had one vCPU and 4 GiB configured and ran the same arm64 Chromium 156.0.8078.79 binary. Each workload used all 24 platform orders once for timing and six additional rounds for host memory measurements. All 240 launches passed.
+
+| Platform | Headless JavaScript (ms) | Headless peak (MiB) | Verified screenshot (ms) | Screenshot peak (MiB) |
+|---|---:|---:|---:|---:|
+| Solo5 release | 398.75 | 529.95 | 407.25 | 622.50 |
+| Solo5 private backing | 394.95 | 401.80 | 381.35 | 496.45 |
+| Apple fresh | 789.20 | 657.75 | 771.80 | 687.30 |
+| Apple preloaded | 358.60 | 960.30 | 354.45 | 990.70 |
+
+The JavaScript fixture required a DOM result of 42 and a successful process exit. Screenshot timing includes Xvfb startup and X11 readback of the rendered result. Both intervals exclude VM boot. Preloaded Apple read browser dependencies before timing. Peak memory includes boot and preloading and covers the host VM process. Host filesystem caches remained available throughout. The [common exec-timer control](#timing-chromium-with-the-same-executable-in-both-guests) checks the headless result using identical guest timing boundaries. [Individual measurements](soma-platform-repeat.csv).
+
 ## December 4 remeasurement of the Soma guest
 
 Browser revision `4fb41f7` used the standard guest kernel from the [nonblocking epoll comparison](#nonblocking-epoll-on-the-soma-guest). The guest policy is written in Soma. All platforms ran the same pinned arm64 ungoogled Chromium 156 binary on an M4 Pro with one vCPU and 4 GiB configured per VM.

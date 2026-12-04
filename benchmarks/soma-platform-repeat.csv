@@ -1,0 +1,241 @@
+platform,workload,trial,vm_mib,series,result,elapsed_ms,vm_process_lifetime_peak_footprint_mib
+Solo5 private backing,head,0,4096,timing,PASS,391.5,
+Apple fresh,head,0,4096,timing,PASS,797.7,
+Solo5 release,head,0,4096,timing,PASS,1148.7,
+Apple preloaded,head,0,4096,timing,PASS,387.1,
+Solo5 release,head,1,4096,timing,PASS,412.5,
+Solo5 private backing,head,1,4096,timing,PASS,402.4,
+Apple preloaded,head,1,4096,timing,PASS,368.1,
+Apple fresh,head,1,4096,timing,PASS,791.1,
+Apple fresh,head,2,4096,timing,PASS,807.3,
+Apple preloaded,head,2,4096,timing,PASS,367.2,
+Solo5 private backing,head,2,4096,timing,PASS,401.2,
+Solo5 release,head,2,4096,timing,PASS,393.6,
+Solo5 private backing,head,3,4096,timing,PASS,402.5,
+Solo5 release,head,3,4096,timing,PASS,393.4,
+Apple fresh,head,3,4096,timing,PASS,787.3,
+Apple preloaded,head,3,4096,timing,PASS,364.8,
+Solo5 private backing,head,4,4096,timing,PASS,393.3,
+Apple preloaded,head,4,4096,timing,PASS,362.9,
+Solo5 release,head,4,4096,timing,PASS,433.9,
+Apple fresh,head,4,4096,timing,PASS,801.0,
+Solo5 private backing,head,5,4096,timing,PASS,399.0,
+Solo5 release,head,5,4096,timing,PASS,401.8,
+Apple preloaded,head,5,4096,timing,PASS,362.1,
+Apple fresh,head,5,4096,timing,PASS,793.8,
+Apple preloaded,head,6,4096,timing,PASS,359.6,
+Apple fresh,head,6,4096,timing,PASS,767.9,
+Solo5 release,head,6,4096,timing,PASS,368.5,
+Solo5 private backing,head,6,4096,timing,PASS,395.4,
+Solo5 release,head,7,4096,timing,PASS,398.5,
+Apple fresh,head,7,4096,timing,PASS,830.1,
+Apple preloaded,head,7,4096,timing,PASS,351.6,
+Solo5 private backing,head,7,4096,timing,PASS,393.0,
+Apple preloaded,head,8,4096,timing,PASS,352.0,
+Apple fresh,head,8,4096,timing,PASS,783.6,
+Solo5 private backing,head,8,4096,timing,PASS,405.9,
+Solo5 release,head,8,4096,timing,PASS,391.7,
+Apple preloaded,head,9,4096,timing,PASS,346.0,
+Solo5 private backing,head,9,4096,timing,PASS,402.6,
+Solo5 release,head,9,4096,timing,PASS,397.5,
+Apple fresh,head,9,4096,timing,PASS,801.9,
+Apple preloaded,head,10,4096,timing,PASS,357.6,
+Solo5 release,head,10,4096,timing,PASS,412.1,
+Apple fresh,head,10,4096,timing,PASS,741.8,
+Solo5 private backing,head,10,4096,timing,PASS,371.8,
+Apple fresh,head,11,4096,timing,PASS,781.7,
+Solo5 release,head,11,4096,timing,PASS,395.0,
+Solo5 private backing,head,11,4096,timing,PASS,379.6,
+Apple preloaded,head,11,4096,timing,PASS,269.2,
+Solo5 private backing,head,12,4096,timing,PASS,372.9,
+Apple fresh,head,12,4096,timing,PASS,797.5,
+Apple preloaded,head,12,4096,timing,PASS,372.4,
+Solo5 release,head,12,4096,timing,PASS,398.4,
+Apple preloaded,head,13,4096,timing,PASS,275.7,
+Solo5 private backing,head,13,4096,timing,PASS,377.6,
+Apple fresh,head,13,4096,timing,PASS,795.4,
+Solo5 release,head,13,4096,timing,PASS,409.4,
+Apple fresh,head,14,4096,timing,PASS,801.6,
+Solo5 private backing,head,14,4096,timing,PASS,401.1,
+Solo5 release,head,14,4096,timing,PASS,398.1,
+Apple preloaded,head,14,4096,timing,PASS,350.8,
+Solo5 release,head,15,4096,timing,PASS,406.0,
+Apple fresh,head,15,4096,timing,PASS,768.0,
+Solo5 private backing,head,15,4096,timing,PASS,396.3,
+Apple preloaded,head,15,4096,timing,PASS,361.6,
+Apple fresh,head,16,4096,timing,PASS,815.6,
+Solo5 private backing,head,16,4096,timing,PASS,394.5,
+Apple preloaded,head,16,4096,timing,PASS,279.1,
+Solo5 release,head,16,4096,timing,PASS,399.0,
+Apple fresh,head,17,4096,timing,PASS,777.8,
+Apple preloaded,head,17,4096,timing,PASS,353.6,
+Solo5 release,head,17,4096,timing,PASS,394.7,
+Solo5 private backing,head,17,4096,timing,PASS,391.8,
+Solo5 private backing,head,18,4096,timing,PASS,389.9,
+Apple preloaded,head,18,4096,timing,PASS,265.5,
+Apple fresh,head,18,4096,timing,PASS,780.0,
+Solo5 release,head,18,4096,timing,PASS,402.1,
+Solo5 release,head,19,4096,timing,PASS,407.3,
+Apple preloaded,head,19,4096,timing,PASS,355.1,
+Apple fresh,head,19,4096,timing,PASS,799.2,
+Solo5 private backing,head,19,4096,timing,PASS,404.7,
+Apple preloaded,head,20,4096,timing,PASS,366.1,
+Solo5 release,head,20,4096,timing,PASS,408.0,
+Solo5 private backing,head,20,4096,timing,PASS,367.5,
+Apple fresh,head,20,4096,timing,PASS,786.9,
+Solo5 release,head,21,4096,timing,PASS,399.6,
+Solo5 private backing,head,21,4096,timing,PASS,395.4,
+Apple fresh,head,21,4096,timing,PASS,772.6,
+Apple preloaded,head,21,4096,timing,PASS,362.6,
+Apple fresh,head,22,4096,timing,PASS,696.7,
+Solo5 release,head,22,4096,timing,PASS,394.8,
+Apple preloaded,head,22,4096,timing,PASS,381.4,
+Solo5 private backing,head,22,4096,timing,PASS,389.1,
+Solo5 release,head,23,4096,timing,PASS,390.7,
+Apple preloaded,head,23,4096,timing,PASS,347.8,
+Solo5 private backing,head,23,4096,timing,PASS,403.7,
+Apple fresh,head,23,4096,timing,PASS,755.1,
+Solo5 private backing,head,24,4096,footprint,PASS,380.0,399.6
+Apple fresh,head,24,4096,footprint,PASS,765.5,657.7
+Solo5 release,head,24,4096,footprint,PASS,385.1,530.2
+Apple preloaded,head,24,4096,footprint,PASS,357.4,959.4
+Solo5 release,head,25,4096,footprint,PASS,383.8,529.7
+Solo5 private backing,head,25,4096,footprint,PASS,380.7,399.2
+Apple preloaded,head,25,4096,footprint,PASS,346.5,959.2
+Apple fresh,head,25,4096,footprint,PASS,798.0,657.7
+Apple fresh,head,26,4096,footprint,PASS,793.3,658.1
+Apple preloaded,head,26,4096,footprint,PASS,355.9,960.5
+Solo5 private backing,head,26,4096,footprint,PASS,388.8,399.9
+Solo5 release,head,26,4096,footprint,PASS,367.4,525.0
+Solo5 private backing,head,27,4096,footprint,PASS,398.6,404.0
+Solo5 release,head,27,4096,footprint,PASS,396.2,530.8
+Apple fresh,head,27,4096,footprint,PASS,814.8,658.2
+Apple preloaded,head,27,4096,footprint,PASS,349.7,960.4
+Solo5 private backing,head,28,4096,footprint,PASS,393.4,403.7
+Apple preloaded,head,28,4096,footprint,PASS,357.5,960.3
+Solo5 release,head,28,4096,footprint,PASS,393.6,531.8
+Apple fresh,head,28,4096,footprint,PASS,788.6,657.8
+Solo5 private backing,head,29,4096,footprint,PASS,395.3,406.0
+Solo5 release,head,29,4096,footprint,PASS,384.1,528.1
+Apple preloaded,head,29,4096,footprint,PASS,355.9,960.3
+Apple fresh,head,29,4096,footprint,PASS,813.6,657.7
+Solo5 private backing,screen,0,4096,timing,PASS,372.6,
+Apple fresh,screen,0,4096,timing,PASS,769.6,
+Solo5 release,screen,0,4096,timing,PASS,966.7,
+Apple preloaded,screen,0,4096,timing,PASS,300.9,
+Solo5 release,screen,1,4096,timing,PASS,391.7,
+Solo5 private backing,screen,1,4096,timing,PASS,434.7,
+Apple preloaded,screen,1,4096,timing,PASS,381.5,
+Apple fresh,screen,1,4096,timing,PASS,762.2,
+Apple fresh,screen,2,4096,timing,PASS,667.9,
+Apple preloaded,screen,2,4096,timing,PASS,364.2,
+Solo5 private backing,screen,2,4096,timing,PASS,377.3,
+Solo5 release,screen,2,4096,timing,PASS,656.7,
+Solo5 private backing,screen,3,4096,timing,PASS,375.5,
+Solo5 release,screen,3,4096,timing,PASS,380.2,
+Apple fresh,screen,3,4096,timing,PASS,747.1,
+Apple preloaded,screen,3,4096,timing,PASS,357.4,
+Solo5 private backing,screen,4,4096,timing,PASS,491.8,
+Apple preloaded,screen,4,4096,timing,PASS,346.8,
+Solo5 release,screen,4,4096,timing,PASS,391.3,
+Apple fresh,screen,4,4096,timing,PASS,799.3,
+Solo5 private backing,screen,5,4096,timing,PASS,587.4,
+Solo5 release,screen,5,4096,timing,PASS,405.9,
+Apple preloaded,screen,5,4096,timing,PASS,271.4,
+Apple fresh,screen,5,4096,timing,PASS,779.0,
+Apple preloaded,screen,6,4096,timing,PASS,361.3,
+Apple fresh,screen,6,4096,timing,PASS,753.3,
+Solo5 release,screen,6,4096,timing,PASS,488.9,
+Solo5 private backing,screen,6,4096,timing,PASS,377.8,
+Solo5 release,screen,7,4096,timing,PASS,554.1,
+Apple fresh,screen,7,4096,timing,PASS,650.5,
+Apple preloaded,screen,7,4096,timing,PASS,362.0,
+Solo5 private backing,screen,7,4096,timing,PASS,386.8,
+Apple preloaded,screen,8,4096,timing,PASS,349.3,
+Apple fresh,screen,8,4096,timing,PASS,783.6,
+Solo5 private backing,screen,8,4096,timing,PASS,366.2,
+Solo5 release,screen,8,4096,timing,PASS,429.9,
+Apple preloaded,screen,9,4096,timing,PASS,356.2,
+Solo5 private backing,screen,9,4096,timing,PASS,376.3,
+Solo5 release,screen,9,4096,timing,PASS,385.4,
+Apple fresh,screen,9,4096,timing,PASS,758.0,
+Apple preloaded,screen,10,4096,timing,PASS,373.3,
+Solo5 release,screen,10,4096,timing,PASS,376.2,
+Apple fresh,screen,10,4096,timing,PASS,772.1,
+Solo5 private backing,screen,10,4096,timing,PASS,393.0,
+Apple fresh,screen,11,4096,timing,PASS,752.1,
+Solo5 release,screen,11,4096,timing,PASS,563.9,
+Solo5 private backing,screen,11,4096,timing,PASS,381.0,
+Apple preloaded,screen,11,4096,timing,PASS,349.0,
+Solo5 private backing,screen,12,4096,timing,PASS,434.0,
+Apple fresh,screen,12,4096,timing,PASS,771.5,
+Apple preloaded,screen,12,4096,timing,PASS,339.5,
+Solo5 release,screen,12,4096,timing,PASS,414.3,
+Apple preloaded,screen,13,4096,timing,PASS,345.8,
+Solo5 private backing,screen,13,4096,timing,PASS,381.7,
+Apple fresh,screen,13,4096,timing,PASS,762.4,
+Solo5 release,screen,13,4096,timing,PASS,408.6,
+Apple fresh,screen,14,4096,timing,PASS,778.9,
+Solo5 private backing,screen,14,4096,timing,PASS,589.9,
+Solo5 release,screen,14,4096,timing,PASS,565.7,
+Apple preloaded,screen,14,4096,timing,PASS,352.7,
+Solo5 release,screen,15,4096,timing,PASS,435.2,
+Apple fresh,screen,15,4096,timing,PASS,825.7,
+Solo5 private backing,screen,15,4096,timing,PASS,385.5,
+Apple preloaded,screen,15,4096,timing,PASS,361.3,
+Apple fresh,screen,16,4096,timing,PASS,760.2,
+Solo5 private backing,screen,16,4096,timing,PASS,379.2,
+Apple preloaded,screen,16,4096,timing,PASS,373.6,
+Solo5 release,screen,16,4096,timing,PASS,376.6,
+Apple fresh,screen,17,4096,timing,PASS,782.9,
+Apple preloaded,screen,17,4096,timing,PASS,344.9,
+Solo5 release,screen,17,4096,timing,PASS,379.7,
+Solo5 private backing,screen,17,4096,timing,PASS,419.9,
+Solo5 private backing,screen,18,4096,timing,PASS,382.4,
+Apple preloaded,screen,18,4096,timing,PASS,343.5,
+Apple fresh,screen,18,4096,timing,PASS,758.9,
+Solo5 release,screen,18,4096,timing,PASS,382.7,
+Solo5 release,screen,19,4096,timing,PASS,521.6,
+Apple preloaded,screen,19,4096,timing,PASS,360.0,
+Apple fresh,screen,19,4096,timing,PASS,852.7,
+Solo5 private backing,screen,19,4096,timing,PASS,375.0,
+Apple preloaded,screen,20,4096,timing,PASS,364.4,
+Solo5 release,screen,20,4096,timing,PASS,604.5,
+Solo5 private backing,screen,20,4096,timing,PASS,370.1,
+Apple fresh,screen,20,4096,timing,PASS,853.1,
+Solo5 release,screen,21,4096,timing,PASS,370.7,
+Solo5 private backing,screen,21,4096,timing,PASS,363.9,
+Apple fresh,screen,21,4096,timing,PASS,855.5,
+Apple preloaded,screen,21,4096,timing,PASS,352.1,
+Apple fresh,screen,22,4096,timing,PASS,833.1,
+Solo5 release,screen,22,4096,timing,PASS,375.2,
+Apple preloaded,screen,22,4096,timing,PASS,363.4,
+Solo5 private backing,screen,22,4096,timing,PASS,378.2,
+Solo5 release,screen,23,4096,timing,PASS,377.9,
+Apple preloaded,screen,23,4096,timing,PASS,349.5,
+Solo5 private backing,screen,23,4096,timing,PASS,448.2,
+Apple fresh,screen,23,4096,timing,PASS,784.4,
+Solo5 private backing,screen,24,4096,footprint,PASS,369.3,487.5
+Apple fresh,screen,24,4096,footprint,PASS,792.1,686.3
+Solo5 release,screen,24,4096,footprint,PASS,363.7,619.3
+Apple preloaded,screen,24,4096,footprint,PASS,347.2,989.9
+Solo5 release,screen,25,4096,footprint,PASS,362.8,620.5
+Solo5 private backing,screen,25,4096,footprint,PASS,414.2,498.7
+Apple preloaded,screen,25,4096,footprint,PASS,358.4,989.9
+Apple fresh,screen,25,4096,footprint,PASS,784.3,688.1
+Apple fresh,screen,26,4096,footprint,PASS,795.9,688.9
+Apple preloaded,screen,26,4096,footprint,PASS,281.2,992.9
+Solo5 private backing,screen,26,4096,footprint,PASS,562.4,509.6
+Solo5 release,screen,26,4096,footprint,PASS,566.1,660.8
+Solo5 private backing,screen,27,4096,footprint,PASS,374.2,486.6
+Solo5 release,screen,27,4096,footprint,PASS,374.0,626.6
+Apple fresh,screen,27,4096,footprint,PASS,787.2,683.7
+Apple preloaded,screen,27,4096,footprint,PASS,371.0,992.9
+Solo5 private backing,screen,28,4096,footprint,PASS,423.4,494.2
+Apple preloaded,screen,28,4096,footprint,PASS,368.8,989.0
+Solo5 release,screen,28,4096,footprint,PASS,368.7,623.5
+Apple fresh,screen,28,4096,footprint,PASS,815.4,689.2
+Solo5 private backing,screen,29,4096,footprint,PASS,415.1,499.4
+Solo5 release,screen,29,4096,footprint,PASS,360.9,621.5
+Apple preloaded,screen,29,4096,footprint,PASS,354.0,991.5
+Apple fresh,screen,29,4096,footprint,PASS,908.9,686.5
