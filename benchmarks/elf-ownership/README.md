@@ -405,3 +405,19 @@ All 384 launches completed. Four passes per enabled VM took 15.40 and 13.82 ms t
 A repeat used the runner built by the commands above, with footprint sampled externally and no host console instrumentation. At exit 64, enabled Solo5 guests measured 738.00 and 740.13 MiB idle, versus 1,166.16 and 1,177.60 MiB with the capability disabled and 782.58 and 782.55 MiB on Apple. Enabled Solo5 peaked at 1,054.86 and 1,066.67 MiB. Mean launches 2–64 took 385.00 and 391.33 ms enabled, 387.63 and 387.11 ms disabled, and 210.57 and 210.49 ms on Apple. All 384 launches passed. [Build confirmation and paired measurements](native-idle-discard-repeat.csv).
 
 A six-VM comparison doubled the guest's minor heap from 16 to 32 MiB with automatic discard enabled on both Solo5 configurations. The larger nursery took 393.58 and 395.01 ms on mean launches 2–64 versus 390.88 and 390.21 ms for the 16 MiB controls. At exit 64 it used 768.69 and 752.53 MiB versus 734.96 and 737.47 MiB. The corresponding lifetime peaks were 1,042.44 and 1,063.71 MiB versus 1,061.97 and 1,058.77 MiB. Both Apple VMs took 210–213 ms with 782–783 MiB peak. All 384 launches passed. The default nursery remains 16 MiB. [Per-launch and checkpoint data](nursery-idle-discard.csv).
+
+#### How startup changes as a guest ages
+
+In four uninstrumented automatic-discard VMs from the two batches above, mean launch time rose from 353–359 ms on launches 2–9 to 416–430 ms on launches 57–64. Over the same windows Apple fell from 230–234 to 203–206 ms. Each launch created a fresh process and profile; the VM retained prior profiles.
+
+Three additional automatic-discard guests recorded the arm64 virtual counter immediately before entering user mode and immediately after returning. Sampling was enabled around launches 2–9 and 57–64. The measured user-mode slices averaged 135–138 ms early and 137–140 ms late. The rest of the measured interval averaged 202–208 ms early and 275–284 ms late. Each interval outside user mode was assigned to its preceding exception, including scheduling, GC, callbacks and any time spent waiting. The measurement does not isolate syscall handler CPU time.
+
+| Preceding arm64 syscall | Early visits per launch | Late visits per launch | Early interval sum (ms) | Late interval sum (ms) |
+|---|---:|---:|---:|---:|
+| epoll_pwait | 4,550 | 4,560 | 33.03 | 66.72 |
+| wait4 | 22 | 22 | 0.74 | 10.46 |
+| futex | 2,306 | 2,306 | 11.01 | 18.29 |
+| munmap | 915 | 739 | 5.75 | 11.63 |
+| mmap | 1,640 | 1,646 | 26.41 | 31.65 |
+
+All 192 launches verified the JavaScript result and successful exit. The late window includes the automatic discard at exit 64 and can include a growth-triggered major collection. [Counters by VM and eight-launch window](late-trap-intervals.csv).
