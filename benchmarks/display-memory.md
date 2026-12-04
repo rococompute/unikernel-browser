@@ -23,6 +23,23 @@ Three instrumented launches per workload measured time inside the guest fork rou
 
 An experimental 128-byte AArch64 copy loop passed byte-for-byte checks at 23 sizes with all 32 tested source and destination offsets. In 12 interleaved startup timings per case it shortened JavaScript by 3.7 ms and the screenshot by 6.7 ms against the release’s 64-byte loop. In the independent 24-timing comparison, JavaScript improved by 2.2 ms, but screenshot startup rose from 370.0 to 385.5 ms. Screenshot peak footprints were 624.2 MiB for the release and 628.7 MiB for the experiment across six separate footprint trials. The release retains the 64-byte copy loop. All 252 browser launches passed. [Copy-loop trials](soma-bulk-copy.csv).
 
+### Major-heap settings and archive-copy costs
+
+The release’s OCaml major-heap `space_overhead` is 300. A four-way comparison ran all 24 platform orders per workload and measured peak footprint in six additional launches per case. The nursery size remained 16 MiB. Times and footprints below are medians.
+
+| Workload and metric | Release (300) | 100 | 900 | Preloaded Apple |
+|---|---:|---:|---:|---:|
+| JavaScript, ms | 370.9 | 375.4 | 366.9 | 341.2 |
+| JavaScript, MiB | 530.5 | 528.6 | 533.7 | 960.2 |
+| Screenshot, ms | 393.6 | 395.6 | 424.9 | 331.4 |
+| Screenshot, MiB | 631.7 | 602.8 | 655.4 | 990.1 |
+
+In three diagnostic runs per workload, 20 ms counter snapshots captured large memory operations (at least 4 KiB) by native caller. The last sample before the result and the last one before process launch bound the estimate to the sampling interval. Copying block-device data into guest memory in `lx_poke_ba` accounted for 29.0 ms and 231.3 MiB in headless startup and 31.3 ms and 260.9 MiB for the screenshot. Populating immutable fork frames accounted for another 7.2 and 4.7 ms, respectively. These are within-guest costs and do not measure the corresponding Linux operations.
+
+A second diagnostic timed individual archive copies between launch and result, recording file offsets against the matching guest tar. The Chromium executable accounted for 48.23 MiB over eight copies in each workload. The copies covered the two writable ELF load segments four times each. Headless startup spent 6.29 ms on those copies and the screenshot spent 6.06 ms. Each workload also copied the 20.13 MiB resource pack once (3.29 / 3.24 ms) and the 10.32 MiB ICU data file once (1.86 / 1.83 ms). All 12 diagnostic launches verified the expected result.
+
+A prototype used AArch64 non-temporal store pairs for copies of at least 128 KiB. In 12 balanced timing trials per case it took 361.7 ms for JavaScript and 368.7 ms for the screenshot, against 364.6 and 365.1 ms for the release. The release retains its current store and heap settings. All 312 uninstrumented launches passed. [Timing and footprint trials](soma-heap-and-copy.csv).
+
 ## Nonblocking epoll on the Soma guest
 
 At `15ce0ab`, a zero-timeout epoll wait removes closed watches and collects readiness immediately. Previously it also built a list of watched objects and consulted their timer deadlines even though the call would return immediately. Blocking waits still use the earliest timer deadline.
