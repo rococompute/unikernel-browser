@@ -1,0 +1,114 @@
+--- a/lx/kernel_events.ml
++++ b/lx/kernel_events.ml
+@@ -1651,88 +1651,29 @@
+     Soma_handles.reference -> Uint63.t -> Uint63.t -> 'a4 -> unit
+     Soma_effect.t **)
+ 
+-let sample ops counter0 address maximum entry0 =
+-  Soma_effect.invoke ((fun _ ->
+-    Obj.magic (Gradual_rt.check ops).NativeBindings.entry_get entry0
+-      Entry_mask),
+-    (fun mask -> Soma_effect.invoke ((fun _ ->
+-    (Gradual_rt.check (Obj.magic ops)).NativeBindings.entry_object entry0),
+-    (fun object0 -> Soma_effect.invoke ((fun _ ->
+-    Obj.magic (Gradual_rt.check (Obj.magic ops)).NativeBindings.ready object0
+-      mask),
+-    (fun now ->
+-    let set = (Gradual_rt.check ops).NativeBindings.entry_set entry0 in
+-    if eq (Obj.magic now) zero
+-    then Soma_effect.invoke ((fun _ -> Obj.magic set Entry_last zero),
+-           (Obj.magic (fun x -> Soma_effect.return x)))
+-    else Soma_effect.invoke ((fun _ ->
+-           Obj.magic (Gradual_rt.check ops).NativeBindings.report entry0),
+-           (fun report0 -> Soma_effect.invoke ((fun _ ->
+-           Obj.magic (Gradual_rt.check ops).NativeBindings.entry_get entry0
+-             Entry_last),
+-           (fun saved ->
+-           let last = land0 (Obj.magic saved) (Obj.magic now) in
+-           Soma_effect.invoke ((fun _ -> Obj.magic set Entry_last last),
+-           (fun _ -> let native_before = Soma_effect.read_reference
+-           (Obj.magic counter0) in fun () -> let count = native_before () in 
+-           ((if (&&) (lt (Obj.magic count) maximum)
+-                  (negb (eq (Obj.magic report0) zero))
+-             then let slot =
+-                    add0 address (mul (Obj.magic count) (Uint63.of_int (16)))
+-                  in
+-                  Soma_effect.invoke ((fun _ ->
+-                  Obj.magic
+-                    (if Gradual_rt.is_exc_value ops
+-                     then
+-                       Obj.magic Gradual_rt.propagate
+-                         (Gradual_rt.pi (Gradual_rt.prim "int") (fun _ ->
+-                           Gradual_rt.pi (Gradual_rt.prim "int") (fun _ ->
+-                             Gradual_rt.branded_ind
+-                               "Corelib.Init.Datatypes.unit"
+-                               __soma_brand_unit0
+-                               "0fbb84dfece0f484e343d48622cce86497f48966733cf9f47ccf322419ea6f9c"
+-                               false Gradual_rt.anil)))
+-                         ops
+-                     else ops.NativeBindings.write32)
+-                    slot report0),
+-                  (fun _ -> Soma_effect.invoke ((fun _ ->
+-                  Obj.magic (Gradual_rt.check ops).NativeBindings.entry_get
+-                    entry0 Entry_data),
+-                  (fun data -> Soma_effect.invoke ((fun _ ->
+-                  Obj.magic
+-                    (if Gradual_rt.is_exc_value ops
+-                     then
+-                       Obj.magic Gradual_rt.propagate
+-                         (Gradual_rt.pi (Gradual_rt.prim "int") (fun _ ->
+-                           Gradual_rt.pi (Gradual_rt.prim "int") (fun _ ->
+-                             Gradual_rt.branded_ind
+-                               "Corelib.Init.Datatypes.unit"
+-                               __soma_brand_unit0
+-                               "0fbb84dfece0f484e343d48622cce86497f48966733cf9f47ccf322419ea6f9c"
+-                               false Gradual_rt.anil)))
+-                         ops
+-                     else ops.NativeBindings.write64)
+-                    (add0 slot (Uint63.of_int (8))) data),
+-                  (fun _ -> let native_before = Soma_effect.write_reference
+-                  ((Obj.magic counter0),
+-                  (Obj.magic add0 count one)) in fun () -> let _ = native_before () in 
+-                  ((Soma_effect.invoke ((fun _ ->
+-                    Obj.magic set Entry_last (lor0 last (Obj.magic report0))),
+-                    (fun _ -> Soma_effect.invoke ((fun _ ->
+-                    Obj.magic
+-                      (Gradual_rt.check (Obj.magic ops)).NativeBindings.generation
+-                      object0),
+-                    (fun generation0 -> Soma_effect.invoke ((fun _ ->
+-                    Obj.magic set Entry_generation generation0), (fun _ ->
+-                    if eq
+-                         (land0 (Obj.magic mask) (Uint63.of_int (1073741824)))
+-                         zero
+-                    then Soma_effect.return ()
+-                    else Soma_effect.invoke ((fun _ ->
+-                           Obj.magic set Entry_mask zero),
+-                           (Obj.magic (fun x -> Soma_effect.return x))))))))))
+-                    ())))))))
+-             else Soma_effect.return ()) ())))))))))))))
++let sample ops counter address maximum entry () =
++  let mask = ops.NativeBindings.entry_get entry Entry_mask in
++  let object_ = ops.entry_object entry in
++  let now = ops.ready object_ mask in
++  if eq now zero then ops.entry_set entry Entry_last zero
++  else begin
++    let report = ops.report entry in
++    let last = land0 (ops.entry_get entry Entry_last) now in
++    ops.entry_set entry Entry_last last;
++    let count = Soma_effect.read_reference counter () in
++    if lt count maximum && not (eq report zero) then begin
++      let slot = add0 address (mul count (Uint63.of_int 16)) in
++      ops.write32 slot report;
++      let data = ops.entry_get entry Entry_data in
++      ops.write64 (add0 slot (Uint63.of_int 8)) data;
++      Soma_effect.write_reference (counter, add0 count one) ();
++      ops.entry_set entry Entry_last (lor0 last report);
++      let generation = ops.generation object_ in
++      ops.entry_set entry Entry_generation generation;
++      if not (eq (land0 mask (Uint63.of_int 1073741824)) zero) then
++        ops.entry_set entry Entry_mask zero
++    end
++  end
+ 
+ (** val visit_table :
+     ('a1, 'a2, 'a3, 'a4, 'a5, 'a6) NativeBindings.effects -> 'a3 -> Uint63.t
