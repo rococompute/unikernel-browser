@@ -33,12 +33,13 @@ for i in $($b seq 1 300); do
     $b sleep 0.1
 done
 [ -s /tmp/report.json ] || { echo "Page did not report"; exit 1; }
-printf 'REPORT '; $b cat /tmp/report.json; echo
 if [ "$mode" = headful ]; then
     /compat/display
 else
     wait "$chrome"
 fi
+report=$($b cat /tmp/report.json)
+printf 'REPORT %s\n' "$report"
 echo PNG_BEGIN
 $b base64 /tmp/compat.png
 echo PNG_END
