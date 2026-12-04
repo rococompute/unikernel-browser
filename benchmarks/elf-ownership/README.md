@@ -672,3 +672,16 @@ A separate release confirmation rotated Solo5, fresh Apple Container and preload
 | --- | ---: | ---: | ---: |
 | Headless JavaScript DOM | 364.35 ms / 568.8 MiB | 724.25 ms / 671.4 MiB | 317.85 ms / 961.4 MiB |
 | Headful verified frame | 345.45 ms / 614.2 MiB | 690.55 ms / 686.3 MiB | 316.25 ms / 990.0 MiB |
+
+### When a repeated launch delivers the calculated DOM
+
+A [pipe-based driver](dom-arrival.c) timestamped the first read containing the calculated output and then waited for successful Chromium exit. Each of eight persistent VMs launched 16 browsers. Both VM types had one vCPU and 4 GiB. Each range below spans the means over launches 2–16 from two independent VMs. The profile-reuse cases still started a new browser process each time. [All launch timings](persistent-dom-arrival.csv).
+
+| Platform and profile | Launch to calculated DOM | DOM to process exit |
+| --- | ---: | ---: |
+| Solo5, new profile | 296.4–300.8 ms | 17.9–18.2 ms |
+| Apple, new profile | 164.1–164.6 ms | 35.6–37.0 ms |
+| Solo5, reused profile | 282.6–286.2 ms | 17.8–18.7 ms |
+| Apple, reused profile | 144.2–144.6 ms | 34.5–35.3 ms |
+
+With fresh profiles, the elapsed time difference before DOM delivery was 132–137 ms across paired VMs. Solo5 reclaimed about 17–19 ms of that difference before process exit.
