@@ -1,5 +1,24 @@
 # Chromium time and memory on Apple M4 Pro
 
+## Current Soma release compared with fresh and preloaded Apple Container
+
+On December 4 the release guest at `d8ce121`, built with Kykeon `bc4552c`, ran the same arm64 ungoogled Chromium 156.0.8078.79 binary as Apple Container 0.1.0. The kernel image under test had SHA-256 `dba3e2d1e4224993e4348d8a0095f26a788c2a9101ea111f807cd1f9c25f1cc1`. The host was an Apple M4 Pro. Each launch used one vCPU, 4 GiB configured, a fresh guest and a fresh browser profile. Preloaded Apple read the browser and its dependencies inside that guest before starting the guest timer. Host filesystem caches remained available throughout.
+
+| Workload | Platform | In-guest startup (ms) | Peak VM footprint (MiB) | Whole host command (ms) |
+|---|---|---:|---:|---:|
+| Headless JavaScript | Solo5 | 402.30 | 571.55 | 669.40 |
+| Headless JavaScript | Apple fresh | 778.10 | 672.60 | 1,570.70 |
+| Headless JavaScript | Apple preloaded | 340.50 | 962.70 | 1,681.45 |
+| Verified screenshot | Solo5 | 422.35 | 632.00 | 664.70 |
+| Verified screenshot | Apple fresh | 747.55 | 686.60 | 1,618.45 |
+| Verified screenshot | Apple preloaded | 335.30 | 988.95 | 1,761.55 |
+
+Solo5 used 48.3% less in-guest time for JavaScript and 43.5% less for the screenshot than fresh Apple. Preloaded Apple completed these guest intervals sooner, with Solo5 taking 18.1% and 26.0% longer respectively. Screenshot timing on Solo5 had an interquartile range of 380.7–506.8 ms.
+
+Each cell is a median. The primary batch used all six platform orders four times for startup timing and once more for separate memory runs. Headless startup ends at successful browser exit after the local page computes 42. Solo5 times guest process completion and Linux includes its namespace and user setup. Both leave `DISPLAY` unset. The headful probe uses the same guest monotonic clock boundaries on each platform, starting before Xvfb launch and ending when X11 pixel readback recognizes both digits.
+
+The host-command batch used all six orders twice. It times the complete launcher command through exit, including VM startup, Apple preloading where enabled, and teardown. All images were already built locally. This interval measures a one-shot invocation. The memory figure is the host VM process’s lifetime peak physical footprint, including boot and preloading. Every one of the 252 launches passed its workload check. [Per-launch timings and footprint samples](soma-release-current.csv).
+
 ## Headless startup with the launcher's display environment
 
 The regular Solo5 calculator launcher leaves `DISPLAY` unset. Earlier headless comparisons derived from the Xvfb memory harness passed `DISPLAY=:0` on both platforms without starting an X server. Use this table for headless startup. Screenshots still run against a live Xvfb display. The new four-way batch ran every platform order once for 24 timings and six separate memory measurements per case. Each launch used a fresh VM and browser profile with one vCPU, 4 GiB configured, and the same Chromium binary and headless flags.
