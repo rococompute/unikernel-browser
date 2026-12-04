@@ -27,6 +27,18 @@ The same [DOM timing probe](#headless-navigation-dom-output-and-exit) ran anothe
 
 The private-backing guest reached navigation 62.07 ms later than preloaded Apple, then exited 21.87 ms sooner after emitting the result. The largest observed difference precedes navigation. All 72 launches passed. [Launch-aligned phase timings](headless-clean-phases.csv).
 
+### Release rebuilt with archived directory timestamps
+
+A standard Soma verification, extraction and release kernel build included Kykeon `bc4552c`. The rebuilt kernel is the local browser image. The regular launcher returned 42 and exited successfully. The runtime, fixed executable and PIE executable checks passed in both archive modes. Kykeon's directory metadata proof passed. Its archive differential suite ran in an isolated Dune project with the repository's VFS path adapter, passing 8,692 comparison cases and five lifetime cases in each of native and bytecode builds. Direct invocation of the test from the full checkout encountered unrelated unbound runtime modules before reaching the suite.
+
+| Batch | Workload | Rebuilt Solo5 (ms / MiB) | Previous Solo5 (ms / MiB) | Preloaded Apple (ms / MiB) |
+|---|---|---:|---:|---:|
+| Initial | Headless | 405.80 / 569.10 | 407.85 / 571.90 | 351.65 / 962.50 |
+| Initial | Verified screenshot | 460.05 / 624.60 | 400.20 / 617.60 | 347.85 / 989.00 |
+| Repeat | Verified screenshot | 378.00 / 634.40 | 389.60 / 640.00 | 352.90 / 990.75 |
+
+The initial batch used 12 timings and three separate peak measurements per case. The screenshot repeat used 24 and six. A final two-way comparison rebuilt the previous archive policy with the same current Soma compiler and guest sources. The timestamp fix took 384.75 ms / 624.70 MiB versus 394.05 ms / 630.80 MiB for this control. The direction of the screenshot change varied between batches. The reason to retain this fix is that booting the same archive preserves its explicit directory modification times. [All 240 comparison launches](archive-directory-release.csv).
+
 ## Earlier release comparison with an inherited headless display setting
 
 On December 4, a four-way run on an Apple M4 Pro compared the release at `be0bd04` and the private-backing branch at `2636dce` with fresh and preloaded Apple Container guests. Every launch started a new VM and browser profile. Each guest had one vCPU and 4 GiB configured and ran the same arm64 Chromium 156.0.8078.79 binary. Each workload used all 24 platform orders once for timing and six additional rounds for host memory measurements. All 240 launches passed.
