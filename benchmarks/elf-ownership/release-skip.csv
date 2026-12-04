@@ -1,0 +1,91 @@
+workload,platform,trial,metric,value
+head,Solo5 timer queue experiment,0,guest_ms,410.7
+head,Solo5,0,guest_ms,398.5
+head,Apple preloaded,0,guest_ms,354.9
+head,Solo5 timer queue experiment,1,guest_ms,421.9
+head,Apple preloaded,1,guest_ms,340.6
+head,Solo5,1,guest_ms,394.7
+head,Solo5,2,guest_ms,401.1
+head,Apple preloaded,2,guest_ms,336.5
+head,Solo5 timer queue experiment,2,guest_ms,403.0
+head,Solo5,3,guest_ms,404.7
+head,Solo5 timer queue experiment,3,guest_ms,404.1
+head,Apple preloaded,3,guest_ms,258.9
+head,Apple preloaded,4,guest_ms,346.5
+head,Solo5 timer queue experiment,4,guest_ms,402.6
+head,Solo5,4,guest_ms,406.0
+head,Apple preloaded,5,guest_ms,336.4
+head,Solo5,5,guest_ms,404.7
+head,Solo5 timer queue experiment,5,guest_ms,411.6
+head,Solo5 timer queue experiment,6,guest_ms,410.1
+head,Solo5,6,guest_ms,390.2
+head,Apple preloaded,6,guest_ms,350.5
+head,Solo5 timer queue experiment,7,guest_ms,402.9
+head,Apple preloaded,7,guest_ms,378.6
+head,Solo5,7,guest_ms,404.4
+head,Solo5,8,guest_ms,400.8
+head,Apple preloaded,8,guest_ms,330.5
+head,Solo5 timer queue experiment,8,guest_ms,397.5
+head,Solo5,9,guest_ms,398.6
+head,Solo5 timer queue experiment,9,guest_ms,403.5
+head,Apple preloaded,9,guest_ms,364.5
+head,Apple preloaded,10,guest_ms,341.5
+head,Solo5 timer queue experiment,10,guest_ms,409.8
+head,Solo5,10,guest_ms,401.8
+head,Apple preloaded,11,guest_ms,344.2
+head,Solo5,11,guest_ms,405.5
+head,Solo5 timer queue experiment,11,guest_ms,404.3
+head,Solo5 timer queue experiment,12,vm_peak_mib,564.5
+head,Solo5,12,vm_peak_mib,573.0
+head,Apple preloaded,12,vm_peak_mib,963.1
+head,Solo5 timer queue experiment,13,vm_peak_mib,573.6
+head,Apple preloaded,13,vm_peak_mib,962.6
+head,Solo5,13,vm_peak_mib,575.4
+head,Solo5,14,vm_peak_mib,572.8
+head,Apple preloaded,14,vm_peak_mib,962.7
+head,Solo5 timer queue experiment,14,vm_peak_mib,573.0
+screen,Solo5 timer queue experiment,0,guest_ms,368.4
+screen,Solo5,0,guest_ms,370.5
+screen,Apple preloaded,0,guest_ms,265.2
+screen,Solo5 timer queue experiment,1,guest_ms,383.2
+screen,Apple preloaded,1,guest_ms,338.6
+screen,Solo5,1,guest_ms,381.3
+screen,Solo5,2,guest_ms,593.1
+screen,Apple preloaded,2,guest_ms,327.7
+screen,Solo5 timer queue experiment,2,guest_ms,554.8
+screen,Solo5,3,guest_ms,370.1
+screen,Solo5 timer queue experiment,3,guest_ms,369.2
+screen,Apple preloaded,3,guest_ms,356.0
+screen,Apple preloaded,4,guest_ms,334.0
+screen,Solo5 timer queue experiment,4,guest_ms,485.9
+screen,Solo5,4,guest_ms,551.7
+screen,Apple preloaded,5,guest_ms,333.3
+screen,Solo5,5,guest_ms,383.5
+screen,Solo5 timer queue experiment,5,guest_ms,361.3
+screen,Solo5 timer queue experiment,6,guest_ms,479.3
+screen,Solo5,6,guest_ms,574.9
+screen,Apple preloaded,6,guest_ms,339.5
+screen,Solo5 timer queue experiment,7,guest_ms,375.8
+screen,Apple preloaded,7,guest_ms,252.2
+screen,Solo5,7,guest_ms,507.0
+screen,Solo5,8,guest_ms,375.6
+screen,Apple preloaded,8,guest_ms,329.7
+screen,Solo5 timer queue experiment,8,guest_ms,596.9
+screen,Solo5,9,guest_ms,371.2
+screen,Solo5 timer queue experiment,9,guest_ms,461.8
+screen,Apple preloaded,9,guest_ms,344.4
+screen,Apple preloaded,10,guest_ms,339.0
+screen,Solo5 timer queue experiment,10,guest_ms,504.8
+screen,Solo5,10,guest_ms,396.5
+screen,Apple preloaded,11,guest_ms,343.7
+screen,Solo5,11,guest_ms,571.6
+screen,Solo5 timer queue experiment,11,guest_ms,374.8
+screen,Solo5 timer queue experiment,12,vm_peak_mib,625.7
+screen,Solo5,12,vm_peak_mib,618.7
+screen,Apple preloaded,12,vm_peak_mib,992.1
+screen,Solo5 timer queue experiment,13,vm_peak_mib,638.6
+screen,Apple preloaded,13,vm_peak_mib,991.6
+screen,Solo5,13,vm_peak_mib,660.9
+screen,Solo5,14,vm_peak_mib,660.4
+screen,Apple preloaded,14,vm_peak_mib,992.5
+screen,Solo5 timer queue experiment,14,vm_peak_mib,635.0
