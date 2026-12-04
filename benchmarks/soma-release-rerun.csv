@@ -1,0 +1,163 @@
+workload,platform,trial,series,guest_elapsed_ms,vm_lifetime_peak_footprint_mib,host_command_elapsed_ms
+javascript,Apple fresh,0,timing,780.9,,
+javascript,Solo5,0,timing,412.1,,
+javascript,Apple preloaded,0,timing,347.1,,
+javascript,Apple fresh,1,timing,832.9,,
+javascript,Apple preloaded,1,timing,273.0,,
+javascript,Solo5,1,timing,402.9,,
+javascript,Solo5,2,timing,405.9,,
+javascript,Apple preloaded,2,timing,366.2,,
+javascript,Apple fresh,2,timing,819.5,,
+javascript,Solo5,3,timing,404.7,,
+javascript,Apple fresh,3,timing,793.5,,
+javascript,Apple preloaded,3,timing,346.1,,
+javascript,Apple preloaded,4,timing,354.2,,
+javascript,Apple fresh,4,timing,809.7,,
+javascript,Solo5,4,timing,398.6,,
+javascript,Apple preloaded,5,timing,352.7,,
+javascript,Solo5,5,timing,399.4,,
+javascript,Apple fresh,5,timing,784.7,,
+javascript,Apple fresh,6,timing,767.0,,
+javascript,Solo5,6,timing,403.0,,
+javascript,Apple preloaded,6,timing,342.2,,
+javascript,Apple fresh,7,timing,814.6,,
+javascript,Apple preloaded,7,timing,359.8,,
+javascript,Solo5,7,timing,410.6,,
+javascript,Solo5,8,timing,407.4,,
+javascript,Apple preloaded,8,timing,374.0,,
+javascript,Apple fresh,8,timing,838.8,,
+javascript,Solo5,9,timing,406.0,,
+javascript,Apple fresh,9,timing,826.8,,
+javascript,Apple preloaded,9,timing,374.8,,
+javascript,Apple preloaded,10,timing,385.3,,
+javascript,Apple fresh,10,timing,816.8,,
+javascript,Solo5,10,timing,404.8,,
+javascript,Apple preloaded,11,timing,355.7,,
+javascript,Solo5,11,timing,396.8,,
+javascript,Apple fresh,11,timing,793.0,,
+javascript,Apple fresh,12,peak,783.3,672.8,
+javascript,Solo5,12,peak,384.6,571.5,
+javascript,Apple preloaded,12,peak,365.9,962.5,
+javascript,Apple fresh,13,peak,775.4,673.3,
+javascript,Apple preloaded,13,peak,356.3,964.4,
+javascript,Solo5,13,peak,386.2,570.0,
+javascript,Solo5,14,peak,387.1,572.0,
+javascript,Apple preloaded,14,peak,357.9,963.1,
+javascript,Apple fresh,14,peak,780.5,673.1,
+screenshot,Apple fresh,0,timing,722.8,,
+screenshot,Solo5,0,timing,1231.3,,
+screenshot,Apple preloaded,0,timing,367.0,,
+screenshot,Apple fresh,1,timing,729.5,,
+screenshot,Apple preloaded,1,timing,347.7,,
+screenshot,Solo5,1,timing,365.4,,
+screenshot,Solo5,2,timing,380.6,,
+screenshot,Apple preloaded,2,timing,414.2,,
+screenshot,Apple fresh,2,timing,743.3,,
+screenshot,Solo5,3,timing,386.3,,
+screenshot,Apple fresh,3,timing,739.2,,
+screenshot,Apple preloaded,3,timing,338.5,,
+screenshot,Apple preloaded,4,timing,332.3,,
+screenshot,Apple fresh,4,timing,724.3,,
+screenshot,Solo5,4,timing,590.2,,
+screenshot,Apple preloaded,5,timing,345.1,,
+screenshot,Solo5,5,timing,576.7,,
+screenshot,Apple fresh,5,timing,714.7,,
+screenshot,Apple fresh,6,timing,742.2,,
+screenshot,Solo5,6,timing,430.4,,
+screenshot,Apple preloaded,6,timing,342.9,,
+screenshot,Apple fresh,7,timing,732.1,,
+screenshot,Apple preloaded,7,timing,366.1,,
+screenshot,Solo5,7,timing,390.2,,
+screenshot,Solo5,8,timing,365.1,,
+screenshot,Apple preloaded,8,timing,374.2,,
+screenshot,Apple fresh,8,timing,817.1,,
+screenshot,Solo5,9,timing,398.4,,
+screenshot,Apple fresh,9,timing,823.8,,
+screenshot,Apple preloaded,9,timing,368.3,,
+screenshot,Apple preloaded,10,timing,352.9,,
+screenshot,Apple fresh,10,timing,772.4,,
+screenshot,Solo5,10,timing,538.1,,
+screenshot,Apple preloaded,11,timing,354.3,,
+screenshot,Solo5,11,timing,377.3,,
+screenshot,Apple fresh,11,timing,749.3,,
+screenshot,Apple fresh,12,peak,732.2,683.5,
+screenshot,Solo5,12,peak,350.8,613.2,
+screenshot,Apple preloaded,12,peak,359.9,988.6,
+screenshot,Apple fresh,13,peak,755.1,686.7,
+screenshot,Apple preloaded,13,peak,365.4,990.4,
+screenshot,Solo5,13,peak,347.9,616.6,
+screenshot,Solo5,14,peak,563.3,654.5,
+screenshot,Apple preloaded,14,peak,343.0,988.2,
+screenshot,Apple fresh,14,peak,734.2,688.4,
+javascript,Solo5,0,wall,388.5,,608.2
+javascript,Apple fresh,0,wall,781.8,,1645.3
+javascript,Apple preloaded,0,wall,334.8,,1882.2
+javascript,Solo5,1,wall,383.1,,664.8
+javascript,Apple preloaded,1,wall,246.7,,1682.1
+javascript,Apple fresh,1,wall,961.4,,1821.2
+javascript,Apple preloaded,2,wall,340.3,,1954.4
+javascript,Apple fresh,2,wall,871.9,,1706.8
+javascript,Solo5,2,wall,423.8,,660.2
+javascript,Apple fresh,3,wall,814.0,,1620.9
+javascript,Apple preloaded,3,wall,358.7,,1811.0
+javascript,Solo5,3,wall,396.6,,609.1
+javascript,Apple preloaded,4,wall,290.1,,1857.2
+javascript,Solo5,4,wall,409.3,,609.3
+javascript,Apple fresh,4,wall,907.3,,1751.2
+javascript,Apple fresh,5,wall,769.7,,1799.1
+javascript,Solo5,5,wall,391.8,,645.5
+javascript,Apple preloaded,5,wall,356.0,,1617.8
+javascript,Solo5,6,wall,389.8,,680.3
+javascript,Apple fresh,6,wall,862.6,,1662.7
+javascript,Apple preloaded,6,wall,356.3,,1687.1
+javascript,Solo5,7,wall,431.5,,653.7
+javascript,Apple preloaded,7,wall,356.7,,1645.8
+javascript,Apple fresh,7,wall,774.6,,1659.5
+javascript,Apple preloaded,8,wall,271.5,,1674.5
+javascript,Apple fresh,8,wall,782.2,,1659.1
+javascript,Solo5,8,wall,393.5,,825.7
+javascript,Apple fresh,9,wall,768.2,,1652.0
+javascript,Apple preloaded,9,wall,362.0,,1768.0
+javascript,Solo5,9,wall,394.8,,650.5
+javascript,Apple preloaded,10,wall,376.0,,1805.6
+javascript,Solo5,10,wall,400.2,,662.3
+javascript,Apple fresh,10,wall,806.4,,1731.1
+javascript,Apple fresh,11,wall,836.2,,1633.2
+javascript,Solo5,11,wall,404.4,,661.8
+javascript,Apple preloaded,11,wall,292.6,,1739.0
+screenshot,Solo5,0,wall,375.7,,672.9
+screenshot,Apple fresh,0,wall,756.9,,1618.7
+screenshot,Apple preloaded,0,wall,265.5,,1728.5
+screenshot,Solo5,1,wall,377.0,,669.0
+screenshot,Apple preloaded,1,wall,345.9,,1701.9
+screenshot,Apple fresh,1,wall,715.5,,1613.6
+screenshot,Apple preloaded,2,wall,342.2,,1889.8
+screenshot,Apple fresh,2,wall,738.6,,1572.3
+screenshot,Solo5,2,wall,370.8,,622.3
+screenshot,Apple fresh,3,wall,748.4,,1600.3
+screenshot,Apple preloaded,3,wall,341.5,,1732.5
+screenshot,Solo5,3,wall,404.7,,725.6
+screenshot,Apple preloaded,4,wall,361.9,,1771.7
+screenshot,Solo5,4,wall,582.2,,845.2
+screenshot,Apple fresh,4,wall,713.3,,1549.6
+screenshot,Apple fresh,5,wall,708.1,,1573.9
+screenshot,Solo5,5,wall,352.0,,614.4
+screenshot,Apple preloaded,5,wall,348.5,,1778.8
+screenshot,Solo5,6,wall,364.5,,668.7
+screenshot,Apple fresh,6,wall,752.7,,1562.0
+screenshot,Apple preloaded,6,wall,353.3,,1756.2
+screenshot,Solo5,7,wall,594.3,,890.7
+screenshot,Apple preloaded,7,wall,299.4,,1850.5
+screenshot,Apple fresh,7,wall,729.0,,1683.7
+screenshot,Apple preloaded,8,wall,371.2,,1851.7
+screenshot,Apple fresh,8,wall,771.3,,1652.4
+screenshot,Solo5,8,wall,609.2,,900.7
+screenshot,Apple fresh,9,wall,691.0,,1536.9
+screenshot,Apple preloaded,9,wall,367.3,,1830.0
+screenshot,Solo5,9,wall,374.3,,658.4
+screenshot,Apple preloaded,10,wall,347.9,,1779.7
+screenshot,Solo5,10,wall,376.0,,670.5
+screenshot,Apple fresh,10,wall,707.4,,1630.8
+screenshot,Apple fresh,11,wall,760.0,,1792.8
+screenshot,Solo5,11,wall,366.6,,610.0
+screenshot,Apple preloaded,11,wall,342.1,,1688.3

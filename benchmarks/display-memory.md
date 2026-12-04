@@ -1,5 +1,20 @@
 # Chromium time and memory on Apple M4 Pro
 
+## December 4 release repeat on the M4 Pro
+
+All 162 runs passed with the same release image, Chromium binary, resource limits and fixtures as the December 4 remeasurement below. Each platform started in a fresh VM for every run. Apple preloading read Chromium and its libraries into the guest file cache, plus Xvfb and keyboard data for the screenshot.
+
+| Workload | Platform | In-guest startup (ms) | Whole command (ms) | Peak VM physical footprint (MiB) |
+|---|---|---:|---:|---:|
+| JavaScript to exit | Solo5 | 404.8 | 657.0 | 571.5 |
+| JavaScript to exit | Apple fresh | 812.2 | 1,661.1 | 673.1 |
+| JavaScript to exit | Apple preloaded | 354.9 | 1,753.5 | 963.1 |
+| Xvfb pixel readback | Solo5 | 394.3 | 669.8 | 616.6 |
+| Xvfb pixel readback | Apple fresh | 740.7 | 1,606.9 | 686.7 |
+| Xvfb pixel readback | Apple preloaded | 353.6 | 1,775.2 | 988.6 |
+
+Each row reports medians from 12 guest timings, 12 separate host timings and three separate lifetime peak measurements. The host timer includes launch, preloading where enabled, fixture verification and teardown. The headless guest timer uses Kykeon’s process completion time and shell timestamps around namespace setup and execution on Apple. Both screenshot guest times use the same frame probe. [Individual measurements](soma-release-rerun.csv).
+
 ## December 4 release remeasurement
 
 The M4 Pro ran the same arm64 ungoogled Chromium 156.0.8078.79 binary on the Soma-based Kykeon release and on Linux in Apple Container. Each trial used a fresh VM, one vCPU, 4 GiB of configured RAM and a new browser profile. The local JavaScript fixture had to return 42 and exit successfully. The headful fixture had to display both digits on Xvfb and pass pixel readback.
