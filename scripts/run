@@ -18,7 +18,7 @@ case "${1:-}" in
   *)
     page=calc
     if [ "${1:-}" = text ]; then shift; page=text; fi
-    command="/opt/chromium/chrome --headless --disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup --user-data-dir=/tmp/browser-profile --dump-dom file:///fixtures/$page.html" ;;
+    command="/opt/chromium/chrome --headless --disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup --disable-gpu-shader-disk-cache --user-data-dir=/tmp/browser-profile --dump-dom file:///fixtures/$page.html" ;;
 esac
 # The tender splits its command line before Kykeon parses the guest command.
 escaped=$(printf '%s' "$command" | sed 's/ /\\ /g')

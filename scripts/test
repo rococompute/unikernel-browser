@@ -9,7 +9,7 @@ case "${1:-guest}" in
     tar --no-overwrite-dir -xf /input/rootfs.tar -C /
     cd /home/browser
     exec unshare --net setpriv --reuid=1000 --regid=1000 --clear-groups env HOME=/home/browser LANG=C \
-      timeout -k 2 60 /opt/chromium/chrome --headless --disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup --user-data-dir=/tmp/browser-profile --dump-dom file:///fixtures/calc.html' ;;
+      timeout -k 2 60 /opt/chromium/chrome --headless --disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup --disable-gpu-shader-disk-cache --user-data-dir=/tmp/browser-profile --dump-dom file:///fixtures/calc.html' ;;
   *) echo 'usage: scripts/test [linux|guest|guest-text]' >&2; exit 2 ;;
 esac
 log=$(mktemp)

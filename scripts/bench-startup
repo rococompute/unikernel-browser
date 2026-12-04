@@ -32,6 +32,7 @@ def measure(case, directory, workload):
         marker = "Chromium "
     else:
         browser_args = ["--headless", "--disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup",
+                        "--disable-gpu-shader-disk-cache",
                         "--user-data-dir=/tmp/browser-profile",
                         "--dump-dom", "file:///fixtures/calc.html"]
         marker = "<output>42</output>"

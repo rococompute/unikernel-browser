@@ -1,5 +1,11 @@
 # Chromium time and memory on Apple M4 Pro
 
+## Disposable headless profiles with shader disk caching disabled
+
+The headless DOM fixture now disables Chromium's GPU shader disk cache on both platforms. In a fresh VM the shipping Solo5 kernel computed 42 and exited in 395.70 ms at 568.1 MiB peak physical footprint. Fresh Apple Container took 751.35 ms at 672.0 MiB, and Apple with Chromium and library files preloaded took 337.05 ms at 961.8 MiB. With shader disk caching enabled in the same batch, the three results were 396.90 ms / 572.6 MiB, 743.75 ms / 673.3 MiB, and 342.60 ms / 962.4 MiB. All 90 launches passed on one vCPU and 4 GiB configured per fresh VM. Each result uses 12 guest timings and three separate lifetime peak measurements.
+
+The main saving appears when one VM launches processes with many separate profiles. Across 16 fresh profiles, disabling disk persistence removed 24.39 MiB of monitored cache files on each platform and reduced the combined Solo5 kernel's lifetime peak by 60.09 MiB. Reusing one profile gave similar memory peaks with either setting. [Fresh-VM measurements](elf-ownership/shader-head.csv) and [repeated-launch method and results](elf-ownership/README.md#chromium-shader-disk-cache-on-fresh-profiles).
+
 ## December 4 release with combined page publication
 
 The shipping build applies the checked Soma page publication change. Its SHA-256 digest matched the independently linked candidate used for the paired measurements. The normal launcher computed 42 and exited successfully. The runtime, fixed ELF and PIE probes passed with both ordinary and forced block extents. The headless and headful compatibility suite passed at both window sizes on both platforms.
