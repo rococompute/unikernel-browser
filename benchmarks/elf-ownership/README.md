@@ -367,3 +367,16 @@ A diagnostic guest cleared the host-page-aligned interiors of dirty free ranges 
 The exit-64 passes returned 253.48 and 274.09 MiB to macOS in 5.75 and 6.92 ms. Maintenance ran outside the reported browser timings. Subsequent launches after the first pass reused memory, and the two arms' lifetime peaks overlapped. All 256 browser launches verified 42 and exited successfully. Runtime, fixed-address executable and PIE executable probes passed under ordinary and forced block extents. The earlier Apple idle measurement at exit 64 was 782.6 MiB. The later runs here used an experimental tender on every launch, and the cross-platform startup and lifetime-peak gap remains open. [Individual timings, reclamation and footprint readings](idle-reclaim.csv).
 
 To reproduce the instrumentation, apply the [guest checkpoint](idle-reclaim-guest.patch) to the staged heap-growth kernel and the [driver change](idle-reclaim-driver.patch) to the repeated-launch driver. Run the driver with `reclaim` and `dom-no-shader-cache` in separate fresh guests. Both modes execute the same Chromium command. For host measurements, apply the [footprint reader](idle-footprint-tender.patch) alongside the zero-remapping patch with its minimum set to 256 KiB.
+
+#### Page replacement during normal allocation versus idle reclamation
+
+One instrumented host runner and one guest image ran all three Solo5 configurations. The guest requested the same clears at exits 48 and 64. The runner used anonymous page replacement for eligible zero fills of at least 256 KiB either throughout the run, only during those two idle passes, or never. Ordinary zero fills without replacement used the existing zero implementation. The second set reversed the platform order. All 512 JavaScript launches passed.
+
+| Replacement policy | VM 1 / VM 2, mean launches 2–64 (ms) | VM 1 / VM 2, idle footprint at exit 64 (MiB) | VM 1 / VM 2, lifetime peak through exit 64 (MiB) |
+|---|---:|---:|---:|
+| All eligible fills | 416.83 / 431.55 | 729.38 / 721.81 | 970.78 / 975.64 |
+| Idle passes only | 379.37 / 383.33 | 744.88 / 751.50 | 1,065.38 / 1,066.38 |
+| Never | 381.51 / 386.70 | 1,147.96 / 1,164.96 | 1,147.96 / 1,164.96 |
+| Apple Container | 204.17 / 206.46 | — | — |
+
+With replacement enabled throughout, the two VMs performed 41,889 and 41,904 replacements outside maintenance, covering about 111 GiB cumulatively in each VM. The same physical addresses can appear repeatedly in that total. Restricting replacement to idle periods saved 37.46 and 48.22 ms per launch relative to continuous replacement. The lifetime peak increased by about 91–95 MiB relative to continuous replacement, but stayed 83–99 MiB below the unmodified zero-fill control. Apple memory was not sampled in this batch. [Launch times, host operation counts, maintenance costs and footprints](remap-window.csv).
