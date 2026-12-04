@@ -1,0 +1,9 @@
+workload,vm,new_snapshot_frames,new_identity_sources,no_observed_el0_same,no_observed_el0_different,observed_el0_same,observed_el0_different,other_frames_released
+headless,0,25314,24303,23151,9,1122,21,1541
+headless,1,25314,24303,23157,8,1117,21,1541
+headless,2,25314,24303,23157,8,1117,21,1541
+headless,3,25314,24303,23157,8,1117,21,1541
+headful,0,22229,21239,17557,3,194,5,1147
+headful,1,22252,21241,17557,3,196,5,1168
+headful,2,22252,21241,17557,3,196,5,1168
+headful,3,22229,21239,17557,3,194,5,1147

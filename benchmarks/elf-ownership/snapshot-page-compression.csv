@@ -1,0 +1,5 @@
+workload,vm,samples,uncompressed_bytes,compressed_bytes,raw_or_compressed_bytes,fit_1k,fit_2k,fit_3k
+headless,0,404,1654784,571831,571831,103,357,401
+headless,1,404,1654784,575278,575278,101,357,401
+headful,0,354,1449984,490532,490532,86,325,353
+headful,1,354,1449984,490980,490980,86,324,353

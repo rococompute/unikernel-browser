@@ -932,3 +932,23 @@ In the controlled guest the child inherited 512 distinct dirty pages. The observ
 A [candidate snapshot copy](snapshot-store.patch) issued AArch64 non-temporal store pairs for each newly allocated 4 KiB immutable frame. A first randomized comparison used twelve startup trials and six independent peak measurements per workload and platform. The rebuilt control and candidate took 376.10 and 373.85 ms headless, with peaks of 568.25 and 567.80 MiB. Headful medians were 401.40 and 375.40 ms, with peaks of 623.65 and 645.80 MiB. Preloaded Apple measured 341.00 ms / 961.55 MiB and 354.30 ms / 990.15 MiB respectively. All 108 trials passed. [Initial comparison](snapshot-store-startup.csv).
 
 A separate 144-launch holdout added an otherwise identical loop using ordinary paired stores. Headless medians were 364.75 ms on the control, 364.75 ms with that loop, and 365.25 ms with non-temporal stores. Headful medians were 356.10, 362.80 and 361.60 ms. Each build supplied 18 timings and six independent peak measurements per workload. During four separately instrumented launches per build and workload, the summed dispatch time for fork-style clones with flags 0x1200011 changed from 40.49 to 39.74 ms headless and from 62.09 to 62.22 ms headful. All four runtime and ELF checks passed. The holdout did not reproduce a startup gain, so the shipping copy routine remains in use. [Holdout](snapshot-store-holdout.csv) and [fork dispatch measurements](snapshot-store-fork.csv).
+
+### Snapshot bytes at final release
+
+An instrumented kernel remembered the original low physical address when an identity-mapped user page produced a new immutable snapshot. At the immutable frame's final reference release, it compared all 4 KiB with the bytes then at that address. Among the identity-source frames released by command exit, 99.88% matched headless and 99.95% matched headful (medians of four VMs each). The headless median was 24,303 identity-source frames created. Some headful frames still had references at command exit. The comparison can miss a write followed by restoration, and the original physical address can be reused. Several comparisons differed in every VM. A design that shares the original frame would need ownership and write protection across both user and kernel access, including address reuse. [Per-VM release and direct-access counts](snapshot-source-at-release.csv).
+
+### Encoding newly copied snapshot pages
+
+Two headless and two headful diagnostic launches sampled one newly interned 4 KiB frame per 64, rotating the sampling offset across groups. Independent LZ4 blocks compressed the 404-page headless samples to 34.6–34.8% of their original bytes and the 354-page headful samples to 33.8–33.9%. All pages decompressed byte-for-byte. These sizes exclude storage metadata. [Sample counts and sizes using host LZ4 1.11.1](snapshot-page-compression.csv).
+
+The same arm64 executable timed encoding and decoding one sample corpus per workload in four fresh VMs per platform. Each VM used a warm-up, then four rounds in rotated order with full round-trip validation after each timing. LZ4 1.10.0 used an initialized reusable state, resetting its dictionary for each page. A separate build tested a fixed dictionary of up to four 34-bit prefixes, packing each 64-bit word into a 32-bit index and literal when possible and copying the page otherwise. Each build also measured raw copies. [Probe](snapshot-codec.c), [word encoding](snapshot-word-pack.h), and [per-VM results](snapshot-codec-cost.csv).
+
+| Headless sample in Solo5 | Mean stored bytes/page | Median encode ns/page | Projected encode time for 25,314 pages |
+| --- | ---: | ---: | ---: |
+| Raw copy, LZ4 build | 4,096 | 99 | 2.5 ms |
+| LZ4, acceleration 1 | 1,414 | 4,236 | 107.2 ms |
+| LZ4, acceleration 16 | 1,682 | 3,543 | 89.7 ms |
+| Raw copy, word-packing build | 4,096 | 108 | 2.7 ms |
+| Word packing with raw fallback | 3,527 | 394 | 10.0 ms |
+
+The projections multiply per-page probe time by the observed new snapshot mapping count. They exclude allocation, page-fault handling and storage alignment. In the headful corpus, LZ4 at acceleration 16 projected to 80.3 ms and word packing to 9.3 ms. These measurements favor avoiding unnecessary copies over encoding every page during fork.
