@@ -1,0 +1,13 @@
+kernel,workload,vm,buffer,size,fill,blit,allocate,set_size,write,truncate
+release,headless,0,2753,3608,91,1100,273,682,827,189
+release,headless,1,2733,3584,87,1096,269,678,827,185
+release,headless,2,2758,3614,92,1101,274,683,827,190
+release,headful,0,2940,3709,95,1186,269,621,917,197
+release,headful,1,2909,3659,89,1180,263,615,917,191
+release,headful,2,2961,3737,99,1190,273,625,917,201
+candidate,headless,0,2728,2579,86,1095,268,677,827,184
+candidate,headless,1,2726,2572,86,1095,268,676,827,183
+candidate,headless,2,2758,2603,92,1101,274,683,827,190
+candidate,headful,0,3201,2894,147,1238,321,673,917,249
+candidate,headful,1,2904,2560,88,1179,262,614,917,190
+candidate,headful,2,2894,2548,86,1177,260,612,917,188
