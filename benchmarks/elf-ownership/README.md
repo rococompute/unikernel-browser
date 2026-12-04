@@ -560,3 +560,9 @@ The scheduler checks for a waiting callback every 32 traps and can yield after 2
 | Apple Container | 217.57 / 704.60 | 213.56 / 704.64 |
 
 The indexed guest retains the 250 µs setting. [Individual launches](scheduler-deadline.csv)
+
+### Executing adjacent guest trap actions together
+
+The first prototype checked pending signals, delivered a pending signal when present, entered the guest and read the exception register in a single scheduler interpreter step. It reused the existing exception decoder. Soma verified the action order and the four guest runtime and executable probes passed. Three VMs per configuration checked every result in 65,536 gettid calls in each of two scopes. The median initial-namespace cost fell from 693 to 682 ns and the nested-namespace cost fell from 554 to 542 ns. Apple measured 118 ns in each. [Soma change](trap-entry.patch) and [syscall measurements](trap-entry-gettid.csv)
+
+Across 90 fresh VMs, median headless startup went from 378.90 to 380.75 ms and headful startup from 425.50 to 407.15 ms. Preloaded Apple took 319.70 and 321.70 ms. Solo5 lifetime peaks changed from 569.0 to 567.3 MiB headless and from 625.0 to 620.6 MiB headful. In a separate 64-launch comparison, the updated kernel averaged 358.45 and 357.43 ms over launches 2–64. The corresponding controls took 360.21 and 354.58 ms. Lifetime peaks changed in opposite directions across the pairs. Apple measured about 209 ms and 782 MiB. [Fresh-VM trials](trap-entry-startup.csv) and [repeated-launch trials](schedule-fuse.csv)
