@@ -479,6 +479,15 @@ The mixed-result probe releases two threads together. One tries an image with a 
 
 ### Looking up a child by PID during wait4
 
+To reproduce the indexed 64-launch guest from the standard browser build, run:
+
+```sh
+scripts/build-tender --idle-discard
+python3 benchmarks/elf-ownership/build-experiment.py --best-fit --shared-lookup --shared-lifetime --collect-on-heap-growth --idle-discard --indexed-wait --timer-sweep
+```
+
+For a comparison using only the wait change with the ordinary ELF loader, `scripts/build-kernel --indexed-wait` writes `_build/browser-indexed-wait.hvt`. Both switches are optional.
+
 The wait policy can look up a positive PID directly on the initial check and when retrying a blocked wait. The resulting process still passes the original parent, PID and reaped-state checks. Selectors for any child, the current process group and a specific process group still scan the table. The guest probe checks a live sibling, a missing PID, a previously reaped PID, a running child with WNOHANG and process-group selection. It passed on Linux, the control and the updated guest with each child running its own executable. An earlier probe using nested forks without exec failed its child status assertion on both guest versions and passed on Linux.
 
 In six persistent VMs, each running 64 verified Chromium launches, the original and updated images used the same ELF ownership, timer sweep, heap collection and automatic discard settings. The launcher only waited for Chromium by PID. Mean time over launches 2–64 fell from 376.32 to 357.24 ms in the first pair and from 377.88 to 357.51 ms in the second. The final eight launches averaged 361.46 and 359.12 ms, down from 396.94 and 403.46 ms. Fresh Apple Container averaged 211.51 and 211.17 ms over launches 2–64. Solo5 lifetime peaks varied from 993 to 1,001 MiB across both variants, while Apple peaked at 783 MiB. [Individual timings and host footprints](pid-select.csv)

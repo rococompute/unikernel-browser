@@ -16,9 +16,14 @@ tree = build / "kykeon"
 source = Path(os.environ.get("KYKEON", project.parent / "kykeon")).resolve() / "unikernel"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--compact", action="store_true", help="link the kernel at 2 GiB with a smaller guest memory grant")
+parser.add_argument("--indexed-wait", action="store_true",
+                    help="use direct child PID lookup for repeated launches in persistent guests")
 parser.add_argument("output", nargs="?", type=Path)
 args = parser.parse_args()
-output = args.output or build / ("browser-compact.hvt" if args.compact else "browser.hvt")
+name = "browser-compact" if args.compact else "browser"
+if args.indexed_wait:
+    name += "-indexed-wait"
+output = args.output or build / (name + ".hvt")
 tree.mkdir(parents=True, exist_ok=True)
 with (build / "kykeon-build.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
@@ -138,12 +143,13 @@ with (build / "kykeon-build.lock").open("a") as lock:
         extracted = extract(scheduler / (name + ".soma"), name, bindings.capitalize())
         publish_policy(extracted, name, bindings)
 
-    stage(("kernel_process_calls.soma", "kernel_process_calls.exp",
-           "process_wait_protocol.definition"), upstream)
-    overlay("wait-pid.patch")
-    extracted = extract(scheduler / "kernel_process_calls.soma", "browser_process_calls",
-                        "Kernel_process_calls_bindings")
-    publish_policy(extracted, "kernel_process_calls", "kernel_process_calls_bindings")
+    if args.indexed_wait:
+        stage(("kernel_process_calls.soma", "kernel_process_calls.exp",
+               "process_wait_protocol.definition"), upstream)
+        overlay("wait-pid.patch")
+        extracted = extract(scheduler / "kernel_process_calls.soma", "browser_process_calls",
+                            "Kernel_process_calls_bindings")
+        publish_policy(extracted, "kernel_process_calls", "kernel_process_calls_bindings")
 
     for module in ("kernel_exec_clone_root", "kernel_runtime_root", "kernel_exec_provider", "kernel_exec_elf",
                    "kernel_clone_provider", "kernel_runtime_logging", "kernel_runtime_provider"):

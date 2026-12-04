@@ -150,6 +150,26 @@ def stage_pressure_collection(scratch, on_growth):
     kernel.write_text(source.replace(marker, hook))
 
 
+def stage_indexed_wait(scratch):
+    upstream = Path(os.environ.get("KYKEON", ROOT.parent / "kykeon")) / "soma"
+    for name in ("kernel_process_calls.soma", "kernel_process_calls.exp", "kernel_policy.soma",
+                 "kernel_policy.exp", "process_wait_protocol.definition"):
+        shutil.copyfile(upstream / name, scratch / name)
+    subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", ROOT / "soma/wait-pid.patch"],
+                   cwd=scratch, check=True)
+    source = scratch / "kernel_process_calls.soma"
+    generated = scratch / "indexed-wait"
+    subprocess.run([*OPAM, TOOL, "verify", source], check=True)
+    subprocess.run([*OPAM, TOOL, "extract", source, "-o", generated], check=True,
+                   env={**os.environ, "SOMA_OCAML_BINDINGS_MODULE": "Kernel_process_calls_bindings"})
+    paths = []
+    for suffix in ("ml", "mli"):
+        path = Path(f"lx/kernel_process_calls.{suffix}")
+        shutil.copyfile(generated / f"prog.{suffix}", scratch / path)
+        paths.append(path)
+    return paths
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     placement = parser.add_mutually_exclusive_group()
@@ -172,6 +192,10 @@ def main():
                             help="collect on due sweeps at 192 MiB and each additional 32 MiB of heap")
     parser.add_argument("--idle-discard", action="store_true",
                         help="request host reclamation after every 16 successful init waits")
+    parser.add_argument("--indexed-wait", action="store_true",
+                        help="use a PID lookup for positive wait selectors")
+    parser.add_argument("--timer-sweep", action="store_true",
+                        help="periodically remove canceled timers from the scheduler queue")
     args = parser.parse_args()
     if args.idle_discard and not args.shared_lifetime:
         parser.error("--idle-discard requires --shared-lifetime")
@@ -224,6 +248,15 @@ def main():
                     paths.append(allocator)
             if args.shared_lookup:
                 paths.append(stage_shared_lookup(scratch))
+            if args.indexed_wait:
+                paths.extend(stage_indexed_wait(scratch))
+            if args.timer_sweep:
+                timer = Path("duniverse/mirage-solo5/lib/time.ml")
+                (scratch / timer).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(TREE / timer, scratch / timer)
+                subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", HERE / "timer-sweep.patch"],
+                               cwd=scratch, check=True)
+                paths.append(timer)
             for path in paths:
                 target = TREE / path
                 restore.callback(target.write_bytes, target.read_bytes())
@@ -249,6 +282,10 @@ def main():
                 variants.append("heap-growth")
             if args.idle_discard:
                 variants.append("idle-discard")
+            if args.indexed_wait:
+                variants.append("indexed-wait")
+            if args.timer_sweep:
+                variants.append("timer-sweep")
             image = ("-".join(variants) or "agent") + ".hvt"
             shutil.copyfile(TREE / "_build/solo5/agent.hvt", OUTPUT / image)
 
