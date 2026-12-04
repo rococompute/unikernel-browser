@@ -446,3 +446,11 @@ The repeated-launch driver accepts `dom-reap-children` to collect exited childre
 | Apple with cleanup | 208.9–210.5 | 202.4–203.9 | 779 |
 
 Each range covers two independent VMs. Solo5 collected 287–292 additional children and Apple collected 252–253. Cleanup also advanced Solo5's automatic discard counter because it counts successful init waits. Peak savings therefore include the change to discard frequency. One Solo5 cleanup VM was still at 965 MiB at the last checkpoint, while the other was at 674 MiB. [Individual launches and host footprints](reap-study.csv)
+
+### Process table after a consuming namespace wait
+
+The browser's namespace implementation of `waitid(P_ALL)` marked children reaped after publishing the exit status, but left the global PID entry in the process table. The Soma implementation now removes that entry on a consuming wait, after copying out the status. The existing namespace route accepts WEXITED and WEXITED with WNOHANG. A wait that finds a live child or no child never takes the removal path.
+
+Both diagnostic VMs completed 64 Chromium launches. All 128 checkpoints contained zero entries marked reaped. Previously the last checkpoint had 94 or 98 such entries. The final table shrank from 385 entries to 285 and 291; the remaining 282 and 288 finished children had yet to be collected. The benchmark launcher waited for Chromium by PID and retained every profile. [Updated census](namespace-wait-census.csv) and [preceding census](process-census.csv)
+
+In a separate four-launch check of the ordinary shipping kernel, both the old and updated versions completed launch one and failed launch two with a premature Chromium zygote exit in each of two VMs per version. Persistent measurements that reach 64 launches use the experimental ELF image lifetime and allocator changes described above.
