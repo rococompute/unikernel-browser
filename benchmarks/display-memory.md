@@ -56,6 +56,31 @@ Two independent batches compared single launches on the release, the experiment 
 
 All 180 launches passed. The candidate passed all eight browser compatibility cases and the runtime, static exec and PIE exec checks under normal and forced block extents. The screenshot improvement reversed between batches. Full reservation accounting restored repeated launches, while preloaded Apple was faster in the guest on both workloads in both batches.
 
+#### Returning gaps after loading the executable
+
+A second [Soma loader experiment](pie-load-padding.patch) returns whole-page gaps between ordered loadable segments after a successful dynamic image load. It retains the original segment records for fork and file mappings. Overlapping segments advance the covered end to their maximum end. Unordered or wrapping ranges disable gap reclamation for that image. The existing ELF checks and the three new padding examples passed Soma verification. The guest passed all eight browser compatibility cases and the runtime, static exec and PIE exec checks with normal and forced block extents.
+
+| Workload and batch | Release / experiment / preloaded Apple time (ms) | Release / experiment / preloaded Apple peak (MiB) |
+|---|---:|---:|
+| Headless JavaScript, first | 399.65 / 395.70 / 352.05 | 571.9 / 571.7 / 962.5 |
+| Headless JavaScript, repeat | 406.95 / 402.25 / 348.00 | 573.5 / 571.6 / 962.7 |
+| Verified screenshot, first | 380.50 / 374.85 / 353.60 | 644.0 / 619.5 / 989.8 |
+| Verified screenshot, repeat | 380.95 / 384.40 / 355.10 | 619.0 / 620.4 / 990.4 |
+
+All 180 single-launch trials passed, with 12 uninstrumented timings and three separate footprint trials per case in each batch. For four successive calculator runs per VM, the early-release guest reached a median peak of **895.8 MiB** across six VMs, versus **687.7 MiB** for fresh Apple and **974.1 MiB** for preloaded Apple. The earlier full-reservation experiment peaked at 695.9 MiB in a separate four-launch batch.
+
+**Time before navigation.** Six fresh VMs per platform each ran four calculator launches with new profiles. The fixture recorded its navigation time origin and when it computed 42. The parent recorded exec, DOM output and child exit. Each guest's real-time and monotonic elapsed measurements agreed within 1 ms. Median fourth-launch intervals follow. Individual phase medians can sum to a different value from the median total.
+
+| Fourth launch (ms) | Solo5, early release | Fresh Apple | Preloaded Apple |
+|---|---:|---:|---:|
+| Exec to navigation time origin | 307.48 | 154.19 | 153.82 |
+| Navigation origin to computed result | 11.05 | 8.60 | 8.50 |
+| Result to observed DOM output | 24.96 | 15.95 | 13.78 |
+| DOM output to exit | 19.26 | 36.73 | 39.76 |
+| Total | 363.35 | 215.25 | 215.71 |
+
+Three separate diagnostic VMs timed the allocator's raw zero fills of 256 KiB or larger. On the first launch these covered a median 163.45 MiB in 0.69 ms. On the fourth they covered 1,547.51 MiB in 6.01 ms. These byte totals count repeated operations on a range. They measure work requested from the allocator and do not represent resident memory. [Browser, phase, memory and zero-fill trials](pie-gap-startup.csv).
+
 ## Current Soma guest and the private library backing experiment
 
 The December 4 repeat used the same ungoogled Chromium 156.0.8078.79 arm64 binary in all four configurations on an M4 Pro. Each trial started a new one-vCPU, 4 GiB VM and a new browser profile. The release kernel was built from browser `89eeae5` and Kykeon `22cf224`. The HVF experiment at `c5de9d0` used its matching tender and aligned read-only archive. It can back large, suitably aligned guest reads directly with private host file mappings. The experiment passed the private mapping/write-isolation tests, runtime and exec tests in both archive modes, and the browser compatibility suite.

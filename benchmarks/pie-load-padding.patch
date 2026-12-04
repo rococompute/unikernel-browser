@@ -1,0 +1,86 @@
+--- a/elf_segments.soma
++++ b/elf_segments.soma
+@@ -107,4 +107,30 @@
+ Local Notation native_result := (Native.quadruple word word (list mapping) word).
+
++(* Only reclaim interior pages after checking the complete ordered load list.
++   A later segment may begin inside the previous segment's final page. *)
++Fixpoint collect_padding (previous covered : word) (maps before : list mapping) :=
++  match maps with
++  | [] => reverse before
++  | (address,size)::rest =>
++      let ending := add address size in
++      if lt address previous || lt ending address || lt size 0%uint63 then []
++      else collect_padding address (maximum covered ending) rest
++        (if lt covered address then (covered,sub address covered)::before else before)
++  end.
++Definition padding maps :=
++  match maps with
++  | [] => []
++  | (address,size)::rest =>
++      let ending := add address size in
++      if lt ending address || lt size 0%uint63 then []
++      else collect_padding address ending rest []
++  end.
++Fixpoint return_padding (gaps : list mapping) : Native.program unit :=
++  match gaps with
++  | [] => Native.Return tt
++  | (address,size)::rest => Native.Bind (Native.Call_callback release_padding tt) (fun release => Native.Invoke (fun _ => release address size)
++      (fun _ => return_padding rest))
++  end.
++
+ Section Execution.
+ Context {N S : Type}.
+@@ -173,5 +199,5 @@
+           (fun iterate => Native.Invoke (fun _ => iterate copy_one loads) Native.Return))).
+
+-Definition finish_load (ops : operations) (bad : string -> Handles.exception_value) (ready : dispatch)
++Definition finish_load_for etype (ops : operations) (bad : string -> Handles.exception_value) (ready : dispatch)
+  : Native.program (Handles.promise native_result) :=
+   match ready with
+@@ -181,11 +207,13 @@
+       Native.Bind (copying_body ops node fresh all bias loads) (fun body =>
+         Native.Promise_map (fun _ => with_space ops space body)
+-          (fun _ => Native.Export (Native.Return
++          (fun _ => Native.Export (Native.Bind (return_padding (if eq etype 3%uint63 then padding maps else [])) (fun _ => Native.Return
+             (let result := finish headers loads phoff high bias maps in
+-             Native.Quadruple (result_bias result) (result_phdr result) (result_maps result) (result_brk result)))))
+-  end.
++             Native.Quadruple (result_bias result) (result_phdr result) (result_maps result) (result_brk result))))))
++  end.
++
++Definition finish_load := finish_load_for 0%uint63.
+
+ Definition map_segments_with ops bad node etype phoff headers :=
+-  Native.Export (Native.loop_then (run_step ops) (start node etype phoff headers) (finish_load ops bad)).
++  Native.Export (Native.loop_then (run_step ops) (start node etype phoff headers) (finish_load_for etype ops bad)).
+ End Execution.
+
+@@ -193,5 +221,5 @@
+                     map_ranges,phdr_address,@map_segments_with).
+
+-Verification Properties "empty_claim_ranges; empty_load_selection; empty_map_ranges; explicit_phdr_uses_its_address; final_result_keeps_bias_and_break; fresh_copy_never_zeroes_after_read; missing_phdr_address_is_zero; native_segment_failure_builds_a_failed_promise; native_segment_raise_remains_synchronous; native_skipped_copy_does_not_touch_guest; no_headers_fail_without_effects; shared_readonly_copy_skipped"
++Verification Properties "ordered_padding; overlapping_padding; disordered_padding; empty_claim_ranges; empty_load_selection; empty_map_ranges; explicit_phdr_uses_its_address; final_result_keeps_bias_and_break; fresh_copy_never_zeroes_after_read; missing_phdr_address_is_zero; native_segment_failure_builds_a_failed_promise; native_segment_raise_remains_synchronous; native_skipped_copy_does_not_touch_guest; no_headers_fail_without_effects; shared_readonly_copy_skipped"
+   Invariants ""
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/elf_segments_native.definition
++++ b/elf_segments_native.definition
+@@ -4,2 +4,6 @@
+   forall (A : Type), Native.callback A (Handles.promise unit) -> list A -> Handles.promise unit :=
+   "Lwt_list.iter_s".
++
++From Corelib Require Import PrimInt63.
++OCaml Native External Value release_padding :
++  PrimInt63.int -> PrimInt63.int -> unit := "Mem.release".
+--- a/elf_segments.exp
++++ b/elf_segments.exp
+@@ -32,2 +32,9 @@
+  forall N S (ops : @operations N S), copy_segment ops Copy_skip = Native.Promise_unit.
+ Proof. reflexivity. Qed.
++
++Theorem ordered_padding : padding [(0,4096);(12288,4096)]%uint63 = [(4096,8192)]%uint63.
++Proof. reflexivity. Qed.
++Theorem overlapping_padding : padding [(0,12288);(4096,4096);(16384,4096)]%uint63 = [(12288,4096)]%uint63.
++Proof. reflexivity. Qed.
++Theorem disordered_padding : padding [(0,4096);(12288,4096);(4096,4096)]%uint63 = [].
++Proof. reflexivity. Qed.
