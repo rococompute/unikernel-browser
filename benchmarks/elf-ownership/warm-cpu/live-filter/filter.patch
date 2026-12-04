@@ -1,0 +1,49 @@
+--- a/lx/kernel_event_providers_bindings.ml
++++ b/lx/kernel_event_providers_bindings.ml
+@@ -274,7 +274,15 @@
+   fun a0 -> Hashtbl.remove
+
+-(* native kernel_event_providers_native.table_filter *)
++external filter_mode : unit -> int = "browser_filter_mode" [@@noalloc]
++    (* native kernel_event_providers_native.table_filter *)
+ let soma_native_6b65726e656c5f6576656e745f70726f7669646572735f6e6174697665_7461626c655f66696c746572 : (unit) -> ((Uint63.t -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi option) -> (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table -> unit) =
+-  fun a0 -> Hashtbl.filter_map_inplace
++  fun _ original table ->
++        let live e = Uint63.lts (Uint63.of_int 0) e.Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.eobj.Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.refs in
++        match filter_mode () with
++        | 1 -> Hashtbl.filter_map_inplace (fun _ e -> if live e then Some e else None) table
++        | 2 ->
++            (try Hashtbl.iter (fun _ e -> if not (live e) then raise Exit) table
++             with Exit -> Hashtbl.filter_map_inplace original table)
++        | _ -> Hashtbl.filter_map_inplace original table
+
+ (* native kernel_event_providers_native.writer *)
+--- a/lx/kernel.ml
++++ b/lx/kernel.ml
+@@ -21310,7 +21310,15 @@
+         fun a0 -> Hashtbl.remove
+
+-      (* native kernel_event_providers_native.table_filter *)
++      external filter_mode : unit -> int = "browser_filter_mode" [@@noalloc]
++    (* native kernel_event_providers_native.table_filter *)
+       let soma_native_6b65726e656c5f6576656e745f70726f7669646572735f6e6174697665_7461626c655f66696c746572 : (unit) -> ((Uint63.t -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi option) -> (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table -> unit) =
+-        fun a0 -> Hashtbl.filter_map_inplace
++        fun _ original table ->
++        let live e = Uint63.lts (Uint63.of_int 0) e.Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.eobj.Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.refs in
++        match filter_mode () with
++        | 1 -> Hashtbl.filter_map_inplace (fun _ e -> if live e then Some e else None) table
++        | 2 ->
++            (try Hashtbl.iter (fun _ e -> if not (live e) then raise Exit) table
++             with Exit -> Hashtbl.filter_map_inplace original table)
++        | _ -> Hashtbl.filter_map_inplace original table
+
+       (* native kernel_event_providers_native.writer *)
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -546,4 +546,6 @@
+ }
+
++static const volatile uint32_t epoll_filter_mode[3]={0x12341bd7,0,0x49abceb6};
++value browser_filter_mode(value unit){(void)unit;return Val_long(epoll_filter_mode[1]);}
+ value lx_space_unmap(value vpgd, value va)
+ {
