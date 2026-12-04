@@ -227,3 +227,9 @@ At launch 16 the candidate queues contained 899–1,178 entries, including 313�
 With fresh profiles retained, two VMs using the timer sweep completed 44 and 43 launches before allocation failure, versus 38 in both combined control VMs. Both Apple VMs completed all 64. In a guest finite-wait check, the sweep kernel delivered the watched descriptor in 26 ms and returned an empty result after the requested 40 ms under unrelated eventfd traffic. [Long-run timings, lifetime peaks and process exit status](timer-sweep-endurance.csv).
 
 On fresh VMs with the shipping page-publication kernel, adding the timer sweep took 397.25 ms for JavaScript and 364.8 ms for the verified frame. The unmodified release took 398.75 ms and 373.0 ms. The respective sweep/control footprints were 571.0/570.4 MiB and 622.5/639.6 MiB. Preloaded Apple took 340.85 and 333.6 ms and peaked at 962.5 and 989.3 MiB. All 90 trials passed. [Fresh-VM timer sweep comparison](release-sweep.csv).
+
+#### Profile files at 4 KiB granularity
+
+Three VMs with the combined page-publication kernel inventoried all reachable in-memory regular files below the 16 retained browser profiles after the last process exited. Each VM held 39.42 MiB of logical content in 44.72–44.73 MiB of backing buffers. Although earlier inventories found no large entirely zero buffers, 24.39 MiB consisted of all-zero blocks within files. The GPUCache, DawnGraphiteCache and DawnWebGPUCache directories accounted for most of those zero bytes.
+
+A diagnostic compared the contents of each 4 KiB block, including short end blocks, for exact string equality across the profiles. Distinct blocks totaled 1.44–1.46 MiB per VM. This measures an upper bound on potential backing savings before metadata, private writes and any cost of sharing. It does not measure a reduction in VM footprint. [File counts and byte totals by cache directory](profile-page-inventory.csv).
