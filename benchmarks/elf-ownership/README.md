@@ -810,3 +810,13 @@ A [checked write probe](vfs-write-cost.c) ran 1,000 cycles in each of six new VM
 | 17-byte overwrite | 2.279 | 2.355 | 0.209 |
 | Sparse 1 KiB write after truncation | 2.713 | 2.675 | 0.708 |
 | Extend to 16 KiB | 2.365 | 2.353 | 0.670 |
+
+A second 384-launch batch sampled the same host VM process during a 250 ms pause after selected launches. For each pause the table reports the median current physical footprint from repeated host samples. The peak is the lifetime high-water mark observed by that pause, which also includes earlier launches. Every VM produced samples at launch counts 0, 1, 2, 4, 8, 16 and 32. All launches passed. [Checkpoint samples and peaks](profile-lifetime-rest.csv).
+
+| After launch 32 | Solo5 current / peak MiB | Apple Container current / peak MiB |
+| --- | --- | --- |
+| Retain every profile | 539.6–542.0 / 856.3–865.7 | 730.8–731.3 / 730.8–731.3 |
+| Delete each profile | 421.0–422.7 / 800.6–803.8 | 682.3–685.8 / 682.3–685.8 |
+| Reuse one profile | 423.9–429.5 / 791.3–792.2 | 681.6–681.9 / 681.6–681.9 |
+
+In the original retained-profile batch, the 32 profiles contained 27.30 MiB of regular-file content per Solo5 VM and 27.32 MiB per Apple VM. Reusing a profile reduced the peak on both platforms. Solo5 had the lower footprint between launches under every lifecycle but reached the higher peak during the run.
