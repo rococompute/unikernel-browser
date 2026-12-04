@@ -48,3 +48,22 @@ Every equal page was entirely zero. Headless had 3,677 equal pages out of 57,774
 Fresh headless medians were 388.65 ms for ordinary copying and 390.95 ms with comparison. Headful medians were 415.10 and 416.10 ms. In the two persistent VMs, mean times across launches 2–16 were 366.6 and 357.7 ms for the control, and 362.5 and 364.6 ms with comparison. VM lifetime peaks increased from 1,016.4 and 1,021.0 MiB to 1,018.9 and 1,021.4 MiB. All 132 launches passed. Comparing destination bytes does not recover enough reusable library content to justify the extra reads. [Fresh measurements](reuse-fresh.csv) and [persistent measurements](reuse-persistent.csv).
 
 The experimental patch applies to the generated ownership build tree before linking. The feature word between 0x12b7de55 and 0x6bad9743 selects the control at zero, the candidate at one and counters at two. [Guest patch](reuse-contents.patch)
+
+## Replacing one fixed library mapping
+
+A static arm64 process opened an existing shared library, reserved an address, and ran nine fixed private read/execute mappings of the same file at that address. Each round timed mmap, sampled zero pages, every sixteenth page, or every page, then timed munmap. After those timings the process checked the sums against independent pread calls. Apple Container preloaded the file into the Linux page cache. Each platform ran three fresh VMs per library and stride. All 486 mappings passed across libc, GIO and GnuTLS. The probe executes no library code.
+
+For GIO, the medians below are in microseconds. The first group uses the first mapping in each VM. The repeated group pools the next eight mappings from each VM.
+
+| Platform | Mapping | Sample | mmap | Reads | munmap |
+|---|---|---|---:|---:|---:|
+| Kykeon | First | None | 405.25 | 0.04 | 7.92 |
+| Apple | First | None | 1.42 | 0.00 | 0.79 |
+| Kykeon | First | Every page | 417.17 | 2.29 | 8.04 |
+| Apple | First | Every page | 1.04 | 202.17 | 46.88 |
+| Kykeon | Repeated | None | 72.06 | 0.04 | 4.31 |
+| Apple | Repeated | None | 0.38 | 0.00 | 0.56 |
+| Kykeon | Repeated | Every page | 72.33 | 0.46 | 4.54 |
+| Apple | Repeated | Every page | 0.79 | 31.33 | 15.65 |
+
+The read loop cost Kykeon under 3 microseconds even on the first mapping. Apple deferred work until access and also incurred a higher unmap cost after touching pages. Including all three operations, eagerly touching each page narrowed the gap while leaving Kykeon slower for this file. [Probe](fixed-map.c) and [individual timings](fixed-map.csv).
