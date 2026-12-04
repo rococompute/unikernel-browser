@@ -1,0 +1,132 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -29,13 +29,18 @@
+     int all_recorded;
+ };
+
++struct band_link {
++    uintptr_t *entries;
++    size_t *refs;
++};
++
+ struct snap_root {
+     struct snap_root *next;
+     uintptr_t root;
+     struct snap_batch *holds;
+     /* Sparse bands of 512 pages preserve the initial backing on CoW faults.
+      * The holds above own the frames; the index has the same root lifetime. */
+-    uintptr_t **low;
++    struct band_link *low;
+     size_t low_count;
+     struct deferred_segment deferred[2];
+     unsigned deferred_count;
+@@ -244,18 +249,27 @@
+     if (!r->low && create) r->low = calloc(low_bands(), sizeof(*r->low));
+     if (!r->low) return NULL;
+     size_t n = (page - lx_lo) / 4096;
+-    uintptr_t **band = &r->low[n / 512];
+-    if (!*band && create) *band = calloc(512, sizeof(**band));
+-    return *band ? &(*band)[n % 512] : NULL;
+-}
+-
+-static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page, uintptr_t *record);
++    struct band_link *link = &r->low[n / 512];
++    if (create && !link->entries)
++        link->entries = calloc(512, sizeof(*link->entries));
++    if (create && link->refs && *link->refs > 1) {
++        uintptr_t *copy = malloc(512 * sizeof(*copy));
++        if (!copy) return NULL;
++        memcpy(copy, link->entries, 512 * sizeof(*copy));
++        --*link->refs;
++        link->refs = NULL;
++        link->entries = copy;
++    }
++    return link->entries ? link->entries + n % 512 : NULL;
++}
++
++static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page);
+
+ value browser_low_snapshot(value root, value address)
+ {
+     uintptr_t *slot = low_slot(Long_val(root), Long_val(address), 0);
+     if (slot && (*slot & 1)) {
+-        uintptr_t frame = materialize_disk_page(Long_val(root), Long_val(address), slot);
++        uintptr_t frame = materialize_disk_page(Long_val(root), Long_val(address));
+         if (!frame) caml_raise_constant(*caml_named_value("lx_fault"));
+         return Val_long(frame);
+     }
+@@ -289,7 +303,7 @@
+     if (!r || !r->low || start < lx_lo) return Val_int(0);
+     while (start < lx_hi) {
+         size_t n = (start - lx_lo) / 4096;
+-        uintptr_t *band = r->low[n / 512];
++        uintptr_t *band = r->low[n / 512].entries;
+         if (!band) { start += (512 - n % 512) * 4096; continue; }
+         if (!band[n % 512]) { start += 4096; continue; }
+         uintptr_t stop = recorded_stop(r, start);
+@@ -345,7 +359,13 @@
+         free(b);
+     }
+     if (r->low) {
+-        for (size_t i = 0; i < low_bands(); ++i) free(r->low[i]);
++        for (size_t i = 0; i < low_bands(); ++i) {
++            struct band_link *link = &r->low[i];
++            if (!link->refs || --*link->refs == 0) {
++                free(link->entries);
++                free(link->refs);
++            }
++        }
+         free(r->low);
+     }
+     if (snap_cache == r) snap_cache = NULL;
+@@ -581,8 +601,10 @@
+         CAML_BA_EXTERNAL, 1, root_chunk + skip, (intnat)(root_chunk_length - skip)));
+ }
+
+-static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page, uintptr_t *record)
+-{
++static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page)
++{
++    uintptr_t *record = low_slot(root, page, 1);
++    if (!record) return 0;
+     uintptr_t offset = *record >> 1;
+     uintptr_t key = offset | 1;
+     struct snap_batch *holds = snap_hold_space(root);
+@@ -677,7 +699,7 @@
+         *slot = (*slot & ~PG_ADDR_MASK) | (uintptr_t)extent | PG_PAGE;
+         return 1;
+     }
+-    return materialize_disk_page(root, page, record) != 0;
++    return materialize_disk_page(root, page) != 0;
+ }
+
+ /* prior is the immutable backing recorded by the parent. A read-only PTE
+@@ -804,6 +826,28 @@
+     if (!src || !old || !(*src & FILE_PAGE) || !(*old & 1)) return 0;
+     size_t count = leaf_run(page, stop);
+     uint64_t *dst = pgt_slot((uint64_t *)child, page, 1);
++    if (dst && count == 512) {
++        size_t index = (page - lx_lo) / FRAME_CHUNK;
++        if (!dest->low) dest->low = calloc(low_bands(), sizeof(*dest->low));
++        if (!dest->low) return 0;
++        if (!dest->low[index].entries) {
++            size_t i = 0;
++            while (i < count && (src[i] & FILE_PAGE) && (old[i] & 1)) ++i;
++            if (i == count) {
++                struct band_link *link = &snap_root_for(parent, 0)->low[index];
++                if (!link->refs) {
++                    link->refs = malloc(sizeof(*link->refs));
++                    if (!link->refs) return 0;
++                    *link->refs = 1;
++                }
++                ++*link->refs;
++                dest->low[index] = *link;
++                memcpy(dst, src, count * sizeof(*dst));
++                dest->low_count += count;
++                return count;
++            }
++        }
++    }
+     uintptr_t *out = low_slot(child, page, 1);
+     if (!dst || !out) return 0;
+     size_t n = 0;
