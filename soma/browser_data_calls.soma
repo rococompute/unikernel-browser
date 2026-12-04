@@ -1,25 +1,36 @@
 From Soma Require Import Native Handles.
+Import browser_limits.
 Import browser_credentials_native browser_memory_native browser_data_calls_native.
 Local Abbreviation get := Native.Call_callback.
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100,p at next level,right associativity).
-Definition handle fallback th nr := Native.Export (
-  regs <- get regs tt ;; let a := regs th in p <- get owner th ;; state <- get state tt ;;
-  read <- get (borrow limits limit) tt ;; write <- get (borrow _ unit) tt ;;
+Definition limits_for th a nr := (
+  p <- get owner th ;; state <- get state tt ;; read <- get (borrow limits limit) tt ;;
   update <- Native.lexical_callback3 (fun s lo hi => _ <- get set_soft (s,lo) ;; get set_hard (s,hi)) ;;
   cb1 <- get (borrow limits _) tt ;; cb2 <- get (borrow limit _) tt ;; cb3 <- get (borrow limit unit) tt ;;
   ids <- get ids tt ;; local_id <- get (borrow _ _) tt ;; limit <- get limit_call tt ;;
-  let limits := fun _ : unit => limit a (fun _ => local_id local (ids p)) (fun _ => state p)
-    (read soft) (read hard) (fun s lo hi => cb3 (cb2 (cb1 update s) lo) hi) nr in
-  map <- Native.New_callback (fun _ (_ : unit) =>
-    s <- Native.Invoke (fun _ => state p) Native.Return ;; vm <- get space s ;; lock <- get locked vm ;;
-    ranges <- get (borrow _ _) tt ;; insert <- get insert tt ;; cut <- get split tt ;; overlap <- get overlap tt ;;
-    remove <- get remove_views tt ;; forget <- get forget tt ;; run <- get transact tt ;;
-    Native.tail_invoke (fun _ => run insert cut overlap (fun _ => ranges spans vm)
-      (fun next => write set_spans (vm,next)) (fun _ => read soft s) (remove p) (forget p) lock p a nr (fun _ => fallback th nr))) ;;
-  invoke <- get (borrow unit _) tt ;; key <- get sharing tt ;; share <- get share tt ;; dispatch <- get dispatch tt ;;
-  let base := fun _ : unit => fallback th nr in
-  Native.tail_invoke (fun _ => dispatch nr a limits (invoke map) (fun _ => share key (Some p) base) base)).
+  Native.tail_invoke (fun _ => limit a (fun _ => local_id local (ids p)) (fun _ => state p)
+    (read soft) (read hard) (fun s lo hi => cb3 (cb2 (cb1 update s) lo) hi) nr)).
+Definition mapping_for th a nr base := (
+  p <- get owner th ;; state <- get state tt ;; s <- Native.Invoke (fun _ => state p) Native.Return ;;
+  vm <- get space s ;; lock <- get locked vm ;;
+  read <- get (borrow limits limit) tt ;; write <- get (borrow _ unit) tt ;;
+  ranges <- get (borrow _ _) tt ;; insert <- get insert tt ;; cut <- get split tt ;; overlap <- get overlap tt ;;
+  remove <- get remove_views tt ;; forget <- get forget tt ;; run <- get transact tt ;;
+  Native.tail_invoke (fun _ => run insert cut overlap (fun _ => ranges spans vm)
+    (fun next => write set_spans (vm,next)) (fun _ => read soft s) (remove p) (forget p) lock p a nr base)).
+Definition shared_for th base := (
+  p <- get owner th ;; key <- get sharing tt ;; share <- get share tt ;;
+  Native.tail_invoke (fun _ => share key (Some p) base)).
+Definition handle fallback th nr := Native.Export (
+  regs <- get regs tt ;;
+  let a := regs th in let base := fun _ : unit => fallback th nr in
+  match browser_limits.syscall nr a with
+  | browser_limits.LimitCall => limits_for th a nr
+  | browser_limits.Mapping => mapping_for th a nr base
+  | browser_limits.SharedClone => shared_for th base
+  | browser_limits.Base => Native.tail_invoke base
+  end).
 Definition main := handle.
 OCaml Native Assembly handle As "browser_data_handle".
 Verification Properties "" Invariants "" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

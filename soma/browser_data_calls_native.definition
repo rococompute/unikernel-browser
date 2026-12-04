@@ -33,5 +33,3 @@ OCaml Native External Value forget : proc -> word -> word -> unit := "Browser_sp
 OCaml Native External Value transact : change -> cut -> scan -> (unit -> ranges) -> (ranges -> unit) ->
   (unit -> limit) -> (word -> word -> unit) -> (word -> word -> unit) -> lock -> proc ->
   (word -> word) -> word -> (unit -> result) -> result := "Browser_spans.transaction".
-Local Abbreviation action := (unit -> result).
-OCaml Native External Value dispatch : word -> (word -> word) -> action -> action -> action -> action -> result := "Browser_limits.dispatch".
