@@ -89,6 +89,26 @@ def stage_shared_lookup(scratch):
     return module
 
 
+def stage_pressure_collection(scratch):
+    kernel = scratch / "lx/kernel.ml"
+    source = kernel.read_text()
+    marker = "if result > 0 then ignore (Shared_backings.sweep ());"
+    if source.count(marker) != 1:
+        raise ValueError("Cannot locate the wait-triggered backing sweep")
+    # This hook only runs when the registry is due for a sweep. A major
+    # collection makes unreachable weak references observable to that sweep.
+    hook = """if result > 0 then begin
+        let heap = (Gc.quick_stat ()).heap_words in
+        if heap >= 8388608 then begin
+          let started = Mirage_mtime.elapsed_ns () in
+          Gc.full_major ();
+          Printf.printf "HEAPGUARD %d %Ld\\n%!" heap (Int64.sub (Mirage_mtime.elapsed_ns ()) started)
+        end;
+        ignore (Shared_backings.sweep ())
+      end;"""
+    kernel.write_text(source.replace(marker, hook))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     placement = parser.add_mutually_exclusive_group()
@@ -100,7 +120,11 @@ def main():
                         help="look up a matching shared backing during unmap")
     parser.add_argument("--shared-lifetime", action="store_true",
                         help="experimentally reclaim expired shared-file backing")
+    parser.add_argument("--collect-under-pressure", action="store_true",
+                        help="collect the managed heap before due backing sweeps above 64 MiB")
     args = parser.parse_args()
+    if args.collect_under_pressure and not args.shared_lifetime:
+        parser.error("--collect-under-pressure requires --shared-lifetime")
     if args.recycled_fit and not args.shared_lifetime:
         parser.error("--recycled-fit requires --shared-lifetime")
     OUTPUT.mkdir(exist_ok=True)
@@ -130,6 +154,8 @@ def main():
             if args.shared_lifetime:
                 subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
                                 HERE / "shared-backing-experiment.patch"], cwd=scratch, check=True)
+            if args.collect_under_pressure:
+                stage_pressure_collection(scratch)
             if args.best_fit or args.recycled_fit:
                 paths.extend(stage_best_fit(scratch, args.recycled_fit))
             if args.shared_lookup:
@@ -149,6 +175,8 @@ def main():
                 variants.append("shared-lookup")
             if args.shared_lifetime:
                 variants.append("shared-lifetime")
+            if args.collect_under_pressure:
+                variants.append("pressure-collection")
             image = ("-".join(variants) or "agent") + ".hvt"
             shutil.copyfile(TREE / "_build/solo5/agent.hvt", OUTPUT / image)
 
