@@ -15,6 +15,19 @@ Each row gives the median of 24 timing runs and six separate footprint runs per 
 
 The optimized guest used the callback-bind lowering in Soma commit `33f66dd537`, regenerated Kykeon inputs, and locally prepared syscall services. Its kernel SHA-256 was `c3bdcf5383393aa15a0962ef4b0eef64595c7fc8c93938cfac57ecff93774c23`. The two batches ran separately. [Initial rewrite trials](soma-rewrite-performance.csv) and [optimized rewrite trials](soma-startup-remeasurement.csv).
 
+### Apple Container file-cache control
+
+Browser commit `9151605` and Soma’s callback-bind lowering were measured with the prepared sources from Kykeon `94bfa1e`. Each fresh VM received one vCPU and 4 GiB of configured memory. All six possible platform orders ran four times per workload for timing and once for peak footprint. All 180 launches passed. The Linux arms differed only in guest file preloading before the timer. Host file caches remained available in every arm.
+
+| Workload | Metric (median) | Kykeon/Solo5 | Fresh Apple Container | Preloaded Apple Container |
+|---|---|---:|---:|---:|
+| Headless JavaScript | Startup (ms) | 391.2 | 795.7 | 356.2 |
+| Headless JavaScript | Peak footprint (MiB) | 530.8 | 658.1 | 960.5 |
+| Verified Xvfb screenshot | Startup (ms) | 380.9 | 762.7 | 351.0 |
+| Verified Xvfb screenshot | Peak footprint (MiB) | 625.8 | 685.6 | 990.2 |
+
+Compared with fresh Linux, Solo5 saved 50.8% of elapsed time for headless JavaScript and 50.1% for screenshots. Compared with preloaded Linux, Solo5 took 9.8% and 8.5% longer, respectively. The preload increased the measured Linux VM-process lifetime peak by 302 MiB for JavaScript and 305 MiB for screenshots. The clock excludes VM boot and preload. Peak footprint includes both. Kernel SHA-256 was `683bb37e5d5ce9068ffd90be497687bfc7ee41c61d6c418d6f188ee043f7e858`. [Individual cache-control trials](soma-startup-cache-control.csv).
+
 ## Earlier measurements
 
 With the [shared font mapping fix](#shared-font-mapping), the verified screenshot was 2.65% slower and headless JavaScript was 3.50% slower than preloaded Apple Container. Peak VM-process footprints were 37.85% lower and 44.72% lower, respectively. These figures use the same median within-batch percentage comparison as the preceding release.
