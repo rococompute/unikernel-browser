@@ -1,0 +1,101 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -29,13 +29,18 @@
+     int all_recorded;
+ };
+
++struct low_band {
++    size_t refs;
++    uintptr_t entries[512];
++};
++
+ struct snap_root {
+     struct snap_root *next;
+     uintptr_t root;
+     struct snap_batch *holds;
+     /* Sparse bands of 512 pages preserve the initial backing on CoW faults.
+      * The holds above own the frames; the index has the same root lifetime. */
+-    uintptr_t **low;
++    struct low_band **low;
+     size_t low_count;
+     struct deferred_segment deferred[2];
+     unsigned deferred_count;
+@@ -244,9 +249,19 @@
+     if (!r->low && create) r->low = calloc(low_bands(), sizeof(*r->low));
+     if (!r->low) return NULL;
+     size_t n = (page - lx_lo) / 4096;
+-    uintptr_t **band = &r->low[n / 512];
+-    if (!*band && create) *band = calloc(512, sizeof(**band));
+-    return *band ? &(*band)[n % 512] : NULL;
++    struct low_band **slot = &r->low[n / 512];
++    struct low_band *band = *slot;
++    if (create && (!band || band->refs > 1)) {
++        struct low_band *copy = band ? malloc(sizeof(*copy)) : calloc(1, sizeof(*copy));
++        if (!copy) return NULL;
++        if (band) {
++            memcpy(copy->entries, band->entries, sizeof(copy->entries));
++            --band->refs;
++        }
++        copy->refs = 1;
++        *slot = band = copy;
++    }
++    return band ? &band->entries[n % 512] : NULL;
+ }
+
+ static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page, uintptr_t *record);
+@@ -289,7 +304,7 @@
+     if (!r || !r->low || start < lx_lo) return Val_int(0);
+     while (start < lx_hi) {
+         size_t n = (start - lx_lo) / 4096;
+-        uintptr_t *band = r->low[n / 512];
++        uintptr_t *band = r->low[n / 512] ? r->low[n / 512]->entries : NULL;
+         if (!band) { start += (512 - n % 512) * 4096; continue; }
+         if (!band[n % 512]) { start += 4096; continue; }
+         uintptr_t stop = recorded_stop(r, start);
+@@ -345,7 +360,10 @@
+         free(b);
+     }
+     if (r->low) {
+-        for (size_t i = 0; i < low_bands(); ++i) free(r->low[i]);
++        for (size_t i = 0; i < low_bands(); ++i) {
++            struct low_band *band = r->low[i];
++            if (band && --band->refs == 0) free(band);
++        }
+         free(r->low);
+     }
+     if (snap_cache == r) snap_cache = NULL;
+@@ -583,6 +601,8 @@
+
+ static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page, uintptr_t *record)
+ {
++    record = low_slot(root, page, 1);
++    if (!record) return 0;
+     uintptr_t offset = *record >> 1;
+     uintptr_t key = offset | 1;
+     struct snap_batch *holds = snap_hold_space(root);
+@@ -804,6 +824,25 @@
+     if (!src || !old || !(*src & FILE_PAGE) || !(*old & 1)) return 0;
+     size_t count = leaf_run(page, stop);
+     uint64_t *dst = pgt_slot((uint64_t *)child, page, 1);
++    /* A complete band of immutable file offsets has no per-frame holds.
++     * Keep private PTEs; detach the record array before its next write. */
++    if (dst && count == 512) {
++        size_t index = (page - lx_lo) / FRAME_CHUNK;
++        if (!dest->low) dest->low = calloc(low_bands(), sizeof(*dest->low));
++        if (!dest->low) return 0;
++        if (!dest->low[index]) {
++            size_t i = 0;
++            while (i < count && (src[i] & FILE_PAGE) && (old[i] & 1)) ++i;
++            if (i == count) {
++                struct low_band *band = snap_root_for(parent, 0)->low[index];
++                ++band->refs;
++                dest->low[index] = band;
++                memcpy(dst, src, count * sizeof(*dst));
++                dest->low_count += count;
++                return count;
++            }
++        }
++    }
+     uintptr_t *out = low_slot(child, page, 1);
+     if (!dst || !out) return 0;
+     size_t n = 0;

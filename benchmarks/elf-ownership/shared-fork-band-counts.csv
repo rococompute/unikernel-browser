@@ -1,0 +1,7 @@
+workload,vm,allocated_bands,shared_bands,detached_bands
+headless,0,1019,1439,8
+headless,1,1019,1439,8
+headless,2,1019,1439,8
+headful,0,713,794,4
+headful,1,712,794,4
+headful,2,712,794,4
