@@ -695,3 +695,19 @@ Changing only the length of a disk image reproduced the difference. Appending 20
 Solo5 runner commit `a6146fb` rounds only the host mapping length. The guest-visible disk capacity and bounds on block reads stay exact. A guest regression test checked the final byte, padding, out-of-range reads and read-only writes in whole-device and forced-extent modes. The previous runner failed the test. The release calculator and screenshot images already end on host page boundaries.
 
 On the affected disk, successive Chromium processes in the same VM delivered the calculated DOM in 321.2 and 318.2 ms with the fix, versus 413.9 and 400.1 ms with the previous runner. Peak footprint fell from 1,330.2 and 1,358.2 MiB to 788.2 and 794.8 MiB. Apple Container reached the DOM in 170.4 and 174.7 ms with peaks of 702.3 and 702.0 MiB. Times are VM means over launches 2–16. Each of the 96 launches verified 42 and successful exit. [Individual launches and VM footprints](block-view-fixed.csv).
+
+For the fresh-VM comparison, appending one 4 KiB sector to each release archive reproduced the partial-page case without changing either workload. The median of nine workload timings and three separate lifetime peak footprint runs per cell follows. [All 72 launches](block-view-launch.csv).
+
+| Workload | Previous Solo5 | Updated Solo5 | Preloaded Apple |
+| --- | ---: | ---: | ---: |
+| Calculated DOM | 483.90 ms / 896.7 MiB | 376.80 ms / 568.7 MiB | 342.50 ms / 962.0 MiB |
+| Verified frame | 444.30 ms / 953.6 MiB | 358.50 ms / 624.4 MiB | 334.50 ms / 991.0 MiB |
+
+On the already-aligned release disks, a separate run compared the updated Solo5 runner with fresh and preloaded Apple Container. Each cell gives the median of 12 workload timings and three separate VM lifetime peak footprint runs. All 90 launches passed on the M4 Pro with one vCPU and 4 GiB configured. Timings exclude VM boot and, for preloaded Apple, file preloading. [Individual measurements](block-view-confirm.csv).
+
+| Workload | Updated Solo5 | Fresh Apple | Preloaded Apple |
+| --- | ---: | ---: | ---: |
+| Calculated DOM | 375.85 ms / 566.5 MiB | 755.95 ms / 671.5 MiB | 325.90 ms / 962.0 MiB |
+| Verified frame | 394.75 ms / 629.5 MiB | 750.05 ms / 685.8 MiB | 327.35 ms / 989.5 MiB |
+
+The updated shipping runner also passed all eight Linux/Solo5 rendering compatibility cases across headless and headful modes and both viewport settings.
