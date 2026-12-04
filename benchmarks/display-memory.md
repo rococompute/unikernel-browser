@@ -39,6 +39,19 @@ A standard Soma verification, extraction and release kernel build included Kykeo
 
 The initial batch used 12 timings and three separate peak measurements per case. The screenshot repeat used 24 and six. A final two-way comparison rebuilt the previous archive policy with the same current Soma compiler and guest sources. The timestamp fix took 384.75 ms / 624.70 MiB versus 394.05 ms / 630.80 MiB for this control. The direction of the screenshot change varied between batches. The reason to retain this fix is that booting the same archive preserves its explicit directory modification times. [All 240 comparison launches](archive-directory-release.csv).
 
+### Helper startup and filesystem callback reuse
+
+The same static guest timer launched each helper with `--version` and waited for a successful exit. All 72 launches printed the expected version. Each entry is the median of 12 fresh guests with the headless launcher's display environment.
+
+| Executable | Solo5 release | Solo5 private backing | Preloaded Apple |
+|---|---:|---:|---:|
+| Chromium | 26.05 ms | 19.45 ms | 11.70 ms |
+| Crashpad handler | 2.30 ms | 1.60 ms | 0.40 ms |
+
+The standalone Crashpad launch cost 1.90 ms more on the release. An attempted full-browser control using `--disable-crashpad-for-testing` hit a file-descriptor ownership failure in preloaded Apple and timed out. Those measurements cannot isolate the handler's contribution to browser startup.
+
+Two verified Soma guest builds compared constructing VFS operation records on each call with sharing the immutable records. In eight guest launches per build, 8,192 reads took 9.79 versus 9.68 ms, and 8,192 file status queries took 25.38 versus 25.14 ms. The statistic takes the median of three timed repetitions after one warm-up per guest, then the median across guests. Across four instrumented browser runs per build, cumulative managed allocation through the primary browser’s exit was 1,285.3 versus 1,275.3 MiB. In 12 uninstrumented browser timings per build, headless startup took 399.15 versus 399.60 ms, and screenshot startup took 378.80 versus 377.90 ms. This experiment showed less work in the isolated filesystem operations and no clear browser startup gain. The release retains the existing Soma implementation. [Helper and filesystem measurements](helper-exec-vfs.csv).
+
 ## Earlier release comparison with an inherited headless display setting
 
 On December 4, a four-way run on an Apple M4 Pro compared the release at `be0bd04` and the private-backing branch at `2636dce` with fresh and preloaded Apple Container guests. Every launch started a new VM and browser profile. Each guest had one vCPU and 4 GiB configured and ran the same arm64 Chromium 156.0.8078.79 binary. Each workload used all 24 platform orders once for timing and six additional rounds for host memory measurements. All 240 launches passed.
