@@ -189,6 +189,18 @@ The calculator fixture recorded the navigation time origin and the page clock im
 
 The release reached navigation 40.11 ms later, then spent another 15.87 ms longer between the computed result and its observation at the pipe. After that observation Solo5 reached exit 21.16 ms sooner. The output interval includes Chromium's DOM dump and scheduling the pipe reader. Exec-to-origin uses the guest real-time clock alongside the web timestamp. The wrapper checked real-time against monotonic elapsed time in every trial, with less than 1 ms difference throughout. Phase medians are calculated independently. [Per-launch timestamps and intervals](dom-startup-phases.csv).
 
+In a separate 12-launch-per-platform series, a preload constructor recorded its timestamp before inspecting its own executable name and Chromium process-type argument. All 36 DOM launches reported a primary browser, two Crashpad handlers, two zygotes and one utility exec. Fork-only children do not run the loader constructor. Times are medians from the primary exec.
+
+| Milestone (ms) | Release | Private backing | Preloaded Apple |
+|---|---:|---:|---:|
+| Primary browser constructor | 25.71 | 18.48 | 10.05 |
+| First zygote constructor | 63.51 | 58.09 | 34.81 |
+| Second zygote constructor | 84.24 | 75.09 | 36.73 |
+| Utility constructor | 126.27 | 119.50 | 157.58 |
+| Navigation time origin | 336.66 | 326.88 | 291.19 |
+
+Private backing reached the utility constructor 38.08 ms earlier than Apple, yet reached navigation 35.69 ms later. That leaves a longer interval between these observed events on Solo5. The trace does not establish that the browser waits on the utility for that entire interval. [Process start observations](dom-process-starts.csv).
+
 ## Nonblocking epoll on the Soma guest
 
 At `15ce0ab`, a zero-timeout epoll wait removes closed watches and collects readiness immediately. Previously it also built a list of watched objects and consulted their timer deadlines even though the call would return immediately. Blocking waits still use the earliest timer deadline.
