@@ -1,0 +1,71 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -477,11 +477,13 @@
+ static void browser_drop_snapshot(uintptr_t root);
+ static void sync_snapshot_code(void);
+ static int browser_disk_fault(uintptr_t root, struct lx_ctx *ctx);
++static void count_root_groups(uint64_t *pgd);
+ value lx_space_free(value vpgd)
+ {
+     uint64_t *pgd = (uint64_t *)(uintptr_t)Long_val(vpgd);
+     if (cached_user_root && cached_user_root == (uintptr_t)pgd)
+         retire_user_asid();
++    count_root_groups(pgd);
+     browser_drop_snapshot((uintptr_t)pgd);
+     if (pgd)
+         pgt_free_level(pgd, 0);
+@@ -1942,3 +1944,54 @@
+         *(volatile unsigned long *)(vdso_frame + 4096) = browser_ticks() + browser_frequency() / 200;
+     }
+ }
++
++struct mapped_groups {
++    uint64_t leaves, group16, group512, offsets[512];
++};
++
++static int archive_group(uint64_t *table, int count, uintptr_t begin, uintptr_t end)
++{
++    uint64_t first = table[0], pa = first & PG_ADDR_MASK;
++    if ((first & (PG_EL0 | PG_RO | 3)) != (PG_EL0 | PG_RO | PG_PAGE) ||
++        pa < begin || pa >= end || (count != 512 && (pa & (count * 4096UL - 1))) ||
++        end - pa < count * 4096UL)
++        return 0;
++    for (int j = 1; j < count; j++)
++        if (table[j] != first + j * 4096UL) return 0;
++    return 1;
++}
++
++static void count_mapped_groups(uint64_t *table, int level, uintptr_t begin,
++                                uintptr_t end, struct mapped_groups *counts)
++{
++    if (level == 3) {
++        for (int i = 0; i < 512; i++)
++            counts->leaves += archive_group(table + i, 1, begin, end);
++        for (int i = 0; i < 512; i += 16)
++            counts->group16 += archive_group(table + i, 16, begin, end);
++        if (archive_group(table, 512, begin, end)) {
++            unsigned residue = ((table[0] & PG_ADDR_MASK) >> 12) & 511;
++            counts->offsets[residue]++;
++            if (!residue) counts->group512++;
++        }
++        return;
++    }
++    for (int i = 0; i < 512; i++) {
++        if ((table[i] & 3) == PG_TABLE)
++            count_mapped_groups((void *)(table[i] & PG_ADDR_MASK), level+1, begin, end, counts);
++    }
++}
++
++static void count_root_groups(uint64_t *pgd) {
++
++    const struct hvt_boot_info *boot = (const void *)HVT_AARCH64_BOOT_INFO;
++    const struct browser_boot_view *view = (const void *)boot;
++    if (pgd && (boot->host_features & HVT_FEATURE_BLOCK_VIEW)) {
++        struct mapped_groups counts = {0};
++        count_mapped_groups(pgd, 0, view->block_view_gpa,
++                            view->block_view_gpa + view->block_view_size, &counts);
++        for (int j=0;j<512;j++) if (counts.offsets[j]) printf("VIEWPHASE %d %llu\n", j,(unsigned long long)counts.offsets[j]);
++        printf("VIEWGROUP %llu %llu %llu\n", (unsigned long long)counts.leaves,
++               (unsigned long long)counts.group16, (unsigned long long)counts.group512);
++    }
++}
