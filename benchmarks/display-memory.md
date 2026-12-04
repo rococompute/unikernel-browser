@@ -108,6 +108,25 @@ Earlier aligned-archive comparisons measured a more consistent memory benefit th
 
 A host-only mapping replacement initially failed a full byte comparison and Chromium exited with status 132 before making a system call. Refreshing the HVF mapping fixed both failures. The [private-library probe](../scripts/test-private-library) compares all mapped libc bytes with file reads, passes bytes through a pipe, changes protection, checks parent and child private writes, and unmaps and replaces a page. The release and branch passed, including the branch’s forced block-extent fallback. An instrumented run observed 1,703,936 bytes rebound in the probe. The branch also passed all three runtime tests in each of the two block modes and all eight Linux/Solo5 display and headless compatibility cases.
 
+### Timing Chromium with the same executable in both guests
+
+The release and private-backing kernels each ran the same static arm64 [exec timer](exec-timer.c) as Apple Container. The timer measures Chromium from immediately before exec through process exit. The benchmark checked the DOM result of 42 and the exit status. In 24 timings per platform, the release took 399.4 ms, private backing took 395.5 ms, and preloaded Apple took 355.1 ms. Six separate peak-footprint trials per platform measured 528.7, 403.7 and 962.5 MiB respectively. The timing gap persisted when both guests used the same measurement boundaries.
+
+Three instrumented launches per workload on the private-backing kernel measured a median 40.2 ms preserving private pages across forks during headless startup and 33.0 ms through screenshot verification. Address-space setup took 2.7 and 2.3 ms respectively. These are cumulative guest times inside the named routines. They do not measure how long Linux spends doing equivalent work.
+
+Two alternatives compared contiguous runs of file-origin pages at fork before reusing immutable archive backing. Checking runs in the guest took 381.8 ms headless and 376.8 ms for screenshots, versus 379.0 and 373.5 ms with the existing private-backing kernel. Sending the larger checks to the host took 404.3 and 439.7 ms. Each median covers 24 timings. The guest comparisons preserved full-page byte equality checks.
+
+Another prototype saved contiguous runs of modified fork pages in a child-owned frame. Its two implementations used a guest memory copy or a macOS virtual-memory copy. The second variant refreshed both HVF mappings after the host copy. All four kernels tested with a two-generation private-write probe preserved each process’s expected bytes and the original file contents. The traced host-copy variants each copied 1,703,936 bytes during that probe.
+
+| Fork implementation | Headless time (ms) | Headless peak (MiB) | Screenshot time (ms) | Screenshot peak (MiB) |
+|---|---:|---:|---:|---:|
+| Current private-backing branch | 388.0 | 402.0 | 384.4 | 482.7 |
+| Grouped guest copies | 378.1 | 403.1 | 387.7 | 485.4 |
+| Grouped host copies | 390.7 | 352.2 | 548.2 | 452.0 |
+| Preloaded Apple | 354.3 | 960.0 | 357.8 | 990.3 |
+
+Capturing runs before checking for reusable archive pages increased successful host-copy calls from 64 to 615 on headless launches and from 48 to 461 on screenshot launches. This version took 418.9 and 412.2 ms with the host copy, versus 396.2 and 381.5 ms on the current private-backing branch in the same batch. Neither snapshot variant consistently reduced both time and memory across workloads. The release and private-backing branch retain their existing fork implementations. The CSV records 882 successful launches across the common-timer control, page comparisons, timing-only pilot and two grouped-copy comparisons. [Private-fork comparison trials](private-fork-comparison.csv).
+
 ## Nonblocking epoll on the Soma guest
 
 At `15ce0ab`, a zero-timeout epoll wait removes closed watches and collects readiness immediately. Previously it also built a list of watched objects and consulted their timer deadlines even though the call would return immediately. Blocking waits still use the earliest timer deadline.
