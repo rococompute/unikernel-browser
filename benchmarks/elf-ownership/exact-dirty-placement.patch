@@ -1,0 +1,34 @@
+--- a/allocator.soma
++++ b/allocator.soma
+@@ -115,9 +115,17 @@
+   let addr := PrimInt63.land (sub (add rs rl) size) (mask align) in
+   if le rs addr then Some addr else None.
+ Definition allocation align size xs :=
++  let rounded := round_up size in
++  let fix available items := match items with
++  | [] => None
++  | r :: rest => if dirty r && (eq (len r) rounded) &&
++    match fits align rounded (start r, len r) with Some _ => true | None => false end then Some r else available rest end in
++  match available xs with
++  | Some r => fits align rounded (start r, len r)
++  | None =>
+   fold_left (fun found run => match fits align (round_up size) run with
+                              | Some addr => Some addr | None => found end)
+-    (runs xs) None.
++    (runs xs) None end.
+ Definition is_free addr size xs :=
+   existsb (fun run => let '(s, n) := run in le s addr && le (add addr size) (add s n)) (runs xs).
+ Definition reserve_free_in lo hi xs :=
+--- a/allocator.exp
++++ b/allocator.exp
+@@ -173,3 +173,10 @@
+ Theorem rounding_overflow_rejected : forall xs,
+   reserve_at 0%uint63 4611686018427387903%uint63 4611686018427383809%uint63 0%uint63 xs = None.
+ Proof. reflexivity. Qed.
++
++Example recycled_placement : allocation 4096 4096 [Range 4096 4096 true; Range 32768 65536 false] = Some 4096%uint63.
++Proof. reflexivity. Qed.
++Example recycled_unaligned : allocation 16384 4096 [Range 4096 4096 true; Range 32768 65536 false] = Some 81920%uint63.
++Proof. reflexivity. Qed.
++Example recycled_adjacent_fallback : allocation 4096 8192 [Range 4096 4096 true; Range 8192 4096 false] = Some 4096%uint63.
++Proof. reflexivity. Qed.

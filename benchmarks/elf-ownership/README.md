@@ -958,3 +958,23 @@ The projections multiply per-page probe time by the observed new snapshot mappin
 With the shipping Soma kernel, a preloaded diagnostic library timestamped its constructor and a static parent timed exec through successful child exit. Across eight fresh VMs per workload and platform, the median from exec to that constructor during calculator startup was 25.12 ms on Solo5 and 9.68 ms on preloaded Apple Container. The full instrumented launch took 383.09 and 342.73 ms respectively. Printing the Chromium version took 24.56 and 9.64 ms to the constructor. The interval includes exec, dynamic linking and initialization up to the marker. [Per-launch intervals](current-constructor.csv)
 
 Building the guest's lx_stubs.c with Clang -mtune=apple-m4 preserved the target instruction set and changed the guest image digest. Rebuilding with the default -O2 reproduced the shipping image byte for byte. Headful median startup improved from 524.0 to 374.2 ms in the first batch and regressed from 367.8 to 433.4 ms in a randomized repeat. Headless moved from 362.6 to 367.8 ms, then from 369.8 to 368.9 ms. All 120 launches passed. The repeat included the preloaded Apple control at 346.0 ms headless and 346.3 ms headful. The release retains the generic compiler settings. [Native tuning trials](native-cpu-tuning.csv)
+
+### Reusing cleared guest memory across Chromium processes
+
+Rebuilding the ELF lifetime candidate on the current browser tree produced SHA-256 46345ca6c5e9129d255c199f91d94bc11e4e0b34b86220b513e5380e357ce929. All five fork, failed-exec and threaded controls passed. Two one-vCPU, 4 GiB VMs per platform each launched 16 calculators with fresh profiles and checked the DOM and exit status. Excluding launch one, the per-VM means were 343.8 and 343.9 ms on the ownership kernel and 213.8 and 214.9 ms on Apple Container. Host VM lifetime peaks were 1,021 and 1,018 MiB versus 705 and 704 MiB. [Launch measurements](current-image-reuse.csv)
+
+Two checked Soma placement alternatives first look for a released dirty interval that can satisfy the requested alignment. One requires an exact rounded size. The other accepts any fitting dirty interval. Both fall back to the original placement logic, including adjacent runs. Build them with `build-experiment.py --dirty-placement exact` or `--dirty-placement any`. Three rounds rotated the order of the original policy and both alternatives. Every VM completed 16 launches.
+
+| Policy | Median per-VM mean over launches 2–16, ms | Median VM lifetime peak, MiB |
+|---|---:|---:|
+| Original ownership allocator | 347.9 | 1,026.7 |
+| Exact dirty range | 362.3 | 1,043.4 |
+| Any fitting dirty range | 351.3 | 1,008.7 |
+
+In one additional instrumented VM per policy, the allocator's clearing callback submitted 22.46, 22.54 and 22.60 GiB respectively through the large-clear path, cumulatively across 16 launches. At 24 MHz, the measured time in small and large clears combined was 108, 108 and 115 ms respectively across all launches. Those times exclude subsequent accesses to the cleared pages. [Placement trials](dirty-placement-persistent.csv) and [clear counters](dirty-placement-clears.csv).
+
+The 256 KiB first-write snapshot prototype also ran with this ownership kernel. Two VMs per mode each completed 16 launches. Enabling snapshots increased the means for launches 2–16 from 363–368 to 380 ms and the VM lifetime peaks from 1,018–1,027 to 1,051–1,058 MiB. [Persistent write-watch trials](current-watch-persistent.csv)
+
+### Executing a replacement image from a worker thread
+
+A child process starts two pthreads and replaces itself from the leader, the worker, or whichever reaches exec first. The replacement reports PID and TID through a pipe inherited across exec. The parent requires exactly one report, its original child PID as both identifiers, and exit zero. On Apple Container all three modes passed eight rounds. Both the shipping and ELF ownership guests passed the leader and race modes but failed the forced-worker case on round one. The replacement exited zero and reported PID 3 with TID 4. This separates a thread identity defect common to both guest images from the second-launch allocation failure. [Probe](exec-winner.c) and [results](exec-winner.csv).

@@ -18,11 +18,11 @@ TOOL = os.environ.get("SOMA", str(ROOT.parent / "soma/_build/install/default/bin
 OPAM = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
 
 
-def stage_best_fit(scratch, recycled, streaming):
+def stage_placement(scratch, recycled, streaming, policy_patch):
     kykeon = Path(os.environ.get("KYKEON", ROOT.parent / "kykeon"))
     for name in ("allocator.soma", "allocator.exp"):
         shutil.copyfile(kykeon / "soma" / name, scratch / name)
-    subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", HERE / "best-fit.patch"],
+    subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", HERE / policy_patch],
                    cwd=scratch, check=True)
     if streaming:
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", HERE / "stream-fit.patch"],
@@ -173,6 +173,8 @@ def stage_indexed_wait(scratch):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     placement = parser.add_mutually_exclusive_group()
+    placement.add_argument("--dirty-placement", choices=("exact", "any"),
+                           help="try a matching recycled range before ordinary placement")
     placement.add_argument("--best-fit", action="store_true",
                         help="select the smallest fitting free run in the Soma allocator")
     placement.add_argument("--stream-fit", action="store_true",
@@ -240,8 +242,10 @@ def main():
                 paths.append(stubs)
                 subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
                                 HERE / "idle-discard-guest.patch"], cwd=scratch, check=True)
-            if args.best_fit or args.recycled_fit or args.stream_fit:
-                paths.extend(stage_best_fit(scratch, args.recycled_fit, args.stream_fit))
+            if args.best_fit or args.recycled_fit or args.stream_fit or args.dirty_placement:
+                policy_patch = {"exact": "exact-dirty-placement.patch", "any": "dirty-placement.patch",
+                                None: "best-fit.patch"}[args.dirty_placement]
+                paths.extend(stage_placement(scratch, args.recycled_fit, args.stream_fit, policy_patch))
             if args.reuse_merge:
                 allocator = stage_reuse_merge(scratch)
                 if allocator not in paths:
@@ -264,6 +268,8 @@ def main():
             subprocess.run([*OPAM, "dune", "build", "--root", ".", "--profile", "release",
                             "_build/solo5/agent.hvt"], cwd=TREE, check=True)
             variants = []
+            if args.dirty_placement:
+                variants.append("dirty-placement-" + args.dirty_placement)
             if args.best_fit:
                 variants.append("best-fit")
             if args.stream_fit:

@@ -1,0 +1,10 @@
+platform,mode,exit,completed,success,detail
+apple,leader,0,8,True,
+release,leader,0,8,True,
+ownership,leader,0,8,True,
+apple,worker,0,8,True,
+release,worker,4,0,False,winner check failed round=0 status=0 bytes=12 extra=0 child=3 pid=3 tid=4 worker=1
+ownership,worker,4,0,False,winner check failed round=0 status=0 bytes=12 extra=0 child=3 pid=3 tid=4 worker=1
+apple,race,0,8,True,
+release,race,0,8,True,
+ownership,race,0,8,True,
