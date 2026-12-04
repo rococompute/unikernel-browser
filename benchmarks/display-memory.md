@@ -1609,3 +1609,16 @@ On the M4 Pro, two modes of the same Solo5 runner executed the shipping guest at
 The headful difference reversed on repetition. The shipping runner retains its default priority. [Individual startup trials](host-qos-startup.csv)
 
 A separate instrumented runner counted hypercalls and timed their handlers over five full VM lifetimes per workload. Median wall-clock reads numbered 2,266 headless and 2,426 headful. In three more VMs per platform, a static arm64 probe issued 32,768 direct syscalls per clock. Median Solo5 monotonic, realtime and gettimeofday costs were 883, 1,620 and 1,657 ns per call. Linux in Apple Container took 138, 138 and 128 ns. Multiplying the measured per-call difference by the browser count puts the wall-clock syscall gap on the order of 3–4 ms, subject to differences between the probe and the browser. Host poll handlers accumulated about 14 ms per VM including time waiting for events. [Hypercall counts](host-hypercall-counts.csv), [clock probe](host-clock-cost.c) and [per-VM timings](host-clock-cost.csv).
+
+### Headless startup by workload on the readiness release
+
+Both platforms launched the same arm64 Chromium under the static exec timer with one vCPU and 4 GiB in each new VM. The timer starts immediately before Chromium exec and stops after the child exits. Each workload had eight timing trials and two separate macOS VM-process peak measurements per platform. The Apple guest read the browser and libraries into cache before timing. The release Solo5 guest used its read-only archive. Each invocation checked its expected output and exit status.
+
+| Workload | Solo5 (ms) | Preloaded Apple (ms) | Solo5 / Apple peak (MiB) |
+|---|---:|---:|---:|
+| Print version | 25.80 | 10.30 | 153.0 / 838.1 |
+| Dump empty DOM from about:blank | 356.45 | 309.55 | 569.9 / 962.9 |
+| Render JavaScript calculator and dump DOM | 365.25 | 312.10 | 570.0 / 963.3 |
+| Same calculator with first-run and default-browser checks suppressed | 365.75 | 312.70 | 571.0 / 964.5 |
+
+The empty page already showed 46.90 ms of the 53.15 ms calculator gap. Printing the version alone showed a 15.50 ms gap. These are differences between independent workload medians. They include Chromium shutdown and do not time individual browser phases. Adding `--no-first-run --no-default-browser-check` did not reduce median startup on either platform. All 80 launches passed, including the first Solo5 version and first-run-check trials at 199 and 976 ms respectively. [Per-launch data](headless-startup-workloads.csv)
