@@ -1,0 +1,53 @@
+--- a/soma/browser_entry.soma
++++ b/soma/browser_entry.soma
+@@ -32,6 +32,7 @@
+   proc_fd <- get proc_fd_path tt ;; paths <- get paths tt ;; cb1 <- get (borrow (unit -> string) _) tt ;;
+   cb2 <- get (borrow (unit -> string) _) tt ;; cb3 <- get (borrow (unit -> option string) result) tt ;;
+   Native.New_callback2 (fun _ (th : thread) (nr : word) =>
++  if orb (PrimInt63.eqb nr 113) (PrimInt63.eqb nr 169) then Native.tail_invoke (fun _ => fallback th nr) else
+   if PrimInt63.eqb nr 178 then
+     p <- get process_of th ;; member_ns <- Native.Invoke (fun _ => find p) Native.Return ;;
+     match member_ns with Some _ => Native.Promise_return (tid th)
+--- a/soma/browser_namespace.soma
++++ b/soma/browser_namespace.soma
+@@ -638,5 +638,5 @@
+ Definition main := (map_permitted, capset_permitted, field, open_path, mapping_line, run_capability, descriptor_delegates, delegates_entry, delegates_member, entry_route, member_route, route_member, with_paths, serve_entry, serve_member).
+
+ Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
+-  Invariants "rooted_exec_denied; unknown_prctl_denied; gettid_entry_uses_membership; gettid_ignores_descriptors; member_gettid_reads_local_tid"
++  Invariants "rooted_exec_denied; unknown_prctl_denied; gettid_entry_uses_membership; gettid_ignores_descriptors; member_gettid_reads_local_tid; clock_gettime_entry_uses_membership; clock_gettime_delegates; clock_gettime_member_delegates; gettimeofday_entry_uses_membership; gettimeofday_delegates; gettimeofday_member_delegates"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/soma/browser_namespace.exp
++++ b/soma/browser_namespace.exp
+@@ -51,3 +51,31 @@
+   member_route ops 178%uint63 = GetTid.
+ Proof. intros ops H. change ((if base_allowed ops tt then MemberBase else GetTid) = GetTid).
+   now rewrite H. Qed.
++
++Theorem clock_gettime_entry_uses_membership : forall a member rooted limit raw normalized path parent held cow exe clone,
++  entry_route 113%uint63 a member rooted limit raw normalized path parent held cow exe clone =
++    if member then MemberCall else BaseCall.
++Proof. intros. destruct member, rooted; reflexivity. Qed.
++
++Theorem clock_gettime_delegates : forall a kind dir readable,
++  delegates 113%uint63 a kind dir readable = true.
++Proof. reflexivity. Qed.
++
++Theorem clock_gettime_member_delegates : forall ops, base_allowed ops tt = true ->
++  member_route ops 113%uint63 = MemberBase.
++Proof. intros ops H. change ((if base_allowed ops tt then MemberBase else member_error 1%uint63) = MemberBase).
++  now rewrite H. Qed.
++
++Theorem gettimeofday_entry_uses_membership : forall a member rooted limit raw normalized path parent held cow exe clone,
++  entry_route 169%uint63 a member rooted limit raw normalized path parent held cow exe clone =
++    if member then MemberCall else BaseCall.
++Proof. intros. destruct member, rooted; reflexivity. Qed.
++
++Theorem gettimeofday_delegates : forall a kind dir readable,
++  delegates 169%uint63 a kind dir readable = true.
++Proof. reflexivity. Qed.
++
++Theorem gettimeofday_member_delegates : forall ops, base_allowed ops tt = true ->
++  member_route ops 169%uint63 = MemberBase.
++Proof. intros ops H. change ((if base_allowed ops tt then MemberBase else member_error 1%uint63) = MemberBase).
++  now rewrite H. Qed.
