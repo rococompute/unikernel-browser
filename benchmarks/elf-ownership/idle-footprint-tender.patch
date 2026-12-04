@@ -1,0 +1,42 @@
+--- a/tenders/hvt/hvt_core.c
++++ b/tenders/hvt/hvt_core.c
+@@ -139,4 +139,33 @@
+ }
+
++#include <libproc.h>
++static void count_backing_pages(struct hvt *hvt, unsigned launch) {
++    (void)hvt;
++    struct rusage_info_v4 ru;
++    if (proc_pid_rusage(getpid(), RUSAGE_INFO_V4,(rusage_info_t *)&ru)) err(1,"rusage");
++    fprintf(stderr, "IDLEMEM %u %llu %llu\n", launch,(unsigned long long)ru.ri_phys_footprint,(unsigned long long)ru.ri_lifetime_max_phys_footprint);
++}
++
++static void observe_console(struct hvt *hvt, const char *data, size_t len)
++{
++    static char prefix[32];
++    static size_t used;
++    for (size_t i = 0; i < len; ++i) {
++        if (data[i] == '\n') {
++            if (used < sizeof(prefix)) {
++                prefix[used] = 0;
++                unsigned n;
++                char trailing;
++                if (!strncmp(prefix, "REST ", 5) &&
++                    sscanf(prefix + 5, "%u %c", &n, &trailing) == 1)
++                    count_backing_pages(hvt, n);
++            }
++            used = 0;
++        } else if (used < sizeof(prefix)) {
++            prefix[used++] = data[i];
++        }
++    }
++}
++
+ static void hypercall_puts(struct hvt *hvt, hvt_gpa_t gpa)
+ {
+@@ -144,4 +173,5 @@
+         HVT_CHECKED_GPA_P(hvt, gpa, sizeof(struct hvt_hc_puts));
+     int rc = write(1, HVT_CHECKED_GPA_P(hvt, p->data, p->len), p->len);
++    observe_console(hvt, HVT_CHECKED_GPA_P(hvt, p->data, p->len), p->len);
+     assert(rc >= 0);
+ }

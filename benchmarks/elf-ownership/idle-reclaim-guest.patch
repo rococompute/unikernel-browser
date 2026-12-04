@@ -1,0 +1,29 @@
+--- a/lx/kernel.ml
++++ b/lx/kernel.ml
+@@ -35448,4 +35448,26 @@
+   end else dispatch_before_shared_tracking th nr
+
++let reclaim_at launch enabled =
++  Printf.printf "REST %d\n%!" (2*launch);
++  let bytes = ref 0 and extents = ref 0 in
++  let started = Mirage_mtime.elapsed_ns () in
++  if enabled then List.iter (fun (r:Mem.range) ->
++    let lo = (r.start + 16383) land (-16384) in
++    let hi = (r.start + r.len) land (-16384) in
++    if r.dirty && hi-lo >= 262144 then begin
++      Guest.raw_memset lo 0 (hi-lo);
++      bytes := !bytes + hi-lo;
++      incr extents
++    end) !(Mem.free);
++  let elapsed = Int64.sub (Mirage_mtime.elapsed_ns ()) started in
++  Printf.printf "RECLAIM %d %d %d %Ld\nREST %d\n%!" launch !extents !bytes elapsed (2*launch+1)
++let prior_syscall = syscall
++let syscall th nr =
++  if nr = 172 && reg th 0 = 0x451fcab then begin
++    if reg th 1 = 49 && reg th 2 = 1 then reclaim_at 48 (reg th 3 = 1);
++    if reg th 1 = 64 && reg th 2 = 0 then reclaim_at 64 (reg th 3 = 1)
++  end;
++  prior_syscall th nr
++
+ let (runtime_config, (runtime_effects, (run, spawn_thread))) =
+   let module Checked : sig
