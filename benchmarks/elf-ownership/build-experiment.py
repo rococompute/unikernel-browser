@@ -116,7 +116,7 @@ def stage_shared_lookup(scratch):
     return module
 
 
-def stage_pressure_collection(scratch):
+def stage_pressure_collection(scratch, on_growth):
     kernel = scratch / "lx/kernel.ml"
     source = kernel.read_text()
     marker = "if result > 0 then ignore (Shared_backings.sweep ());"
@@ -124,9 +124,20 @@ def stage_pressure_collection(scratch):
         raise ValueError("Cannot locate the wait-triggered backing sweep")
     # This hook only runs when the registry is due for a sweep. A major
     # collection makes unreachable weak references observable to that sweep.
+    if on_growth:
+        anchor = "let dispatch_before_shared_tracking = syscall"
+        if source.count(anchor) != 1:
+            raise ValueError("Cannot locate the shared backing dispatcher")
+        source = source.replace(anchor, "let next_heap_check = ref 0\n" + anchor)
+        # An arm64 OCaml heap word is eight bytes. Start at 192 MiB, then
+        # require another 32 MiB of heap growth before the next collection.
+        trigger = ("if heap >= 25165824 && heap >= !next_heap_check then begin\n"
+                   "          next_heap_check := heap + 4194304;")
+    else:
+        trigger = "if heap >= 8388608 then begin"
     hook = """if result > 0 then begin
         let heap = (Gc.quick_stat ()).heap_words in
-        if heap >= 8388608 then begin
+        """ + trigger + """
           let started = Mirage_mtime.elapsed_ns () in
           Gc.full_major ();
           Printf.printf "HEAPGUARD %d %Ld\\n%!" heap (Int64.sub (Mirage_mtime.elapsed_ns ()) started)
@@ -149,9 +160,14 @@ def main():
                         help="look up a matching shared backing during unmap")
     parser.add_argument("--shared-lifetime", action="store_true",
                         help="experimentally reclaim expired shared-file backing")
-    parser.add_argument("--collect-under-pressure", action="store_true",
+    collection = parser.add_mutually_exclusive_group()
+    collection.add_argument("--collect-under-pressure", action="store_true",
                         help="collect the managed heap before due backing sweeps above 64 MiB")
+    collection.add_argument("--collect-on-heap-growth", action="store_true",
+                            help="collect on due sweeps at 192 MiB and each additional 32 MiB of heap")
     args = parser.parse_args()
+    if args.collect_on_heap_growth and not args.shared_lifetime:
+        parser.error("--collect-on-heap-growth requires --shared-lifetime")
     if args.collect_under_pressure and not args.shared_lifetime:
         parser.error("--collect-under-pressure requires --shared-lifetime")
     if args.recycled_fit and not args.shared_lifetime:
@@ -183,8 +199,8 @@ def main():
             if args.shared_lifetime:
                 subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
                                 HERE / "shared-backing-experiment.patch"], cwd=scratch, check=True)
-            if args.collect_under_pressure:
-                stage_pressure_collection(scratch)
+            if args.collect_under_pressure or args.collect_on_heap_growth:
+                stage_pressure_collection(scratch, args.collect_on_heap_growth)
             if args.best_fit or args.recycled_fit:
                 paths.extend(stage_best_fit(scratch, args.recycled_fit))
             if args.reuse_merge:
@@ -212,6 +228,8 @@ def main():
                 variants.append("shared-lifetime")
             if args.collect_under_pressure:
                 variants.append("pressure-collection")
+            if args.collect_on_heap_growth:
+                variants.append("heap-growth")
             image = ("-".join(variants) or "agent") + ".hvt"
             shutil.copyfile(TREE / "_build/solo5/agent.hvt", OUTPUT / image)
 
