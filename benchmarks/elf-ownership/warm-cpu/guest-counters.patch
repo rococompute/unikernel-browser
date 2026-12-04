@@ -1,0 +1,71 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -554,4 +554,38 @@
+ }
+
++struct profile_message {uint64_t op,ins,cycles,v[12];};
++struct profile_sample {uint64_t ins,cycles;};
++static int measuring,previous;
++static unsigned shift;static uint32_t rng=975310857;
++static uint64_t entries,picked,kpicked,user_i,user_c,kernel_i,kernel_c,tax;
++static struct profile_sample prior,begin;
++static unsigned last_kind;
++static struct {uint64_t samples,ins,cycles;} by_call[520];
++static struct profile_sample counters(void)
++{
++    struct profile_message msg={0};
++    hvt_do_hypercall(12,&msg);
++    return (struct profile_sample){msg.ins,msg.cycles};
++}
++static void profile_marker(struct lx_ctx *ctx)
++{
++    if(ctx->x[0]==1) {
++        struct profile_message msg={.op=1}; hvt_do_hypercall(12,&msg);shift=msg.ins;
++        measuring=1;previous=0;entries=picked=kpicked=user_i=user_c=kernel_i=kernel_c=tax=0;
++        for(unsigned j=0;j<16;j++){
++            struct profile_sample a=counters(),z=counters();tax+=z.ins-a.ins;
++        }
++        memset(by_call,0,sizeof(by_call));
++        begin=counters();return;
++    }
++    if(!measuring)return;
++    struct profile_sample end=counters();
++    struct profile_message msg={.op=2,.v={ctx->x[1],ctx->x[2],entries,picked,kpicked,user_i,user_c,kernel_i,kernel_c,end.ins-begin.ins,end.cycles-begin.cycles,tax/16}};
++    measuring=previous=0;hvt_do_hypercall(12,&msg);
++    if(ctx->x[1]==3) for(unsigned j=0;j<520;j++)if(by_call[j].samples) {
++        struct profile_message row={.op=3,.v={ctx->x[1],ctx->x[2],j,by_call[j].samples,by_call[j].ins,by_call[j].cycles}};
++        hvt_do_hypercall(12,&row);
++    }
++}
+ /* Run the guest on page table [ttbr] (0: solo5's identity map). */
+ value lx_enter_space(value c, value vttbr)
+@@ -586,5 +620,29 @@
+        on an invalid file-backed leaf may resume here. */
+     for (;;) {
++        int sample=0;
++        struct profile_sample from={0};
++        if(measuring) {
++            ++entries;
++            rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;
++            sample=(rng & ((1U<<shift)-1))==0;
++            if(previous || sample)from=counters();
++            if(previous){++kpicked;by_call[last_kind].samples++;
++                by_call[last_kind].ins+=from.ins-prior.ins;
++                by_call[last_kind].cycles+=from.cycles-prior.cycles;
++                kernel_i+=from.ins-prior.ins;kernel_c+=from.cycles-prior.cycles;}
++            previous=0;
++        }
+         lx_enter_asm(context);
++        if(sample){
++            prior=counters();
++            unsigned ec=context->esr>>26;
++            last_kind=ec==0x15 && context->x[8]<512 ? (unsigned)context->x[8] :
++                ec==0x24 ? 513 : ec==0x20 ? 514 : ec==0x15 ? 515 : 516;
++            ++picked;user_i+=prior.ins-from.ins;user_c+=prior.cycles-from.cycles;previous=1;
++        }
++        if(context->x[8]==0x7e31 && (context->esr>>26)==0x15) {
++            const struct hvt_boot_info *boot=(const void *)HVT_AARCH64_BOOT_INFO;
++            if(boot->host_features & (1U<<28)) profile_marker(context);
++        }
+         if ((context->pstate & 0x1f) || !browser_disk_fault(t, context)) break;
+         sync_snapshot_code();

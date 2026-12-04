@@ -1,0 +1,56 @@
+--- a/include/hvt_abi.h
++++ b/include/hvt_abi.h
+@@ -266,4 +266,5 @@
+     HVT_HYPERCALL_USER_MEMORY_ZERO,
+     HVT_HYPERCALL_BLOCK_EXTENT,
++    HVT_HYPERCALL_PROFILE,
+     HVT_HYPERCALL_MAX
+ };
+--- a/tenders/hvt/hvt_boot_info.c
++++ b/tenders/hvt/hvt_boot_info.c
+@@ -114,4 +114,5 @@
+ #endif
+
++    if (hvt_core_hypercalls[HVT_HYPERCALL_PROFILE]) bi->host_features |= 1U << 28;
+     if (hvt_core_hypercalls[HVT_HYPERCALL_USER_MEMORY_ZERO] != NULL)
+         bi->host_features |= HVT_FEATURE_USER_MEMORY_ZERO;
+--- a/tenders/hvt/hvt_core.c
++++ b/tenders/hvt/hvt_core.c
+@@ -128,4 +128,26 @@
+ }
+
++#include <libproc.h>
++#include <sys/resource.h>
++struct profile_message { uint64_t op,ins,cycles,v[12]; };
++static unsigned profile_shift;
++static void profile_call(struct hvt *h,hvt_gpa_t gpa)
++{
++    struct profile_message *q=HVT_CHECKED_GPA_P(h,gpa,sizeof(*q));
++    if(q->op==3) {
++        fprintf(stderr,"CALLGROUP %llu %llu %llu %llu %llu %llu\n",q->v[0],q->v[1],q->v[2],q->v[3],q->v[4],q->v[5]);
++        return;
++    }
++    if(q->op==2) {
++        fprintf(stderr,"SPLIT");
++        for(unsigned j=0;j<12;j++)fprintf(stderr," %llu",q->v[j]);
++        fputc('\n',stderr);
++        return;
++    }
++    if(q->op==1){q->ins=profile_shift;return;}
++    struct rusage_info_v4 r;
++    if(proc_pid_rusage(getpid(),RUSAGE_INFO_V4,(rusage_info_t *)&r))err(1,"profile rusage");
++    q->ins=r.ri_instructions;q->cycles=r.ri_cycles;
++}
+ static void hypercall_walltime(struct hvt *hvt, hvt_gpa_t gpa)
+ {
+@@ -396,4 +418,10 @@
+ #if defined(__APPLE__) && defined(MADV_ZERO)
+     user_memory_manifest = mft;
++    const char *profile=getenv("HVT_COUNT_SPLIT");
++    if(profile) {
++        profile_shift=(unsigned)atoi(profile);
++        if(profile_shift>10)errx(1,"invalid sample shift");
++        assert(hvt_core_register_hypercall(HVT_HYPERCALL_PROFILE,profile_call)==0);
++    }
+     host_page_size = (size_t)getpagesize();
+     assert(hvt_core_register_hypercall(HVT_HYPERCALL_USER_MEMORY_ZERO,
