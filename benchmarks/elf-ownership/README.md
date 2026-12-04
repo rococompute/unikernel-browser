@@ -665,3 +665,10 @@ Timing just the syscall handler for the matching mmap, mprotect and munmap signa
 OCaml Memprof sampled guest managed allocations between command execution and exit at one sample per 20,000 allocated words. The three headless runs produced 7,741–7,829 samples. The most frequent top frame, kernel_events.sample, accounted for about 3% of samples in each. The headful command included capture and teardown, with greater variability. [Sampled words by launch and top frame](browser-allocation-samples.csv).
 
 An [experimental Soma change](readiness-sample-direct.patch) evaluated the registration mask, object and readiness directly. All 72 browser trials passed. Across nine timing runs per cell, headless startup went from 360.6 to 362.1 ms and headful startup from 351.4 to 352.8 ms. Across three separate footprint runs per cell, headless peak went from 568.8 to 567.5 MiB and headful peak from 645.9 to 655.5 MiB. The shipping implementation was retained. [Per-VM results](readiness-sample-startup.csv).
+
+A separate release confirmation rotated Solo5, fresh Apple Container and preloaded Apple Container across 90 successful launches on the M4 Pro. Each cell reports the median of 12 guest workload timings and three separate host VM lifetime peak footprint measurements. All VMs had one vCPU and 4 GiB configured. Apple preloading read the dependency files before the timer started. Timing starts inside the VM and excludes VM boot. [Individual measurements](stack-release-confirmation.csv).
+
+| Workload | Solo5 | Fresh Apple Container | Preloaded Apple Container |
+| --- | ---: | ---: | ---: |
+| Headless JavaScript DOM | 364.35 ms / 568.8 MiB | 724.25 ms / 671.4 MiB | 317.85 ms / 961.4 MiB |
+| Headful verified frame | 345.45 ms / 614.2 MiB | 690.55 ms / 686.3 MiB | 316.25 ms / 990.0 MiB |
