@@ -51,6 +51,25 @@ Across three headless and three screenshot launches, a guest probe walked each o
 
 At least 2,992 of 3,085 pages (97.0%) differed in every observation. A fork-time comparison cannot distinguish an untouched page from one rewritten with its original contents. The small number of equal pages limits the immutable backing the guest could retain here after relocation. By contrast, the archive trace showed that the guest copied the complete 1,716,616-byte libc image six times for JavaScript and twelve times for the screenshot, with an additional 20 KiB copy per load. All six launches passed. [Per-fork observations](chromium-writable-fork-pages.csv).
 
+### Copying repeated shared-library loads
+
+Using the archive-read trace, six launches intersected every recorded copy with the complete 4 KiB pages of nonwritable ELF load segments in shared-library files. Headless startup copied 123.71 MiB covering 29.71 MiB of distinct file pages in 78 libraries. The screenshot copied 147.59 MiB covering 32.73 MiB in 88 libraries. These numbers describe file bytes read by the guest. Each process can still apply different mappings and permissions. [Counts by library and trial](library-segment-reads.csv).
+
+A prototype sent archive reads of at least 128 KiB into low physical guest memory through the existing host block-read operation. The host used either its libc copy or the experimental macOS copy-on-write operation for matching 16 KiB source and destination alignment. The aligned archive kept every original member’s contents, type, permissions, owner and link target; padding members aligned file contents. Each row below gives the median of 24 timing and six separate peak-footprint trials for the same release workloads.
+
+| Archive | Copy path | JavaScript (ms / MiB) | Screenshot (ms / MiB) |
+|---|---|---:|---:|
+| Original, first batch | Guest release | 378.1 / 530.1 | 370.7 / 627.2 |
+| Original, first batch | Host libc | 382.7 / 693.1 | 368.7 / 779.3 |
+| Original, first batch | Host with copy-on-write | 382.0 / 691.2 | 367.2 / 797.9 |
+| First batch | Preloaded Apple | 340.5 / 960.0 | 332.2 / 990.8 |
+| Original, second batch | Guest release | 377.2 / 530.9 | 386.4 / 628.6 |
+| Aligned, second batch | Guest release | 372.9 / 524.7 | 387.9 / 625.0 |
+| Aligned, second batch | Host with copy-on-write | 385.0 / 503.7 | 380.9 / 571.8 |
+| Second batch | Preloaded Apple | 341.1 / 960.4 | 330.8 / 989.9 |
+
+Separate host diagnostics recorded successful macOS copy-on-write calls for 183.8 MiB headless and 210.8 MiB headful on the aligned archive. With the original layout they covered only 1.4 and 8.4 MiB. Alignment reduced the footprint of the host-copy prototype substantially. Against the guest path on the same aligned archive it saved 53.2 MiB and 7.0 ms on the screenshot, but added 12.1 ms on JavaScript. All 552 browser comparison launches and eight host diagnostics passed. [Host copy trials](host-archive-copy.csv).
+
 ## Nonblocking epoll on the Soma guest
 
 At `15ce0ab`, a zero-timeout epoll wait removes closed watches and collects readiness immediately. Previously it also built a list of watched objects and consulted their timer deadlines even though the call would return immediately. Blocking waits still use the earliest timer deadline.
