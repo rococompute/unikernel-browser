@@ -1,0 +1,5 @@
+platform,vm,discarded_ranges,discarded_bytes,maintenance_ns,queried_ranges,declined_ranges,declined_bytes
+old,0,778,5871714304,14388750,,,
+old,1,814,5865062400,14738959,,,
+updated,0,804,5856935936,14610667,804,0,0
+updated,1,781,5868568576,14599957,781,0,0
