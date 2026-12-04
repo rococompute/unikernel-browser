@@ -1,0 +1,51 @@
+--- a/kernel_events.soma
++++ b/kernel_events.soma
+@@ -55,2 +55,3 @@
+ | Events_timer_fold(objects:list O)(deadline:PrimInt63.int)(continue:PrimInt63.int->event_action A)
++| Events_filter_live(table:H)(continue:event_action A)
+ | Events_filter(table:H)(keep:E->event_action bool)(continue:event_action A)
+@@ -77,2 +78,3 @@
+ Arguments Events_counter_set {A} counter value continue. Arguments Events_iter {A} table body continue. Arguments Events_timer_fold {A} objects deadline continue.
++Arguments Events_filter_live {A} table continue.
+ Arguments Events_filter {A} table keep continue. Arguments Events_objects {A} table continue. Arguments Events_refs {A} object continue.
+@@ -170,4 +172,2 @@
+ Definition epoll_timed table address maximum timeout :=
+-  let live := fun entry => Events_entry_object entry (fun object =>
+-    Events_refs object (fun refs => Events_done (lt zero refs))) in
+   let timed := fun duration => Events_objects table (fun objects =>
+@@ -179,3 +179,3 @@
+     end) in
+-  Events_filter table live
++  Events_filter_live table
+     (match timeout with
+@@ -219,2 +219,3 @@
+ Arguments Events_iter {P O H E C M A} table body continue. Arguments Events_timer_fold {P O H E C M A} objects deadline continue.
++Arguments Events_filter_live {P O H E C M A} table continue.
+ Arguments Events_filter {P O H E C M A} table keep continue. Arguments Events_objects {P O H E C M A} table continue. Arguments Events_refs {P O H E C M A} object continue.
+@@ -371,2 +372,9 @@
+    (fun callback=>native_invoke action(fun _=>NativeBindings.iter ops table callback)(fun _=>Native.Return(Native.Continue next)))
++ |Events_filter_live table next =>
++   callback <- Native.New_callback (fun _ entry =>
++     target <-! NativeBindings.entry_object ops entry ;;
++     references <-! NativeBindings.refs ops target ;;
++     Native.Return (lt zero references)) ;;
++   native_invoke action (fun _ => NativeBindings.filter ops table callback)
++     (fun _ => Native.Return (Native.Continue next))
+  |Events_filter table keep next=>Native.Bind
+--- a/kernel_events.exp
++++ b/kernel_events.exp
+@@ -72,4 +72,4 @@
+ Theorem epoll_filters_before_collecting_objects : forall P O H E C M table address maximum timeout,
+- exists keep next,@epoll_timed P O H E C M table address maximum timeout=Events_filter table keep next.
+-Proof. intros. eexists. eexists. reflexivity. Qed.
++ exists next,@epoll_timed P O H E C M table address maximum timeout=Events_filter_live table next.
++Proof. intros. eexists. reflexivity. Qed.
+ Theorem ppoll_allocates_indices_before_object_reads : forall P O H E C M process address count timeout,
+@@ -126,4 +126,4 @@
+ Theorem immediate_epoll_collects_after_filtering : forall P O H E C M table address maximum,
+-  exists keep, @epoll_timed P O H E C M table address maximum (Some zero) =
+-    Events_filter table keep (collect table address maximum return_action).
+-Proof. intros. eexists. reflexivity. Qed.
++  @epoll_timed P O H E C M table address maximum (Some zero) =
++    Events_filter_live table (collect table address maximum return_action).
++Proof. reflexivity. Qed.

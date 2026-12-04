@@ -1,0 +1,22 @@
+--- a/lx/kernel_wait.ml
++++ b/lx/kernel_wait.ml
+@@ -939,0 +940,19 @@
++
++
++let wait_without_timer_reuse = wait_until
++let wait_until ops deadline thread condition =
++  match deadline with
++  | None -> wait_without_timer_reuse ops deadline thread condition
++  | Some limit when limit = signed_max -> wait_without_timer_reuse ops deadline thread condition
++  | Some _ ->
++    let timer = ref None in
++    let sleep duration =
++      let pending = match !timer with
++        | Some p when Lwt.is_sleeping p -> p
++        | _ -> let p = ops.sleep duration in timer := Some p; p in
++      Lwt.protected pending in
++    let clear () =
++      match !timer with None -> () | Some p -> timer := None; Lwt.cancel p in
++    match wait_without_timer_reuse {ops with sleep} deadline thread condition with
++    | result -> Lwt.on_any result (fun _ -> clear ()) (fun _ -> clear ()); result
++    | exception ex -> clear (); raise ex
