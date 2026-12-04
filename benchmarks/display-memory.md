@@ -175,6 +175,20 @@ With `--version`, exec to the primary constructor took 24.11, 18.86 and 9.70 ms,
 
 The raw data also includes a preliminary control invoking the loader executable directly with console output (`ldstage`), which changes the executable-mapping and output paths. Use `loadtrace` for the normal exec comparison. All 216 diagnostic launches passed. [Loader and constructor trials](loader-stages.csv).
 
+### Headless navigation, DOM output and exit
+
+The calculator fixture recorded the navigation time origin and the page clock immediately after computing 42. The primary browser wrote its DOM to a pipe. A static arm64 wrapper in each guest recorded when it observed the result element and when `waitpid` returned successfully. It ran the same executable and arguments on all platforms. Each platform had 24 launches in balanced, randomized order. All 72 returned the expected DOM and exited successfully.
+
+| Median interval (ms) | Solo5 release | Solo5 private backing | Preloaded Apple |
+|---|---:|---:|---:|
+| Exec to navigation time origin | 326.85 | 327.60 | 286.74 |
+| Navigation origin to calculator result | 12.60 | 12.35 | 9.00 |
+| Calculator result to observed DOM output | 30.66 | 30.48 | 14.79 |
+| Observed output to browser exit | 17.68 | 17.62 | 38.84 |
+| Exec through successful exit | 389.00 | 389.15 | 349.43 |
+
+The release reached navigation 40.11 ms later, then spent another 15.87 ms longer between the computed result and its observation at the pipe. After that observation Solo5 reached exit 21.16 ms sooner. The output interval includes Chromium's DOM dump and scheduling the pipe reader. Exec-to-origin uses the guest real-time clock alongside the web timestamp. The wrapper checked real-time against monotonic elapsed time in every trial, with less than 1 ms difference throughout. Phase medians are calculated independently. [Per-launch timestamps and intervals](dom-startup-phases.csv).
+
 ## Nonblocking epoll on the Soma guest
 
 At `15ce0ab`, a zero-timeout epoll wait removes closed watches and collects readiness immediately. Previously it also built a list of watched objects and consulted their timer deadlines even though the call would return immediately. Blocking waits still use the earliest timer deadline.
