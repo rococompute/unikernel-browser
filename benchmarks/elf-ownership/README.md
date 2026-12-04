@@ -685,3 +685,13 @@ A [pipe-based driver](dom-arrival.c) timestamped the first read containing the c
 | Apple, reused profile | 144.2–144.6 ms | 34.5–35.3 ms |
 
 With fresh profiles, the elapsed time difference before DOM delivery was 132–137 ms across paired VMs. Solo5 reclaimed about 17–19 ms of that difference before process exit.
+
+The [navigation-clock variant](dom-arrival-clock.patch) wrote a calculator fixture under /tmp and obtained its navigation time origin from the DOM. On the original runner, most of the extra time occurred before navigation. Adding [first-run switches](dom-arrival-first-run.patch) to this variant yielded differences of at most 1.5 ms in the per-VM means to calculated DOM across the paired Solo5 trials. Two further controls used identical fixture bytes across archive and tmp paths, and independently compared creating one file before the first launch with skipping that step. Neither control accounted for the large change in Solo5 measurements between driver builds. [Navigation trials](dom-arrival-clock.csv), [first-run trials](dom-arrival-first-run.csv), [fixture-path probe](dom-arrival-path.patch) and [trials](dom-arrival-path.csv), [parent file-creation probe](dom-arrival-parent.patch) and [trials](dom-arrival-parent.csv).
+
+### Partial host pages in immutable root disks
+
+Changing only the length of a disk image reproduced the difference. Appending 20 KiB of zeros after the tar end marker left the guest files identical but moved the disk end 4 KiB beyond a 16 KiB macOS page boundary. With the old macOS runner, repeated launch to calculated DOM increased from 313.8 and 320.3 ms to 396.7 and 400.1 ms in two pairs of VMs. Padding that same original archive to the next 2 MiB boundary gave 330.5 and 322.7 ms. [All disk-length control trials](block-view-volume.csv).
+
+Solo5 runner commit `a6146fb` rounds only the host mapping length. The guest-visible disk capacity and bounds on block reads stay exact. A guest regression test checked the final byte, padding, out-of-range reads and read-only writes in whole-device and forced-extent modes. The previous runner failed the test. The release calculator and screenshot images already end on host page boundaries.
+
+On the affected disk, successive Chromium processes in the same VM delivered the calculated DOM in 321.2 and 318.2 ms with the fix, versus 413.9 and 400.1 ms with the previous runner. Peak footprint fell from 1,330.2 and 1,358.2 MiB to 788.2 and 794.8 MiB. Apple Container reached the DOM in 170.4 and 174.7 ms with peaks of 702.3 and 702.0 MiB. Times are VM means over launches 2–16. Each of the 96 launches verified 42 and successful exit. [Individual launches and VM footprints](block-view-fixed.csv).

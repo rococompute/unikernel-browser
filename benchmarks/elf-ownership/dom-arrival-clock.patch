@@ -1,0 +1,45 @@
+--- a/dom-arrival.c
++++ b/dom-arrival.c
+@@ -22,6 +22,9 @@
+     snprintf(profile, sizeof(profile), "--user-data-dir=/tmp/arrival-%d", reuse ? 0 : iteration);
+     int channel[2];
+     if (pipe(channel)) return 1;
++    struct timespec wall;
++    if (clock_gettime(CLOCK_REALTIME, &wall)) return 6;
++    double start_ms = (double)wall.tv_sec * 1000 + wall.tv_nsec / 1e6;
+     uint64_t start = now(), arrival = 0;
+     pid_t child = fork();
+     if (child < 0) return 2;
+@@ -32,7 +35,7 @@
+         execl("/opt/chromium/chrome", "chrome", "--headless",
+               "--disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup",
+               "--disable-gpu-shader-disk-cache", profile, "--dump-dom",
+-              "file:///fixtures/calc.html", (char *)NULL);
++              "file:///tmp/arrival.html", (char *)NULL);
+         _exit(127);
+     }
+     close(channel[1]);
+@@ -53,6 +56,10 @@
+     uint64_t end = now();
+     if (done != child || !WIFEXITED(status) || WEXITSTATUS(status) ||
+         !arrival || used == sizeof(output) - 1) return 4;
++    const char *marker = strstr(output, "data-origin=\"");
++    if (!marker) return 7;
++    double origin = strtod(marker + strlen("data-origin=\""), NULL);
++    printf("NAV %d %.3f\n", iteration, origin - start_ms);
+     printf("ARRIVAL %d %" PRIu64 " %" PRIu64 "\n", iteration, arrival-start, end-arrival);
+     fflush(stdout);
+     return 0;
+@@ -61,6 +68,12 @@
+ int main(int argc, char **argv)
+ {
+     if (argc != 2 || (strcmp(argv[1], "new") && strcmp(argv[1], "reuse"))) return 5;
++    FILE *fixture = fopen("/tmp/arrival.html", "w");
++    if (!fixture) return 8;
++    fputs("<!doctype html><meta charset=utf-8><title>Headless renderer test</title>"
++          "<output></output><script>document.querySelector('output').textContent=6*7;"
++          "document.documentElement.dataset.origin=performance.timeOrigin;</script>", fixture);
++    if (fclose(fixture)) return 9;
+     for (int i = 1; i <= 16; i++) {
+         int status = launch(i, !strcmp(argv[1], "reuse"));
+         if (status) return status;

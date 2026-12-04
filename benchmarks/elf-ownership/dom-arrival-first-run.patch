@@ -1,0 +1,11 @@
+--- a/dom-arrival.c
++++ b/dom-arrival.c
+@@ -34,7 +34,7 @@
+         close(channel[1]);
+         execl("/opt/chromium/chrome", "chrome", "--headless",
+               "--disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup",
+-              "--disable-gpu-shader-disk-cache", profile, "--dump-dom",
++              "--no-first-run", "--no-default-browser-check", "--disable-gpu-shader-disk-cache", profile, "--dump-dom",
+               "file:///tmp/arrival.html", (char *)NULL);
+         _exit(127);
+     }
