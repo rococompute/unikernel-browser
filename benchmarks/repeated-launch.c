@@ -32,6 +32,7 @@ static int measure(const char *mode, int iteration)
 {
     char output_path[64], profile[64];
     snprintf(output_path, sizeof(output_path), "/tmp/browser-output-%d", iteration);
+    int no_shader_cache = !strcmp(mode, "dom-no-shader-cache");
     int cleanup = !strcmp(mode, "dom-cleanup");
     char directory[] = "/tmp/profile-XXXXXX";
     if (cleanup) {
@@ -42,9 +43,10 @@ static int measure(const char *mode, int iteration)
     }
     char *dom[] = {"/opt/chromium/chrome", "--headless",
         "--disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup",
-        profile, "--dump-dom", "file:///fixtures/calc.html", NULL};
+        profile, "--dump-dom", "file:///fixtures/calc.html",
+        no_shader_cache ? "--disable-gpu-shader-disk-cache" : NULL, NULL};
     char *version[] = {"/opt/chromium/chrome", "--version", NULL};
-    int render = cleanup || !strcmp(mode, "dom");
+    int render = cleanup || no_shader_cache || !strcmp(mode, "dom");
     int list = strcmp(mode, "libraries") == 0;
     int output = open(output_path, O_RDWR|O_CREAT|O_EXCL, 0600);
     if (output < 0) return 127;

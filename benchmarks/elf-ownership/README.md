@@ -235,3 +235,16 @@ Three VMs with the combined page-publication kernel inventoried all reachable in
 A diagnostic compared the contents of each 4 KiB block, including short end blocks, for exact string equality across the profiles. Distinct blocks totaled 1.44–1.46 MiB per VM. This measures an upper bound on potential backing savings before metadata, private writes and any cost of sharing. It does not measure a reduction in VM footprint. [File counts and byte totals by cache directory](profile-page-inventory.csv).
 
 A checked Soma VFS experiment retained doubling below 4 KiB and grew existing buffers above that threshold by 25%, or to the requested length when larger. Six VMs per platform verified all 16 DOM results. The final launch took 368.17 ms and peaked at 883.07 MiB, versus 369.72 ms and 877.44 MiB with doubling. Apple took 205.65 ms and peaked at 720.64 MiB. The lower growth factor did not reduce VM peak footprint. [VFS policy experiment](file-growth.patch) and [per-launch data under file-growth](browser-runs.csv).
+
+#### Chromium shader disk cache on fresh profiles
+
+The repeated-launch driver accepts `dom-no-shader-cache 16` to run the existing DOM test with Chromium's GPU shader disk cache disabled. Four VMs per platform and flag setting ran 16 browser processes with 16 new profiles. Both platforms used the same binary and flag. Every launch verified 42 and a successful exit. After each VM's final launch an inventory checked the index and data_1 files in each of the three GPU cache directories. All 96 files appeared with caching enabled (24.39 MiB total) and none appeared with it disabled.
+
+| Platform | Shader disk cache | Launch 16 (ms) | Lifetime peak (MiB) | Mean time of launches 2–16, median across VMs (ms) |
+|---|---|---:|---:|---:|
+| Combined Solo5 with page publication | Enabled | 369.57 | 879.10 | 357.96 |
+| Combined Solo5 with page publication | Disabled | 358.75 | 819.01 | 351.79 |
+| Fresh Apple Container | Enabled | 210.28 | 721.01 | 208.86 |
+| Fresh Apple Container | Disabled | 210.45 | 705.19 | 208.70 |
+
+The footprint covers a VM's entire lifetime. The setting only controls disk persistence of GPU shader cache entries. [Individual timings, footprints and file counts](shader-cache-runs.csv).
