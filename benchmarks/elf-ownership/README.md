@@ -890,3 +890,18 @@ A second [static probe](fork-residency.c) forked after touching private anonymou
 All 280 forks preserved the parent's contents. Even the dense 64 MiB synthetic parent returned in under 1 ms at the Solo5 median. Chromium's actual address spaces and scheduling produced much larger intervals. [Individual fork and wait timings](fork-residency.csv).
 
 A second 280-fork series added a pipe gate. Each child waited to receive a byte until after its parent timestamped the return from fork. With all 64 MiB touched, the Solo5 parent now returned in 0.099 ms versus 0.173 ms on Linux, while the time through child completion was 26.80 versus 18.50 ms. In the sparse 16 MiB case the parent returned in 0.066 versus 0.017 ms, down from 0.591 versus 0.018 ms without the gate. This isolates the effect of early child execution on the parent-return metric and illustrates why a single-process synthetic fork cannot substitute for the Chromium measurement. [Gated runs with the same isolation checks](fork-residency-gated.csv).
+
+### Deferring instruction-cache invalidation across snapshot fragments
+
+The shipping kernel can synchronize consecutive immutable snapshot pages together. A [single-vCPU candidate](snapshot-fragment-cache.patch) also delayed the final barriers and local instruction-cache invalidation across gaps between copied frames. It retained required data-cache cleaning for each discontiguous range and finished synchronization before guest execution. It passed all four guest runtime and ELF checks.
+
+| Median in fresh VMs | Rebuilt control | Candidate | Preloaded Apple |
+| --- | ---: | ---: | ---: |
+| Headless JavaScript (ms) | 374.70 | 376.65 | 346.90 |
+| Headless peak (MiB) | 567.90 | 567.80 | 961.35 |
+| Verified Xvfb frame (ms) | 384.20 | 387.50 | 345.15 |
+| Headful peak (MiB) | 617.70 | 635.65 | 991.90 |
+
+Each workload and platform had 12 timings and six separately measured peaks, using all six orders per six rounds. All 108 launches passed. In eight additional preload measurements per Solo5 build and workload, the sum of observed Chromium fork intervals changed from 41.37 to 41.63 ms headless and from 37.33 to 37.44 ms headful. The shipping cache policy was retained. [Startup and footprint](snapshot-fragment-startup.csv) and [fork intervals](snapshot-fragment-fork.csv).
+
+Separate native counters in four VMs per workload and build found a median of only 12 discontinuities among 25,845 headless page records on the control. Measured cache maintenance took 0.209 ms across 554 nonempty synchronizations headless and 0.222 ms across 449 synchronizations headful. The candidate measured 0.240 and 0.196 ms respectively, including cleaning earlier ranges. The intervals include counter-reading overhead. This puts a direct scale on how little startup time this particular batching change could recover. [Maintenance counters and hardware timer frequency](snapshot-fragment-cache.csv).
