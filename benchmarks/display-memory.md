@@ -1,5 +1,17 @@
 # Chromium time and memory on Apple M4 Pro
 
+## December 4 shipping build remeasurement
+
+On an Apple M4 Pro with macOS 26.6.1 and Apple Container CLI 0.1.0, each trial booted a fresh VM with one vCPU, 4 GiB configured RAM and the same arm64 ungoogled Chromium 156.0.8078.79 binary. Solo5 used the shipping Soma-based guest kernel (SHA-256 `cb3e899abc05d58c4671d7661a3cedb017075b47ecc5afb64864b8920125a78c`). The Linux cases used the same image, with browser and library files explicitly read into the guest cache only in the preloaded case. The host filesystem cache could remain warm across trials.
+
+| Platform | Headless JavaScript to exit (ms) | Peak VM footprint (MiB) | Headful Xvfb startup to verified frame (ms) | Peak VM footprint (MiB) |
+|---|---:|---:|---:|---:|
+| Kykeon/Solo5 | 386.10 | 568.9 | 408.25 | 656.6 |
+| Apple Container, fresh | 746.50 | 671.5 | 738.75 | 687.2 |
+| Apple Container, files preloaded | 332.10 | 962.0 | 358.75 | 989.4 |
+
+All 90 trials passed. Each cell reports the median of 12 guest timings or three separate macOS VM process lifetime peak measurements. Timing starts inside the guest, after boot and any preloading. Headless Chromium computed 42 and exited. Headful timing includes Xvfb startup through readback of the expected calculator digits at 800×600. Solo5 headful timing ranged from 388.6 to 615.6 ms across the 12 runs. This compares the shipping configurations and does not isolate the effect of the implementation language. [Individual trials](soma-browser-confirmation.csv) and [footprint between launches in persistent experimental guests](elf-ownership/README.md#vm-footprint-between-launches).
+
 ## Disposable headless profiles with shader disk caching disabled
 
 The headless DOM fixture now disables Chromium's GPU shader disk cache on both platforms. In a fresh VM the shipping Solo5 kernel computed 42 and exited in 395.70 ms at 568.1 MiB peak physical footprint. Fresh Apple Container took 751.35 ms at 672.0 MiB, and Apple with Chromium and library files preloaded took 337.05 ms at 961.8 MiB. With shader disk caching enabled in the same batch, the three results were 396.90 ms / 572.6 MiB, 743.75 ms / 673.3 MiB, and 342.60 ms / 962.4 MiB. All 90 launches passed on one vCPU and 4 GiB configured per fresh VM. Each result uses 12 guest timings and three separate lifetime peak measurements.
