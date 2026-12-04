@@ -313,3 +313,5 @@ Two persistent VMs per platform and configuration ran the shader-cache-disabled 
 | Apple Container | 210.01 | 210.14 | 782.69 | 782.86 |
 
 The candidate triggered three explicit full collections per VM versus four on each control. The mean latency difference was under 2 ms and the peak saving varied from 2.78 to 30.05 MiB. [Mirage experiment](drop-waker.patch) and [individual measurements](growth-waker-launches.csv).
+
+A separate release-image comparison applied just the canceled-wakener patch to the shipping guest. Against its unchanged control, headless JavaScript took 385.70 versus 387.65 ms and peaked at 567.5 versus 567.8 MiB. The verified Xvfb frame took 362.25 versus 363.25 ms and peaked at 613.3 versus 611.7 MiB. Preloaded Apple measured 332.70 and 327.05 ms, with peaks of 962.5 and 990.4 MiB. Each result is the median of 12 timings or three separate VM peak measurements. All 90 trials passed. The measured latency differences were small relative to run-to-run variation. [Fresh-VM comparison](release-waker.csv).
