@@ -1,0 +1,91 @@
+workload,platform,trial,metric,value
+head,Solo5 timer sweep experiment,0,guest_ms,397.7
+head,Solo5,0,guest_ms,399.9
+head,Apple preloaded,0,guest_ms,346.7
+head,Solo5 timer sweep experiment,1,guest_ms,405.6
+head,Apple preloaded,1,guest_ms,356.7
+head,Solo5,1,guest_ms,401.7
+head,Solo5,2,guest_ms,403.5
+head,Apple preloaded,2,guest_ms,342.0
+head,Solo5 timer sweep experiment,2,guest_ms,393.0
+head,Solo5,3,guest_ms,397.0
+head,Solo5 timer sweep experiment,3,guest_ms,396.8
+head,Apple preloaded,3,guest_ms,347.1
+head,Apple preloaded,4,guest_ms,334.0
+head,Solo5 timer sweep experiment,4,guest_ms,396.3
+head,Solo5,4,guest_ms,384.9
+head,Apple preloaded,5,guest_ms,344.8
+head,Solo5,5,guest_ms,393.0
+head,Solo5 timer sweep experiment,5,guest_ms,397.8
+head,Solo5 timer sweep experiment,6,guest_ms,398.0
+head,Solo5,6,guest_ms,399.0
+head,Apple preloaded,6,guest_ms,339.7
+head,Solo5 timer sweep experiment,7,guest_ms,394.5
+head,Apple preloaded,7,guest_ms,337.8
+head,Solo5,7,guest_ms,398.5
+head,Solo5,8,guest_ms,394.4
+head,Apple preloaded,8,guest_ms,332.2
+head,Solo5 timer sweep experiment,8,guest_ms,392.4
+head,Solo5,9,guest_ms,402.7
+head,Solo5 timer sweep experiment,9,guest_ms,391.9
+head,Apple preloaded,9,guest_ms,339.0
+head,Apple preloaded,10,guest_ms,330.5
+head,Solo5 timer sweep experiment,10,guest_ms,403.8
+head,Solo5,10,guest_ms,400.5
+head,Apple preloaded,11,guest_ms,361.7
+head,Solo5,11,guest_ms,392.9
+head,Solo5 timer sweep experiment,11,guest_ms,397.7
+head,Solo5 timer sweep experiment,12,vm_peak_mib,572.0
+head,Solo5,12,vm_peak_mib,571.4
+head,Apple preloaded,12,vm_peak_mib,962.2
+head,Solo5 timer sweep experiment,13,vm_peak_mib,571.0
+head,Apple preloaded,13,vm_peak_mib,962.5
+head,Solo5,13,vm_peak_mib,569.7
+head,Solo5,14,vm_peak_mib,570.4
+head,Apple preloaded,14,vm_peak_mib,963.0
+head,Solo5 timer sweep experiment,14,vm_peak_mib,570.5
+screen,Solo5 timer sweep experiment,0,guest_ms,374.2
+screen,Solo5,0,guest_ms,551.3
+screen,Apple preloaded,0,guest_ms,347.3
+screen,Solo5 timer sweep experiment,1,guest_ms,360.0
+screen,Apple preloaded,1,guest_ms,323.5
+screen,Solo5,1,guest_ms,380.7
+screen,Solo5,2,guest_ms,360.7
+screen,Apple preloaded,2,guest_ms,343.5
+screen,Solo5 timer sweep experiment,2,guest_ms,384.2
+screen,Solo5,3,guest_ms,362.8
+screen,Solo5 timer sweep experiment,3,guest_ms,427.7
+screen,Apple preloaded,3,guest_ms,345.6
+screen,Apple preloaded,4,guest_ms,341.6
+screen,Solo5 timer sweep experiment,4,guest_ms,369.4
+screen,Solo5,4,guest_ms,422.1
+screen,Apple preloaded,5,guest_ms,333.7
+screen,Solo5,5,guest_ms,570.0
+screen,Solo5 timer sweep experiment,5,guest_ms,360.2
+screen,Solo5 timer sweep experiment,6,guest_ms,359.9
+screen,Solo5,6,guest_ms,359.1
+screen,Apple preloaded,6,guest_ms,327.1
+screen,Solo5 timer sweep experiment,7,guest_ms,362.9
+screen,Apple preloaded,7,guest_ms,331.2
+screen,Solo5,7,guest_ms,355.3
+screen,Solo5,8,guest_ms,534.0
+screen,Apple preloaded,8,guest_ms,355.0
+screen,Solo5 timer sweep experiment,8,guest_ms,358.2
+screen,Solo5,9,guest_ms,353.0
+screen,Solo5 timer sweep experiment,9,guest_ms,366.7
+screen,Apple preloaded,9,guest_ms,326.5
+screen,Apple preloaded,10,guest_ms,330.9
+screen,Solo5 timer sweep experiment,10,guest_ms,367.0
+screen,Solo5,10,guest_ms,365.3
+screen,Apple preloaded,11,guest_ms,333.5
+screen,Solo5,11,guest_ms,476.9
+screen,Solo5 timer sweep experiment,11,guest_ms,360.3
+screen,Solo5 timer sweep experiment,12,vm_peak_mib,622.5
+screen,Solo5,12,vm_peak_mib,622.4
+screen,Apple preloaded,12,vm_peak_mib,989.2
+screen,Solo5 timer sweep experiment,13,vm_peak_mib,616.2
+screen,Apple preloaded,13,vm_peak_mib,989.3
+screen,Solo5,13,vm_peak_mib,639.6
+screen,Solo5,14,vm_peak_mib,660.5
+screen,Apple preloaded,14,vm_peak_mib,990.0
+screen,Solo5 timer sweep experiment,14,vm_peak_mib,640.8
