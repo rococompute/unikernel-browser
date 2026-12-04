@@ -29,6 +29,12 @@ Each of these cases completed four launches in six independent VMs. Reusing the 
 
 For full JavaScript runs, fresh Apple went from 792.08 to 211.60 ms and preloaded Apple from 354.22 to 210.08 ms. In three separate Solo5 VMs, launch one returned 42 and launch two failed. The guest logged `execve /opt/chromium/chrome: out of memory for ET_DYN image` and Chromium reported that its zygote exited prematurely. Kykeon's ELF loader requests a single aligned address range for the position-independent executable. These runs establish that the allocation failed. They do not establish whether insufficient free space, fragmentation or retained allocations caused it. [Individual launches, including failures](repeated-browser-launch.csv).
 
+#### Why the second executable allocation failed
+
+A clean build of the Soma release reproduced the shipped kernel byte for byte. A diagnostic on that build captured free address ranges immediately before each allocation of at least 256 MiB. Chromium requested one 303,304,704-byte range (289.25 MiB), aligned to 64 KiB. On all three second launches that failed, the allocator still had 1,554–1,555 MiB free across 228 ranges. Its largest range was 257–259 MiB.
+
+The loader reserves the full interval from the lowest to highest loadable ELF segment for a position-independent executable, but records only the constituent segment intervals for eventual release. The gaps between segments stay reserved after the process exits. Four consecutive version commands illustrate the effect without launching a renderer. Before each exec, the number of free ranges was 2, 6, 10 and 14. Total free space fell by 324 KiB per launch, while the largest contiguous range fell from 2,280 to 1,499 MiB. [Allocator observations for all six VMs](pie-reservation.csv).
+
 ## Current Soma guest and the private library backing experiment
 
 The December 4 repeat used the same ungoogled Chromium 156.0.8078.79 arm64 binary in all four configurations on an M4 Pro. Each trial started a new one-vCPU, 4 GiB VM and a new browser profile. The release kernel was built from browser `89eeae5` and Kykeon `22cf224`. The HVF experiment at `c5de9d0` used its matching tender and aligned read-only archive. It can back large, suitably aligned guest reads directly with private host file mappings. The experiment passed the private mapping/write-isolation tests, runtime and exec tests in both archive modes, and the browser compatibility suite.
