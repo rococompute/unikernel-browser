@@ -1,0 +1,15 @@
+--- a/pipe-driver.c
++++ b/pipe-driver.c
+@@ -59,11 +59,10 @@
+     for (int i = 1; i <= count; ++i) {
+         uint64_t begin = now();
+         char target[65], session[65], params[160];
+-        if (!token(request("Target.createTarget", "{\"url\":\"about:blank\"}", NULL),
++        if (!token(request("Target.createTarget", "{\"url\":\"file:///fixtures/calc.html\"}", NULL),
+                    "\"targetId\":\"", target)) return 11;
+         snprintf(params, sizeof(params), "{\"targetId\":\"%s\",\"flatten\":true}", target);
+         if (!token(request("Target.attachToTarget", params, NULL), "\"sessionId\":\"", session)) return 12;
+-        if (!request("Page.navigate", "{\"url\":\"file:///fixtures/calc.html\"}", session)) return 13;
+         int verified = 0;
+         for (int attempt = 0; attempt < 100; ++attempt) {
+             char *r = request("Runtime.evaluate",

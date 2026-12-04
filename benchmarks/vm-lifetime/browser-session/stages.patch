@@ -1,0 +1,29 @@
+--- a/pipe-driver.c
++++ b/pipe-driver.c
+@@ -61,11 +61,16 @@
+         char target[65], session[65], params[160];
+         if (!token(request("Target.createTarget", "{\"url\":\"about:blank\"}", NULL),
+                    "\"targetId\":\"", target)) return 11;
++        uint64_t created = now();
+         snprintf(params, sizeof(params), "{\"targetId\":\"%s\",\"flatten\":true}", target);
+         if (!token(request("Target.attachToTarget", params, NULL), "\"sessionId\":\"", session)) return 12;
++        uint64_t attached = now();
+         if (!request("Page.navigate", "{\"url\":\"file:///fixtures/calc.html\"}", session)) return 13;
++        uint64_t navigated = now();
++        int attempts = 0;
+         int verified = 0;
+         for (int attempt = 0; attempt < 100; ++attempt) {
++            ++attempts;
+             char *r = request("Runtime.evaluate",
+                 "{\"expression\":\"location.href === 'file:///fixtures/calc.html' && document.querySelector('output')?.textContent === '42'\",\"returnByValue\":true}", session);
+             if (r && strstr(r, "\"type\":\"boolean\",\"value\":true")) { verified = 1; break; }
+@@ -76,6 +81,9 @@
+         snprintf(params, sizeof(params), "{\"targetId\":\"%s\"}", target);
+         char *closed = request("Target.closeTarget", params, NULL);
+         if (!closed || !strstr(closed, "\"success\":true")) return 15;
++        uint64_t done = now();
++        printf("STAGES %d %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %d\n", i,
++               created-begin, attached-created, navigated-attached, result-navigated, done-result, attempts);
+         printf("TAB %d %" PRIu64 " %" PRIu64 " %" PRIu64 "\n", i, result-begin, now()-begin, result-start);
+         fflush(stdout);
+     }

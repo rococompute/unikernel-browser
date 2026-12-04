@@ -1,0 +1,67 @@
+--- a/pipe-driver.c
++++ b/pipe-driver.c
+@@ -73,6 +73,18 @@
+         }
+         if (!verified) return 14;
+         uint64_t result = now();
++        if (i == count) {
++            if (!request("Page.bringToFront", "{}", session)) return 17;
++            char *frame = request("Page.captureScreenshot", "{\"format\":\"png\"}", session);
++            const char *key = "\"data\":\"";
++            const char *bytes = frame ? strstr(frame, key) : NULL;
++            if (!bytes) return 18;
++            bytes += strlen(key);
++            const char *end = strchr(bytes, '"');
++            if (!end || end == bytes) return 19;
++            for (size_t pos = 0; pos < (size_t)(end-bytes); pos += 64)
++                printf("FRAME %zu %.*s\n", pos, (int)((end-bytes-pos)<64 ? (end-bytes-pos) : 64), bytes+pos);
++        }
+         snprintf(params, sizeof(params), "{\"targetId\":\"%s\"}", target);
+         char *closed = request("Target.closeTarget", params, NULL);
+         if (!closed || !strstr(closed, "\"success\":true")) return 15;
+@@ -82,7 +94,7 @@
+     return request("Browser.close", "{}", NULL) ? 0 : 16;
+ }
+ 
+-int main(int argc, char **argv) {
++static int browser_main(int argc, char **argv) {
+     if (argc != 2) return 1;
+     char *end;
+     long count = strtol(argv[1], &end, 10);
+@@ -99,7 +111,7 @@
+         close(cmd[0]); close(reply[1]);
+         if (in < 0 || out < 0 || dup2(in, 3) < 0 || dup2(out, 4) < 0) _exit(5);
+         close(in); close(out);
+-        execl("/opt/chromium/chrome", "chrome", "--headless", "--remote-debugging-pipe",
++        execl("/opt/chromium/chrome", "chrome", "--ozone-platform=x11", "--remote-debugging-pipe",
+               "--disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup",
+               "--disable-gpu-shader-disk-cache", "--user-data-dir=/tmp/session-profile",
+               "about:blank", (char *)NULL);
+@@ -117,3 +129,27 @@
+     printf("SESSION %" PRIu64 "\n", now() - start);
+     return 0;
+ }
++
++int main(int argc, char **argv) {
++    int ready[2];
++    if (pipe(ready) || setenv("DISPLAY", ":0", 1)) return 20;
++    pid_t server = fork();
++    if (server < 0) return 21;
++    if (!server) {
++        close(ready[0]);
++        char fd[32];
++        snprintf(fd, sizeof fd, "%d", ready[1]);
++        execl("/usr/bin/Xvfb", "Xvfb", ":0", "-screen", "0", "1280x800x24",
++              "-nolisten", "tcp", "-ac", "-displayfd", fd, (char *)NULL);
++        _exit(22);
++    }
++    close(ready[1]);
++    char display[32];
++    ssize_t n = read(ready[0], display, sizeof display);
++    close(ready[0]);
++    int result = n >= 1 && display[0] == '0' ? browser_main(argc, argv) : 23;
++    kill(server, SIGTERM);
++    int status;
++    if (waitpid(server, &status, 0) != server) return 24;
++    return result;
++}

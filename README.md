@@ -49,6 +49,8 @@ On the Apple M4 Pro with Chromium 156.0.8078.79, all eight cases passed. All thr
 
 ## Measuring startup
 
+[VM lifecycle measurements](benchmarks/vm-lifetime/README.md) include startup and teardown for batches of fresh Chromium processes. [Browser session measurements](benchmarks/vm-lifetime/browser-session/README.md) cover opening 16 tabs in one Chromium process, with headless DOM and headful screenshot checks.
+
 Run `scripts/test guest-text` on a freshly built image to check page text layout and canvas glyph pixels. The [headful PixelScan screenshot](screenshots/solo5-xvfb-pixelscan.png) shows the live result banner and detail labels at 1440×1200 on the guest Xvfb display.
 
 For headful screenshot and headless DOM timings, host memory peaks, and minimum tested VM sizes, see the [time and memory comparison](benchmarks/display-memory.md).
