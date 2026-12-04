@@ -1,0 +1,60 @@
+--- a/kernel_ready.soma
++++ b/kernel_ready.soma
+@@ -198,5 +198,22 @@
+       Native.Return (Native.Triple can_read can_write hangup))).
+ Definition mask_for object mask :=
+-  perform (ready_start object mask (fun value => Done value)).
++  Native.Export (
++    Native.Invoke (fun _ => kind_of ops object) (fun kind =>
++      let apply := fun result => let '((r,w),h) := result in
++        Native.Return (kernel_policy.ready_mask r w h mask) in
++      let finish := fun source => apply (kernel_policy.poll_state source) in
++      match kind with
++      | Always => finish Poll_always
++      | Event count _ => Native.Invoke count (fun n => finish (Poll_event n))
++      | Reader pipe => Native.Invoke (fun _ => pipe_writers ops pipe) (fun writers =>
++          Native.Invoke (fun _ => pipe_size ops pipe) (fun size => finish (Poll_pipe_read size writers)))
++      | Writer pipe => Native.Invoke (fun _ => pipe_readers ops pipe) (fun readers =>
++          Native.Invoke (fun _ => pipe_size ops pipe) (fun size => finish (Poll_pipe_write size readers)))
++      | Pair rx tx => Native.Invoke (fun _ => pipe_size ops tx) (fun tx_size =>
++          Native.Invoke (fun _ => pipe_writers ops rx) (fun writers =>
++          Native.Invoke (fun _ => pipe_size ops rx) (fun rx_size =>
++            finish (Poll_socketpair rx_size writers tx_size))))
++      | other => perform_then (poll_kind other (fun result => Done result)) apply
++      end)).
+ Definition gen_of object :=
+   perform (generation_start object (fun value => Done value)).
+@@ -207,5 +224,5 @@
+ Definition main := (policy_entries, @perform, @poll_obj, @mask_for, @gen_of, @epi_events).
+
+-Verification Properties "always_uses_existing_poll_policy; completed_action_yields_the_same_value; epoll_fold_short_circuits_only_callback_body; fold_boundary_carries_original_owner_and_callback; generation_rereads_kind; pipe_reader_reads_writers_before_size; poll_observes_kind_first; ready_uses_existing_mask_policy; report_reads_initial_mask_before_object; report_rereads_mask_after_generation; socketpair_reads_tx_before_rx_writers_and_size; timer_captures_ticks_then_deadline; writer_generation_is_zero"
++Verification Properties "direct_event_mask_reads_live_count; direct_pair_mask_reads_live_queues; always_uses_existing_poll_policy; completed_action_yields_the_same_value; epoll_fold_short_circuits_only_callback_body; fold_boundary_carries_original_owner_and_callback; generation_rereads_kind; pipe_reader_reads_writers_before_size; poll_observes_kind_first; ready_uses_existing_mask_policy; report_reads_initial_mask_before_object; report_rereads_mask_after_generation; socketpair_reads_tx_before_rx_writers_and_size; timer_captures_ticks_then_deadline; writer_generation_is_zero"
+   Invariants ""
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/kernel_ready.exp
++++ b/kernel_ready.exp
+@@ -46,2 +46,24 @@
+  Some (@Fold_table O T P H S E A (Fold table initial body next) table initial body next).
+ Proof. reflexivity. Qed.
++
++Theorem direct_event_mask_reads_live_count : forall O T P H S E
++  (ops : @operations O T P H S E) object mask,
++  exists inspect, mask_for ops object mask =
++    Native.Export (Native.Invoke (fun _ => kind_of ops object) inspect) /\
++    forall count generation, inspect (Event count generation) =
++      Native.Invoke count (fun n =>
++        let '((r,w),h) := kernel_policy.poll_state (Poll_event n) in
++        Native.Return (kernel_policy.ready_mask r w h mask)).
++Proof. intros. eexists. split; reflexivity. Qed.
++
++Theorem direct_pair_mask_reads_live_queues : forall O T P H S E
++  (ops : @operations O T P H S E) object mask,
++  exists inspect, mask_for ops object mask =
++    Native.Export (Native.Invoke (fun _ => kind_of ops object) inspect) /\
++    forall rx tx, inspect (Pair rx tx) =
++      Native.Invoke (fun _ => pipe_size ops tx) (fun queued_tx =>
++      Native.Invoke (fun _ => pipe_writers ops rx) (fun writers =>
++      Native.Invoke (fun _ => pipe_size ops rx) (fun queued_rx =>
++        let '((r,w),h) := kernel_policy.poll_state (Poll_socketpair queued_rx writers queued_tx) in
++        Native.Return (kernel_policy.ready_mask r w h mask)))).
++Proof. intros. eexists. split; reflexivity. Qed.

@@ -192,6 +192,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     stage(("kernel_events.soma", "kernel_events.exp", "kernel_ready.soma", "kernel_ready.exp",
            "process_wait_protocol.definition"), upstream)
     overlay("kernel_events.patch")
+    overlay("direct-ready.patch")
     for name in ("kernel_events", "kernel_ready"):
         bindings = name + "_bindings"
         extracted = extract(scheduler / (name + ".soma"), "browser_" + name, bindings.capitalize())
