@@ -1,0 +1,63 @@
+--- a/duniverse/mirage-solo5/lib/time.ml
++++ b/duniverse/mirage-solo5/lib/time.ml
+@@ -41,3 +41,3 @@
+ (* Threads waiting for a timeout to expire: *)
+-let sleep_queue =
++let make_sleep_queue () =
+   let dummy =
+@@ -48,2 +48,18 @@
+
++let sleep_queue = ref (make_sleep_queue ())
++let next_sweep = ref 2048
++
++let prune_canceled () =
++  let queue = !sleep_queue in
++  let size = SleepQueue.length queue in
++  if size >= !next_sweep then begin
++    let canceled = SleepQueue.fold (fun e n -> if e.Mirage_sleep.canceled then n + 1 else n) queue 0 in
++    if canceled > size / 2 then begin
++      let live = make_sleep_queue () in
++      SleepQueue.iter (fun e -> if not e.Mirage_sleep.canceled then SleepQueue.add live e) queue;
++      sleep_queue := live
++    end;
++    next_sweep := max 2048 (2 * SleepQueue.length !sleep_queue)
++  end
++
+ let sleep_metrics =
+@@ -52,3 +68,3 @@
+   let data () =
+-    let q_size = SleepQueue.length sleep_queue in
++    let q_size = SleepQueue.length !sleep_queue in
+     Data.v [ uint "sleep queue size" q_size ]
+@@ -61,6 +77,6 @@
+ let rec restart_threads now =
+-  match SleepQueue.minimum sleep_queue with
++  match SleepQueue.minimum !sleep_queue with
+   | exception Binary_heap.Empty -> ()
+   | { canceled = true; _ } ->
+-      SleepQueue.remove sleep_queue;
++      SleepQueue.remove !sleep_queue;
+       m ();
+@@ -68,3 +84,3 @@
+   | { time; thread; _ } when in_the_past now time ->
+-      SleepQueue.remove sleep_queue;
++      SleepQueue.remove !sleep_queue;
+       m ();
+@@ -79,6 +95,6 @@
+ let rec get_next_timeout () =
+-  match SleepQueue.minimum sleep_queue with
++  match SleepQueue.minimum !sleep_queue with
+   | exception Binary_heap.Empty -> None
+   | { canceled = true; _ } ->
+-      SleepQueue.remove sleep_queue;
++      SleepQueue.remove !sleep_queue;
+       m ();
+@@ -88,2 +104,3 @@
+ let select_next () =
++  prune_canceled ();
+   (* Transfer all sleepers added since the last iteration to the main
+@@ -91,3 +108,3 @@
+   List.iter
+-    (fun e -> SleepQueue.add sleep_queue e)
++    (fun e -> if not e.Mirage_sleep.canceled then SleepQueue.add !sleep_queue e)
+     (Mirage_sleep.new_sleepers ());
