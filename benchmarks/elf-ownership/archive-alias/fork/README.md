@@ -18,3 +18,17 @@ In a separate 16-launch VM, the guest performed the original full byte compariso
 A separate experiment on the ordinary archive kept up to 4,096 immutable copies of unaligned archive pages in the executable frame pool. Two VMs used 421 and 405 slots and served more than 13,000 repeat lookups each. The candidate averaged 346.1 and 346.2 ms over launches 2–16 against 348.7 and 346.0 ms for ordinary copying. Its lifetime peaks were 1,030 and 1,027 MiB against 1,025 and 1,018 MiB. The initial diagnostic used kernel heap pages and stopped on an instruction fetch because that memory is non-executable. The measured candidate used the existing executable frame grant and synchronized instructions before publishing a page.
 
 In the CSVs, `old` and `off` denote ordinary byte comparisons, and `alias` and `lazy` denote the query or table optimization in that batch. In the table audit the first counter counts mismatches. In the query batch the four counters count calls, pages requested, comparisons skipped and comparisons performed. The unaligned cache counters count eligible lookups, hits, inserted pages, refused insertions, ordinary materializations and snapshot interning lookups.
+
+## Holdout against the shipping guest and Apple Container
+
+Twelve fresh VMs per platform and workload ran all platform orders twice. Each used one vCPU and a 4 GiB ceiling. The candidate used the aligned test archive. The shipping guest used its regular archive. Apple Container preloaded its guest files before timing. Startup excludes VM boot and explicit preload. Peak footprint includes the VM's startup and preload.
+
+| Mode | JavaScript ms | Peak MiB | Xvfb frame ms | Peak MiB |
+|---|---:|---:|---:|---:|
+| Shipping Kykeon | 358.3 | 568.6 | 376.7 | 623.5 |
+| Archive alias with table | 341.0 | 435.2 | 468.4 | 486.2 |
+| Apple Container, preloaded | 318.1 | 961.5 | 320.5 | 990.2 |
+
+Headless improved against shipping Kykeon, while the headful improvement seen in the preceding same-image comparison did not repeat in this holdout. All 72 launches passed. [Per-VM results](holdout.csv)
+
+Extending the same check to the individual-page fallback found four additional matches across 16 launches in the first candidate VM, with 541,517 unsuccessful checks. In that VM the range-based path already skipped 949,500 comparisons. Across two VMs per mode the extended version averaged 354.9 and 362.8 ms for launches 2–16 versus 358.6 and 361.8 ms for range-based checking alone. [Individual-page extension trials](single-page.csv)
