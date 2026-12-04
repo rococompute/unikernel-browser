@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -15,7 +16,8 @@ static uint64_t now(void) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3) return 1;
+    if (argc != 3 && (argc != 4 || strcmp(argv[3], "gated"))) return 1;
+    int gated = argc == 4;
     unsigned mib = atoi(argv[1]), stride = atoi(argv[2]);
     if (!(mib == 0 || mib == 16 || mib == 64) || !(stride == 1 || stride == 16)) return 1;
     size_t len = (size_t)mib << 20;
@@ -27,10 +29,18 @@ int main(int argc, char **argv) {
         for (size_t j = 0; j < len; j += step) mem[j] = 73;
     }
     for (unsigned i = 0; i < 7; i++) {
+        int gate[2];
+        if (gated && pipe(gate)) return 8;
         uint64_t start = now();
         pid_t child = fork();
         if (child < 0) return 4;
         if (!child) {
+            if (gated) {
+                char token;
+                close(gate[1]);
+                if (read(gate[0], &token, 1) != 1 || token != 1) _exit(9);
+                close(gate[0]);
+            }
             for (size_t j = 0; j < len; j += step) {
                 if (mem[j] != 73) _exit(5);
                 mem[j] = 117;
@@ -38,6 +48,12 @@ int main(int argc, char **argv) {
             _exit(0);
         }
         uint64_t returned = now();
+        if (gated) {
+            char token = 1;
+            close(gate[0]);
+            if (write(gate[1], &token, 1) != 1) return 10;
+            close(gate[1]);
+        }
         int status;
         pid_t done;
         do done = waitpid(child, &status, 0); while (done < 0 && errno == EINTR);

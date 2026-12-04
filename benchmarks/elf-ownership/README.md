@@ -888,3 +888,5 @@ A second [static probe](fork-residency.c) forked after touching private anonymou
 | 64 MiB, every page | 0.967 / 0.167 | 23.098 / 17.032 |
 
 All 280 forks preserved the parent's contents. Even the dense 64 MiB synthetic parent returned in under 1 ms at the Solo5 median. Chromium's actual address spaces and scheduling produced much larger intervals. [Individual fork and wait timings](fork-residency.csv).
+
+A second 280-fork series added a pipe gate. Each child waited to receive a byte until after its parent timestamped the return from fork. With all 64 MiB touched, the Solo5 parent now returned in 0.099 ms versus 0.173 ms on Linux, while the time through child completion was 26.80 versus 18.50 ms. In the sparse 16 MiB case the parent returned in 0.066 versus 0.017 ms, down from 0.591 versus 0.018 ms without the gate. This isolates the effect of early child execution on the parent-return metric and illustrates why a single-process synthetic fork cannot substitute for the Chromium measurement. [Gated runs with the same isolation checks](fork-residency-gated.csv).
