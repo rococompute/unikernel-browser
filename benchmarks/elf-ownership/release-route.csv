@@ -1,0 +1,91 @@
+workload,platform,trial,metric,value
+head,Solo5 socket route experiment,0,guest_ms,424.0
+head,Solo5,0,guest_ms,394.8
+head,Apple preloaded,0,guest_ms,343.1
+head,Solo5 socket route experiment,1,guest_ms,393.8
+head,Apple preloaded,1,guest_ms,332.0
+head,Solo5,1,guest_ms,403.1
+head,Solo5,2,guest_ms,396.6
+head,Apple preloaded,2,guest_ms,262.4
+head,Solo5 socket route experiment,2,guest_ms,378.6
+head,Solo5,3,guest_ms,392.6
+head,Solo5 socket route experiment,3,guest_ms,393.3
+head,Apple preloaded,3,guest_ms,380.9
+head,Apple preloaded,4,guest_ms,340.0
+head,Solo5 socket route experiment,4,guest_ms,393.5
+head,Solo5,4,guest_ms,401.9
+head,Apple preloaded,5,guest_ms,335.3
+head,Solo5,5,guest_ms,398.5
+head,Solo5 socket route experiment,5,guest_ms,392.0
+head,Solo5 socket route experiment,6,guest_ms,386.7
+head,Solo5,6,guest_ms,397.7
+head,Apple preloaded,6,guest_ms,343.1
+head,Solo5 socket route experiment,7,guest_ms,394.8
+head,Apple preloaded,7,guest_ms,255.7
+head,Solo5,7,guest_ms,400.7
+head,Solo5,8,guest_ms,394.0
+head,Apple preloaded,8,guest_ms,265.0
+head,Solo5 socket route experiment,8,guest_ms,388.6
+head,Solo5,9,guest_ms,395.7
+head,Solo5 socket route experiment,9,guest_ms,398.2
+head,Apple preloaded,9,guest_ms,342.1
+head,Apple preloaded,10,guest_ms,342.1
+head,Solo5 socket route experiment,10,guest_ms,407.5
+head,Solo5,10,guest_ms,399.0
+head,Apple preloaded,11,guest_ms,348.4
+head,Solo5,11,guest_ms,398.6
+head,Solo5 socket route experiment,11,guest_ms,387.6
+head,Solo5 socket route experiment,12,vm_peak_mib,570.9
+head,Solo5,12,vm_peak_mib,572.7
+head,Apple preloaded,12,vm_peak_mib,963.1
+head,Solo5 socket route experiment,13,vm_peak_mib,572.8
+head,Apple preloaded,13,vm_peak_mib,963.3
+head,Solo5,13,vm_peak_mib,573.6
+head,Solo5,14,vm_peak_mib,573.1
+head,Apple preloaded,14,vm_peak_mib,963.1
+head,Solo5 socket route experiment,14,vm_peak_mib,571.7
+screen,Solo5 socket route experiment,0,guest_ms,600.7
+screen,Solo5,0,guest_ms,416.5
+screen,Apple preloaded,0,guest_ms,332.0
+screen,Solo5 socket route experiment,1,guest_ms,397.7
+screen,Apple preloaded,1,guest_ms,346.0
+screen,Solo5,1,guest_ms,371.5
+screen,Solo5,2,guest_ms,422.6
+screen,Apple preloaded,2,guest_ms,344.7
+screen,Solo5 socket route experiment,2,guest_ms,426.0
+screen,Solo5,3,guest_ms,379.4
+screen,Solo5 socket route experiment,3,guest_ms,572.8
+screen,Apple preloaded,3,guest_ms,334.0
+screen,Apple preloaded,4,guest_ms,342.9
+screen,Solo5 socket route experiment,4,guest_ms,370.3
+screen,Solo5,4,guest_ms,369.2
+screen,Apple preloaded,5,guest_ms,329.8
+screen,Solo5,5,guest_ms,552.1
+screen,Solo5 socket route experiment,5,guest_ms,369.0
+screen,Solo5 socket route experiment,6,guest_ms,365.0
+screen,Solo5,6,guest_ms,562.0
+screen,Apple preloaded,6,guest_ms,340.6
+screen,Solo5 socket route experiment,7,guest_ms,385.2
+screen,Apple preloaded,7,guest_ms,330.6
+screen,Solo5,7,guest_ms,366.1
+screen,Solo5,8,guest_ms,429.2
+screen,Apple preloaded,8,guest_ms,329.3
+screen,Solo5 socket route experiment,8,guest_ms,364.0
+screen,Solo5,9,guest_ms,374.8
+screen,Solo5 socket route experiment,9,guest_ms,396.3
+screen,Apple preloaded,9,guest_ms,324.7
+screen,Apple preloaded,10,guest_ms,348.6
+screen,Solo5 socket route experiment,10,guest_ms,384.9
+screen,Solo5,10,guest_ms,444.4
+screen,Apple preloaded,11,guest_ms,339.5
+screen,Solo5,11,guest_ms,469.5
+screen,Solo5 socket route experiment,11,guest_ms,358.7
+screen,Solo5 socket route experiment,12,vm_peak_mib,611.4
+screen,Solo5,12,vm_peak_mib,623.1
+screen,Apple preloaded,12,vm_peak_mib,987.2
+screen,Solo5 socket route experiment,13,vm_peak_mib,610.8
+screen,Apple preloaded,13,vm_peak_mib,990.7
+screen,Solo5,13,vm_peak_mib,613.7
+screen,Solo5,14,vm_peak_mib,611.7
+screen,Apple preloaded,14,vm_peak_mib,990.9
+screen,Solo5 socket route experiment,14,vm_peak_mib,644.7

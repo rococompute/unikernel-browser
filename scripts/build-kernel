@@ -124,6 +124,7 @@ with (build / "kykeon-build.lock").open("a") as lock:
     stage(("kernel_memory.soma", "kernel_memory.exp", "kernel_space.soma", "kernel_space.exp"), upstream)
     stage(("browser_kernel_memory_native.definition",), local)
     overlay("kernel_memory.patch")
+    overlay("page-publication.patch")
     extracted = extract(scheduler / "kernel_memory.soma", "browser_kernel_memory", "Browser_kernel_memory_bindings")
     publish_policy(extracted, "kernel_memory", "browser_kernel_memory_bindings")
 

@@ -1,0 +1,48 @@
+--- a/soma/browser_syscall.soma
++++ b/soma/browser_syscall.soma
+@@ -60,2 +60,5 @@
+     | None => caught <- get fault ex ;; if caught then Native.Promise_return (PrimInt63.sub 0 14) else Native.Throw ex end).
++(** These arm64 calls always fall through the packet and Unix stream adapters. *)
++Definition socket_independent nr :=
++  eq nr 22 || eq nr 98 || eq nr 222 || eq nr 226 || eq nr 215 || eq nr 178 || eq nr 172.
+ Definition driver := Native.Export (
+@@ -65,3 +68,5 @@
+   packet <- get packets tt ;; reg <- get regs tt ;; clone <- get allowed_clone tt ;;
++  kernel_call <- get kernel tt ;;
+   inner <- Native.New_callback2 (fun _ th nr => if rejected nr (reg th) clone then Native.Promise_return (PrimInt63.sub 0 22)
++    else if socket_independent nr then Native.tail_invoke (fun _ => kernel_call th nr)
+     else Native.tail_invoke (fun _ => packet (fun t n => call (thread_fn unix t) n) th nr)) ;;
+--- a/soma/browser_packet.soma
++++ b/soma/browser_packet.soma
+@@ -179,3 +179,3 @@
+ OCaml Native Public Modules main With [Module "Layout" := browser_packet_native.endpoint].
+-Verification Properties "empty_message_has_no_rights" Invariants "descriptor_is_tracked"
++Verification Properties "socket_independent_calls_fall_through; empty_message_has_no_rights" Invariants "descriptor_is_tracked"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/soma/browser_packet.exp
++++ b/soma/browser_packet.exp
+@@ -4 +4,7 @@
+ Proof. reflexivity. Qed.
++
++Theorem socket_independent_calls_fall_through : forall recent lookup register fd_for transfer base arg nr,
++  In nr [22;98;222;226;215;178;172] -> handle recent lookup register fd_for transfer base arg nr = Native.Export (Native.tail_invoke base).
++Proof.
++  intros recent lookup register fd_for transfer base arg nr cases. repeat (destruct cases as [<-|cases]; [reflexivity|]). contradiction.
++Qed.
+--- a/soma/browser_stream.soma
++++ b/soma/browser_stream.soma
+@@ -182,3 +182,3 @@
+ OCaml Native Public Modules main With [Module "Layout" := browser_stream_native.endpoint].
+-Verification Properties "unbound_name_is_empty" Invariants "bound_name_keeps_original_path"
++Verification Properties "socket_independent_calls_fall_through; unbound_name_is_empty" Invariants "bound_name_keeps_original_path"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/soma/browser_stream.exp
++++ b/soma/browser_stream.exp
+@@ -4 +4,7 @@
+ Proof. reflexivity. Qed.
++
++Theorem socket_independent_calls_fall_through : forall endpoints close allocate allocate_flags install notify wait fd_for cwd umask pid s32 a base nr,
++  In nr [22;98;222;226;215;178;172] -> handle endpoints close allocate allocate_flags install notify wait fd_for cwd umask pid s32 a base nr = Native.Export (Native.Bind (Native.Read_reference endpoints) (fun items => match items with [] => fallback base | _::_ => fallback base end)).
++Proof.
++  intros endpoints close allocate allocate_flags install notify wait fd_for cwd umask pid s32 a base nr cases. repeat (destruct cases as [<-|cases]; [reflexivity|]). contradiction.
++Qed.
