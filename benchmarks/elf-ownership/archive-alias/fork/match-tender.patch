@@ -1,0 +1,74 @@
+--- a/include/hvt_abi.h
++++ b/include/hvt_abi.h
+@@ -267,4 +267,5 @@
+     HVT_HYPERCALL_BLOCK_EXTENT,
+     HVT_HYPERCALL_ELF_COPY,
++    HVT_HYPERCALL_ELF_MATCH,
+     HVT_HYPERCALL_MAX
+ };
+--- a/tenders/hvt/hvt_boot_info.c
++++ b/tenders/hvt/hvt_boot_info.c
+@@ -114,4 +114,5 @@
+ #endif
+
++    if (hvt_core_hypercalls[HVT_HYPERCALL_ELF_MATCH]) bi->host_features |= 1U<<29;
+     if (hvt_core_hypercalls[HVT_HYPERCALL_ELF_COPY]) bi->host_features |= 1U<<30;
+     if (hvt_core_hypercalls[HVT_HYPERCALL_USER_MEMORY_ZERO] != NULL)
+--- a/tenders/hvt/hvt_core.c
++++ b/tenders/hvt/hvt_core.c
+@@ -359,4 +359,5 @@
+ extern const uint8_t *experiment_archive(struct hvt *);
+ static const uint8_t **pending_elf;
++static uint64_t *ledger;
+ static size_t pending_count;
+ static uint64_t registered_pages,replacements,fault_read,fault_write,fault_exec,host_access;
+@@ -372,4 +373,5 @@
+     memcpy(h->mem+page,pending_elf[idx],hvt_host_page_bytes);
+     pending_elf[idx]=NULL;
++    if(ledger) ledger[idx]=0;
+     --pending_count;
+     if(hv_vm_unmap(page,hvt_host_page_bytes)!=HV_SUCCESS || hv_vm_map(h->mem+page,page,hvt_host_page_bytes,HV_MEMORY_READ|HV_MEMORY_WRITE|HV_MEMORY_EXEC)!=HV_SUCCESS)
+@@ -402,4 +404,5 @@
+         do {
+             pending_elf[page/ps]=NULL;
++            if(ledger) ledger[page/ps]=0;
+             --pending_count;
+             ++discarded;
+@@ -441,6 +444,30 @@
+         if(pending_elf[i])++replacements;else ++pending_count;
+         pending_elf[i]=archive+offset+off;
++        if(ledger) ledger[i]=offset+off+1;
+     }
+     registered_pages+=len/ps;
++    r->result=1;
++}
++
++
++/* Register a guest-kernel buffer once, before any alias is installed. */
++struct ledger_request {uint64_t address,entries,result;};
++static void experiment_match(struct hvt *h,hvt_gpa_t gpa)
++{
++    struct ledger_request *r=HVT_CHECKED_GPA_P(h,gpa,sizeof(*r));
++    uint64_t address=r->address,entries=r->entries;
++    r->result=0;
++    if(ledger || registered_pages || !entries || entries>262144 || address%8 ||
++       entries < (h->guest_mem_size+hvt_host_page_bytes-1)/hvt_host_page_bytes ||
++       address>=h->guest_mem_size || entries*8>h->guest_mem_size-address ||
++       !(gpa+sizeof(*r)<=address || address+entries*8<=gpa)) return;
++    for(unsigned i=0;i<user_memory_manifest->entries;i++) {
++        const struct mft_entry *e=&user_memory_manifest->e[i];
++        if(e->type!=MFT_USER_MEMORY || !e->attached)continue;
++        uint64_t base=e->u.user_memory.address;
++        if(address<base+e->u.user_memory.size && address+entries*8>base)return;
++    }
++    ledger=HVT_CHECKED_GPA_P(h,address,entries*8);
++    memset(ledger,0,entries*8);
+     r->result=1;
+ }
+@@ -488,4 +515,6 @@
+ #if defined(__APPLE__) && defined(MADV_ZERO)
+     user_memory_manifest = mft;
++    if (getenv("HVT_ELF_COPY") && getenv("HVT_ELF_MATCH"))
++        assert(hvt_core_register_hypercall(HVT_HYPERCALL_ELF_MATCH, experiment_match)==0);
+     if (getenv("HVT_ELF_COPY")) assert(hvt_core_register_hypercall(HVT_HYPERCALL_ELF_COPY,experiment_copy)==0);
+     hvt_host_page_bytes = (size_t)getpagesize();

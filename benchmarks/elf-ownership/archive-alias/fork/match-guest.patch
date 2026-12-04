@@ -1,0 +1,58 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -1486,4 +1486,6 @@
+ }
+
++static volatile uint64_t alias_ledger[262144];
++static int ledger_checked,ledger_active;
+ static void archive_copy_with_setup(void *dest,const void *source,size_t len)
+ {
+@@ -1502,4 +1504,11 @@
+         struct {uint64_t offset,dst,len,result;} request={
+             (uintptr_t)src-view->block_view_gpa+head,(uintptr_t)dst+head,body,0};
++        if(!ledger_checked && (boot->host_features & (1U<<29))) {
++            struct {uint64_t address,entries,result;} registration={
++                (uintptr_t)alias_ledger,sizeof(alias_ledger)/sizeof(alias_ledger[0]),0};
++            hvt_do_hypercall(13,&registration);
++            ledger_checked=1;
++            ledger_active=registration.result==1;
++        }
+         hvt_do_hypercall(12,&request);
+         if(request.result) {
+@@ -1843,4 +1852,7 @@
+ /* A low identity-mapped run can share equal immutable archive pages without
+  * repeating page-table and origin-band lookups for every leaf. */
++static uint64_t match_stats[4];
++value browser_match_stat(value i) {return Val_long(match_stats[Long_val(i)]);}
++
+ static size_t snapshot_archive_band(uintptr_t parent, uintptr_t child,
+                                     uintptr_t page, uintptr_t stop)
+@@ -1865,6 +1877,13 @@
+         const uint8_t *bytes = file + i * 4096;
+         if (origin[i] != offset + i * 4096 + 1 || record[i] ||
+-            (src[i] & mask) != (va | PG_EL0 | PG_PAGE) ||
+-            !snap_equal((const uint64_t *)bytes, (const uint64_t *)va)) break;
++            (src[i] & mask) != (va | PG_EL0 | PG_PAGE)) break;
++        uintptr_t in_page=va & 16383;
++        uintptr_t expected=offset+i*4096;
++        if(ledger_active && va/16384 < 262144 && expected>=in_page &&
++           alias_ledger[va/16384]==expected-in_page+1) ++match_stats[2];
++        else {
++            ++match_stats[3];
++            if(!snap_equal((const uint64_t *)bytes,(const uint64_t *)va)) break;
++        }
+         uint64_t attrs = (src[i] & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+         dst[i] = ((uintptr_t)bytes & 4095) ? attrs : attrs | (uintptr_t)bytes | PG_PAGE;
+--- a/boot_outer_logging.ml
++++ b/boot_outer_logging.ml
+@@ -1,2 +1,3 @@
++external match_stat : int -> int = "browser_match_stat"
+ open Lx
+ let unknown, missing, failed, ready, summary, exec, exited, timeout, checkpoint, dump, absent =
+@@ -367,5 +368,5 @@
+ (* native boot_outer_logging_native.print_exit *)
+ let soma_native_626f6f745f6f757465725f6c6f6767696e675f6e6174697665_7072696e745f65786974 : ((Soma_callable_30ff0cfe2e6c1e7e90379b3c1ff3b068d3df6da08b6f90244ddb622b4d2cea84.t) * ((Uint63.t) * ((float) * (Uint63.t)))) -> (unit) =
+-  fun (a0, (a1, (a2, a3))) -> Fun.id a0 "agent exited with status %d after %.4fs and %d system calls" a1 a2 a3
++  fun (a0, (a1, (a2, a3))) -> Printf.printf "ARCHIVE_MATCH"; for i=0 to 3 do Printf.printf " %d" (match_stat i) done; Printf.printf "\n%!"; Fun.id a0 "agent exited with status %d after %.4fs and %d system calls" a1 a2 a3
+
+ (* native boot_outer_logging_native.report_unknown *)
