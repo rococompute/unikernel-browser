@@ -1,0 +1,16 @@
+--- a/tenders/hvt/hvt_core.c
++++ b/tenders/hvt/hvt_core.c
+@@ -352,11 +352,10 @@
+             return 0;
+     if (hv_vm_unmap(ipa, size) != HV_SUCCESS)
+         return 0;
+-    void *result = mmap(dest, size, PROT_READ | PROT_WRITE,
+-                        MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
++    int ok = madvise(dest, size, MADV_ZERO) == 0;
+     if (hv_vm_map(dest, ipa, size, perms[0]) != HV_SUCCESS)
+         errx(1, "could not restore guest mapping after zero request");
+-    return result != MAP_FAILED;
++    return ok;
+ }
+ static const struct mft *user_memory_manifest;
+ static size_t host_page_size;
