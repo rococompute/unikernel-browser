@@ -1,0 +1,65 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -1651,4 +1651,34 @@
+ }
+
++#include "archive_content_index.h"
++static const volatile uint32_t archive_mode[3]={0x45dc7861,0,0xac712357};
++static uint64_t archive_stats[8];
++value browser_archive_stat(value index){return Val_long(archive_stats[Long_val(index)]);}
++static int alternate_origin(const uint64_t *data, uintptr_t *off, const uint8_t **view)
++{
++    if (!archive_mode[1] || !open_snapshot_disk()) return 0;
++    ++archive_stats[0];
++    uint64_t h=snap_sample(data);
++    unsigned bucket=(h^(h>>17)) & 131071;
++    for (unsigned i=origin_starts[bucket]; i<origin_starts[bucket+1]; ++i) {
++        uintptr_t candidate=origin_offsets[i];
++        const uint8_t *bytes=archive_bytes(disk_handle,candidate,4096);
++        if (!bytes) continue;
++        ++archive_stats[1];
++        if (snap_equal((const uint64_t *)bytes,data)) {
++            *off=candidate; *view=bytes; ++archive_stats[2];
++            if (!(candidate&4095)) ++archive_stats[3];
++            if (!h && snapshot_is_zero(data)) ++archive_stats[4];
++            else {
++                ++archive_stats[5];
++                const uintptr_t *origin=origin_slot((uintptr_t)data,0);
++                if (!origin || !*origin) ++archive_stats[6];
++                else if (*origin-1!=candidate) ++archive_stats[7];
++            }
++            return 1;
++        }
++    }
++    return 0;
++}
+ /* prior is the immutable backing recorded by the parent. A read-only PTE
+  * qualifies for copy-on-write only if that backing still matches it. */
+@@ -1709,4 +1739,14 @@
+                 return Val_long(1);
+             }
++        }
++    }
++    if (record && !deferred && !(*src & PG_RO) && phys >= lx_lo && phys < lx_hi) {
++        uintptr_t offset; const uint8_t *view;
++        if (alternate_origin((const uint64_t *)phys,&offset,&view)) {
++            uint64_t attrs=(*src & ~(PG_ADDR_MASK|3)) | PG_RO | FILE_PAGE;
++            *dst=((uintptr_t)view & 4095) ? attrs : attrs|(uintptr_t)view|PG_PAGE;
++            *record=(offset<<1)|1;
++            ++snap_root_for(Long_val(child),0)->low_count;
++            return Val_long(1);
+         }
+     }
+--- a/boot_outer_logging.ml
++++ b/boot_outer_logging.ml
+@@ -1,2 +1,3 @@
++external origin_stat : int -> int = "browser_archive_stat"
+ open Lx
+ let unknown, missing, failed, ready, summary, exec, exited, timeout, checkpoint, dump, absent =
+@@ -367,5 +368,5 @@
+ (* native boot_outer_logging_native.print_exit *)
+ let soma_native_626f6f745f6f757465725f6c6f6767696e675f6e6174697665_7072696e745f65786974 : ((Soma_callable_30ff0cfe2e6c1e7e90379b3c1ff3b068d3df6da08b6f90244ddb622b4d2cea84.t) * ((Uint63.t) * ((float) * (Uint63.t)))) -> (unit) =
+-  fun (a0, (a1, (a2, a3))) -> Fun.id a0 "agent exited with status %d after %.4fs and %d system calls" a1 a2 a3
++  fun (a0, (a1, (a2, a3))) -> Printf.printf "ARCHIVESTATS"; for i=0 to 7 do Printf.printf " %d" (origin_stat i) done; Printf.printf "\n%!"; Fun.id a0 "agent exited with status %d after %.4fs and %d system calls" a1 a2 a3
+
+ (* native boot_outer_logging_native.report_unknown *)
