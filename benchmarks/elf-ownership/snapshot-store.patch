@@ -1,0 +1,30 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -156,4 +156,20 @@
+ }
+
++/* Immutable destination pages are published after the entire copy. */
++static void copy_snapshot_page(void *destination, const void *source)
++{
++    unsigned blocks = 4096 / 64;
++    __asm__ volatile(
++        "1: ldp q0, q1, [%[src]], #32\n"
++        "ldp q2, q3, [%[src]], #32\n"
++        "stnp q0, q1, [%[dst]]\n"
++        "stnp q2, q3, [%[dst], #32]\n"
++        "add %[dst], %[dst], #64\n"
++        "subs %w[n], %w[n], #1\n"
++        "b.ne 1b"
++        : [src] "+&r"(source), [dst] "+&r"(destination), [n] "+&r"(blocks)
++        : : "v0", "v1", "v2", "v3", "cc", "memory");
++}
++
+ static struct snap_page *snap_intern(const uint64_t *data, uint64_t sample)
+ {
+@@ -209,5 +225,5 @@
+     *p = (struct snap_page){.slab=s, .index=64*word+bit, .hash=hash, .bucket=bucket, .next=*head};
+     s->pages[p->index] = p;
+-    memcpy((void *)snap_address(p), data, 4096);
++    copy_snapshot_page((void *)snap_address(p), data);
+     record_snapshot_code(snap_address(p));
+     *head = p;
