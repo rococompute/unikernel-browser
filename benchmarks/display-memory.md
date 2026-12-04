@@ -103,6 +103,24 @@ The last interval accounts for about 120 ms of the difference. Other browser pro
 
 Profile reuse reduced the lifetime peak on all three platforms. Both Solo5 experiments still used more memory than Apple across 16 launches. These measurements bound the cost of repeated process startup. They do not measure a single Chromium process browsing 16 pages.
 
+#### Memory between browser launches
+
+Each guest launched Chromium 16 times with new profiles. After verifying the DOM and exit status, the driver printed a marker and slept for 200 ms. The host sampled the VM process's current and lifetime peak physical footprint 50 ms after detecting each marker with macOS `proc_pid_rusage`. The table shows medians over three VMs per row on the M4 Pro. Solo5 used the full ELF reservation experiment to support successive launches. The launch timer covers exec through exit. Maintenance requested by the driver runs outside that timer.
+
+| Platform and experiment | Idle after launch 1 (MiB) | Idle after launch 4 (MiB) | Idle after launch 16 (MiB) | Lifetime peak by launch 16 (MiB) | Launch 16 (ms) |
+|---|---:|---:|---:|---:|---:|
+| Solo5, original host runner | 575.1 | 698.8 | 1,081.8 | 1,081.8 | 426.47 |
+| Fresh Apple Container | 675.1 | 687.0 | 720.2 | 720.2 | 260.58 |
+| Solo5, replace large zeroed host mappings | 552.8 | 638.2 | 934.7 | 940.6 | 427.14 |
+| Same runner, also reclaim free extents after exit | 324.2 | 393.1 | 659.3 | 876.7 | 438.03 |
+| Same runner, reclaim large allocations as the allocator frees them | 468.6 | 547.3 | 844.1 | 934.4 | 445.75 |
+
+**Where the memory went.** Between the first and sixteenth exits on Solo5, free space in the low guest allocator fell from 2,226.8 to 2,109.0 MiB. Its separate frame allocator held four 2 MiB chunks at both samples. The OCaml heap grew from 17.4 to 134.8 MiB. Those counters cover different parts of the guest. On the host, physical footprint grew by 506.6 MiB. In a separate series, removing all 16 profiles deleted 1,968 files containing 39.4 MiB per VM. A full major collection followed by compaction reduced the OCaml heap to 21.1 MiB. Host footprint still measured 1,087.7 MiB. Collecting every fourth launch instead brought the sixteenth-exit footprint to 1,070.8 MiB.
+
+**Returning physical pages.** Asking the existing host zero primitive to clear the aligned interiors of free extents of at least 256 KiB after each exit left 1,089.6 MiB charged at exit 16. An [experimental HVF runner](host-zero-remap.patch) replaced validated, uniformly protected user-memory interiors of at least 4 MiB with fresh anonymous backing. It stops using the old guest mapping before replacement and restores the same guest permissions. With this runner, reclaiming free extents after every exit brought idle memory below Apple. Launch 16 also incurred 3.63 ms of separately timed reclamation. The lifetime peak remained 21.7% higher than Apple's. A [Soma allocator experiment](release-large-ranges.patch) returned the aligned interiors of individual large releases during normal execution. Its timing includes the cost of reclaiming them. [Per-launch host and guest counters, timings and maintenance](repeated-browser-idle-memory.csv).
+
+Two single-launch batches used the standard release ELF policy, 12 timing trials and three independent peak samples per workload and platform. With the experimental runner alone, JavaScript took 414.40 ms versus 410.20 ms for the control. Screenshot time was 397.10 versus 515.40 ms, and its peak rose to 649.8 from 630.1 MiB. In the second batch, the runner and Soma release policy together took 404.35 ms and 556.3 MiB for JavaScript versus 403.65 ms and 573.6 MiB for their control. The verified screenshot took 386.95 ms and 611.7 MiB versus 383.30 ms and 619.1 MiB. Preloaded Apple took 360.10 ms and 357.30 ms respectively in that batch. All 180 launches passed. Both experimental configurations also passed the runtime and exec probes in both archive modes, including an 8 MiB guarded zero-fill check, and the eight cross-platform compatibility cases. [Single-launch timings and physical footprint](host-zero-remap.csv).
+
 #### Chromium trace of the fourth launch
 
 Six VMs per platform ran three ordinary calculator launches and traced the fourth using Chromium's startup, loading and Blink user-timing categories, a 2 MiB trace buffer and JSON output on process exit. Each launch used a new profile and returned 42. The Solo5 guest used the full-reservation experiment. Apple preloaded the executable and libraries before the first launch.

@@ -1,0 +1,72 @@
+--- a/tenders/hvt/hvt_hvf.h
++++ b/tenders/hvt/hvt_hvf.h
+@@ -29,6 +29,7 @@
+ #include <pthread.h>
+
+ struct hvt_b {
++    uint8_t *ram_flags;
+     size_t ipa_granule;
+     uint64_t block_view_handle, block_view_gpa, block_view_size;
+     bool block_extents;
+--- a/tenders/hvt/hvt_hvf.c
++++ b/tenders/hvt/hvt_hvf.c
+@@ -107,6 +107,10 @@
+      */
+     /* Default every non-code page, including BSS/TLS/heap/stack, to NX.
+      * The ELF loader grants execution only to validated executable LOADs. */
++    size_t pages = mem_size / hvb->ipa_granule;
++    hvb->ram_flags = malloc(pages);
++    if (!hvb->ram_flags) err(1,"guest permission table");
++    memset(hvb->ram_flags, HV_MEMORY_READ | HV_MEMORY_WRITE, pages);
+     ret = hv_vm_map(hvt->mem, 0, mem_size,
+                     HV_MEMORY_READ | HV_MEMORY_WRITE);
+     if (ret != HV_SUCCESS)
+@@ -178,5 +182,6 @@
+         return -1;
+     }
+
++    memset(hvt->b->ram_flags + addr_start / granule, flags, size / granule);
+     return 0;
+ }
+--- a/tenders/hvt/hvt_core.c
++++ b/tenders/hvt/hvt_core.c
+@@ -335,6 +335,29 @@
+ }
+
+ #if defined(__APPLE__) && defined(MADV_ZERO)
++#include "hvt_hvf.h"
++
++/* Remap only a uniform interior of an attached user-memory span. The vCPU is
++ * stopped for this hypercall. Reinstall precisely the existing guest permissions. */
++static int replace_zero_pages(struct hvt *hvt, uint8_t *dest, size_t size)
++{
++    size_t granule = hvt->b->ipa_granule;
++    uint64_t ipa = dest - (uint8_t *)hvt->mem;
++    if (size < 4 * 1024 * 1024 || ((ipa | size) & (granule - 1)) ||
++        ipa >= hvt->guest_mem_size || size > hvt->guest_mem_size - ipa)
++        return 0;
++    uint8_t *perms = hvt->b->ram_flags + ipa / granule;
++    for (size_t i = 1; i < size / granule; i++)
++        if (perms[i] != perms[0])
++            return 0;
++    if (hv_vm_unmap(ipa, size) != HV_SUCCESS)
++        return 0;
++    void *result = mmap(dest, size, PROT_READ | PROT_WRITE,
++                        MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
++    if (hv_vm_map(dest, ipa, size, perms[0]) != HV_SUCCESS)
++        errx(1, "could not restore guest mapping after zero request");
++    return result != MAP_FAILED;
++}
+ static const struct mft *user_memory_manifest;
+ static size_t host_page_size;
+
+@@ -361,7 +384,8 @@
+                 prefix = len;
+             size_t bulk = (len - prefix) & ~(host_page_size - 1);
+             /* MADV_ZERO operates on whole host pages. Preserve neighbours. */
+-            if (bulk && madvise(dest + prefix, bulk, MADV_ZERO) == 0) {
++            if (bulk && (replace_zero_pages(hvt, dest + prefix, bulk) ||
++                         madvise(dest + prefix, bulk, MADV_ZERO) == 0)) {
+                 memset(dest, 0, prefix);
+                 memset(dest + prefix + bulk, 0, len - prefix - bulk);
+             } else {

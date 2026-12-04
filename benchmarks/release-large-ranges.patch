@@ -1,0 +1,33 @@
+--- a/mem_public.soma
++++ b/mem_public.soma
+@@ -12,0 +13,11 @@
++Definition release_interior high address size :=
++  let mask := PrimInt63.lxor 16383%uint63 9223372036854775807%uint63 in
++  let le := PrimInt63.lesb in
++  if andb (le low address) (andb (le address high)
++     (andb (le 4194304%uint63 size) (andb (le size (PrimInt63.sub high address))
++       (PrimInt63.eqb (PrimInt63.land (PrimInt63.lor address size) 4095%uint63) 0%uint63)))) then
++    let first := PrimInt63.land (PrimInt63.add address 16383%uint63) mask in
++    let last := PrimInt63.land (PrimInt63.add address size) mask in
++    let count := PrimInt63.sub last first in
++    if le 4194304%uint63 count then Some (first,count) else None
++  else None.
+@@ -84,0 +96,5 @@
++    limit <- Native.Read_reference high ;;
++    _ <- (match release_interior limit start len with
++          | None => Native.Return tt
++          | Some (first,count) => Native.Call_callback clear_bytes (first,(0%uint63,count))
++          end) ;;
+@@ -129 +145 @@
+-Verification Properties "explicit_alignment_is_borrowed; unlabelled_alignment_defaults_to_page"
++Verification Properties "released_interior_respects_unaligned_host_edges; released_range_above_limit_skipped; explicit_alignment_is_borrowed; unlabelled_alignment_defaults_to_page"
+--- a/mem_public.exp
++++ b/mem_public.exp
+@@ -5,0 +6,7 @@
++
++Theorem released_interior_respects_unaligned_host_edges :
++  release_interior 16777216%uint63 2101248%uint63 8388608%uint63 = Some (2113536%uint63,8372224%uint63).
++Proof. reflexivity. Qed.
++Theorem released_range_above_limit_skipped :
++  release_interior 6291456%uint63 2101248%uint63 4194304%uint63 = None.
++Proof. reflexivity. Qed.
