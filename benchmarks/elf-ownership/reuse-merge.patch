@@ -1,0 +1,49 @@
+--- a/allocator.soma
++++ b/allocator.soma
+@@ -52,2 +52,20 @@
+ Definition merge xs := match xs with [] => [] | a :: rest => merge_from a rest end.
++(** Keep an unchanged suffix when no adjacent ranges there can coalesce. *)
++Fixpoint merge_changes (a : range) (xs : list range) : option (list range) :=
++  match xs with
++  | [] => None
++  | b :: rest =>
++    if coalesces a b then
++      let joined := Range (start a) (add (len a) (len b)) (dirty a) in
++      Some (match merge_changes joined rest with
++            | Some changed => changed | None => joined :: rest end)
++    else match merge_changes b rest with
++         | Some changed => Some (a :: changed) | None => None end
++  end.
++Definition reuse_merge (xs : list range) :=
++  match xs with
++  | [] => xs
++  | a :: rest => match merge_changes a rest with
++                 | Some changed => changed | None => xs end
++  end.
+ Definition release addr size xs :=
+@@ -55,3 +73,3 @@
+   if lt 0%uint63 size
+-  then merge (insert_range (Range (round_down addr) size true) xs) else xs.
++  then reuse_merge (insert_range (Range (round_down addr) size true) xs) else xs.
+
+@@ -133,3 +151,3 @@
+ Verification Properties "coalescing_preserves_memory_class; cut_keeps_ranges_sorted; native_zero_has_dirty_source; nonpositive_release_unchanged; outside_reservation_rejected; reserve_only_zeroes_dirty; rounding_overflow_rejected; wrapped_reservation_rejected; zero_plan_only_dirty"
+-  Invariants "invalid_reservation_has_no_plan; reservation_arithmetic_monotone; reservation_checks_request; reservation_inside_bounds; reservation_nonnegative_size; reservation_signed_bounds"
++  Invariants "reuse_merge_exact; invalid_reservation_has_no_plan; reservation_arithmetic_monotone; reservation_checks_request; reservation_inside_bounds; reservation_nonnegative_size; reservation_signed_bounds"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec".
+--- a/allocator.exp
++++ b/allocator.exp
+@@ -175 +175,13 @@
+ Proof. reflexivity. Qed.
++
++Lemma merge_changes_exact : forall xs a,
++  match merge_changes a xs with Some ys => ys | None => a :: xs end = merge_from a xs.
++Proof.
++  induction xs as [|b rest IH]; intros a; [reflexivity|].
++  cbn [merge_changes merge_from]. destruct (coalesces a b).
++  - apply IH.
++  - specialize (IH b). destruct (merge_changes b rest); cbn; now rewrite <- IH.
++Qed.
++
++Theorem reuse_merge_exact : forall xs, reuse_merge xs = merge xs.
++Proof. intros [|a rest]; [reflexivity|apply merge_changes_exact]. Qed.

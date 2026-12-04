@@ -65,6 +65,33 @@ let allocation align size xs =
     return paths
 
 
+def stage_reuse_merge(scratch):
+    source_dir = scratch / "reuse-merge"
+    source_dir.mkdir()
+    kykeon = Path(os.environ.get("KYKEON", ROOT.parent / "kykeon"))
+    for name in ("allocator.soma", "allocator.exp"):
+        shutil.copyfile(kykeon / "soma" / name, source_dir / name)
+    subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", HERE / "reuse-merge.patch"],
+                   cwd=source_dir, check=True)
+    source = source_dir / "allocator.soma"
+    output = source_dir / "generated"
+    subprocess.run([*OPAM, TOOL, "verify", source], check=True)
+    subprocess.run([*OPAM, TOOL, "extract", source, "-o", output], check=True)
+    module = Path("lx/allocator_policy.ml")
+    staged = scratch / module
+    text = (staged if staged.exists() else TREE / module).read_text()
+    extracted = (output / "prog.ml").read_text()
+    start = "(** val release :"
+    changed = "(** val merge_changes :"
+    end = "(** val clipped :"
+    if any(body.count(key) != 1 for body, key in
+           ((text, start), (text, end), (extracted, changed), (extracted, end))):
+        raise ValueError("Cannot locate the extracted allocator release")
+    staged.write_text(text[:text.index(start)] + extracted[extracted.index(changed):extracted.index(end)] +
+                      text[text.index(end):])
+    return module
+
+
 def stage_shared_lookup(scratch):
     source = scratch / "shared_witness.soma"
     shutil.copyfile(HERE / source.name, source)
@@ -116,6 +143,8 @@ def main():
                         help="select the smallest fitting free run in the Soma allocator")
     placement.add_argument("--recycled-fit", action="store_true",
                            help="enable best fit after the first successful backing reclamation")
+    parser.add_argument("--reuse-merge", action="store_true",
+                        help="reuse unmodified free ranges during coalescing")
     parser.add_argument("--shared-lookup", action="store_true",
                         help="look up a matching shared backing during unmap")
     parser.add_argument("--shared-lifetime", action="store_true",
@@ -158,6 +187,10 @@ def main():
                 stage_pressure_collection(scratch)
             if args.best_fit or args.recycled_fit:
                 paths.extend(stage_best_fit(scratch, args.recycled_fit))
+            if args.reuse_merge:
+                allocator = stage_reuse_merge(scratch)
+                if allocator not in paths:
+                    paths.append(allocator)
             if args.shared_lookup:
                 paths.append(stage_shared_lookup(scratch))
             for path in paths:
@@ -171,6 +204,8 @@ def main():
                 variants.append("best-fit")
             if args.recycled_fit:
                 variants.append("recycled-fit")
+            if args.reuse_merge:
+                variants.append("reuse-merge")
             if args.shared_lookup:
                 variants.append("shared-lookup")
             if args.shared_lifetime:
