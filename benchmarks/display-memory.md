@@ -1,5 +1,17 @@
 # Chromium time and memory on Apple M4 Pro
 
+## Latest shipping build repeat
+
+The Apple M4 Pro ran the same ungoogled Chromium 156.0.8078.79 binary in 90 fresh VMs, each with one vCPU and 4 GiB configured. Solo5 used the shipping Soma-based kernel with SHA-256 `cb3e899abc05d58c4671d7661a3cedb017075b47ecc5afb64864b8920125a78c`. Chromium computed 42 and exited in every headless run. Every headful run started Xvfb and verified the rendered calculator digits by pixel readback.
+
+| Platform | Headless JavaScript to exit (ms) | Peak VM footprint (MiB) | Headful Xvfb to verified frame (ms) | Peak VM footprint (MiB) |
+|---|---:|---:|---:|---:|
+| Kykeon/Solo5 | 396.35 | 568.6 | 452.70 | 627.9 |
+| Apple fresh | 740.80 | 671.7 | 710.40 | 686.6 |
+| Apple preloaded | 336.30 | 961.8 | 334.90 | 991.1 |
+
+The benchmark rotated platform order and reports medians of 12 guest timings and three separate host VM-process lifetime peak measurements per cell. The fresh Apple case used a cached local image. The preloaded Apple case also read browser and library files into the guest cache before timing, plus Xvfb and keyboard data for the headful run. Guest timing excludes boot and preload. Peak footprint includes both. [Individual trials](soma-browser-rematch.csv)
+
 ## December 4 shipping build remeasurement
 
 On an Apple M4 Pro with macOS 26.6.1 and Apple Container CLI 0.1.0, each trial booted a fresh VM with one vCPU, 4 GiB configured RAM and the same arm64 ungoogled Chromium 156.0.8078.79 binary. Solo5 used the shipping Soma-based guest kernel (SHA-256 `cb3e899abc05d58c4671d7661a3cedb017075b47ecc5afb64864b8920125a78c`). The Linux cases used the same image, with browser and library files explicitly read into the guest cache only in the preloaded case. The host filesystem cache could remain warm across trials.
