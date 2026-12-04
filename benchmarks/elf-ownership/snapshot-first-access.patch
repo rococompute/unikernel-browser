@@ -1,0 +1,99 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -156,4 +156,5 @@
+ }
+
++static int snapshot_created;
+ static struct snap_page *snap_intern(const uint64_t *data, uint64_t sample)
+ {
+@@ -209,4 +210,5 @@
+     *p = (struct snap_page){.slab=s, .index=64*word+bit, .hash=hash, .bucket=bucket, .next=*head};
+     s->pages[p->index] = p;
++    snapshot_created=1;
+     memcpy((void *)snap_address(p), data, 4096);
+     record_snapshot_code(snap_address(p));
+@@ -252,5 +254,6 @@
+ static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page, uintptr_t *record);
+
+-value browser_low_snapshot(value root, value address)
++static void observe_kernel_lookup(uintptr_t root, uintptr_t page, uintptr_t backing);
++static value read_low_snapshot(value root, value address, int probe)
+ {
+     uintptr_t *slot = low_slot(Long_val(root), Long_val(address), 0);
+@@ -260,6 +263,9 @@
+         return Val_long(frame);
+     }
++    if (probe && slot && *slot) observe_kernel_lookup(Long_val(root), Long_val(address), *slot);
+     return Val_long(slot ? *slot : 0);
+ }
++
++value browser_low_snapshot(value root, value address) { return read_low_snapshot(root,address,1); }
+
+ value browser_low_count(value root)
+@@ -664,6 +670,42 @@
+ /* A translation fault on an invalid file-backed leaf makes only that leaf
+  * present. A write must still take the regular copy-on-write fault. */
++
++#define OBS_NEW (UINT64_C(1) << 57)
++#define OBS_REUSED (UINT64_C(1) << 58)
++#define OBS_MASK (OBS_NEW|OBS_REUSED)
++static uint64_t observations[20];
++static uintptr_t watch_begin, watch_end;
++value observe_window(value a,value n) {
++    watch_begin=Long_val(a);watch_end=watch_begin+Long_val(n);
++    memset(observations,0,sizeof(observations));return Val_long(0);
++}
++static void obs_event(uintptr_t page, unsigned idx) {
++    observations[idx]++;
++    if (page>=watch_begin && page<watch_end) observations[10+idx]++;
++}
++value observe_stat(value i) {return Val_long(observations[Long_val(i)]);}
++static void observe_kernel_lookup(uintptr_t root, uintptr_t page, uintptr_t backing) {
++    uint64_t *slot=pgt_slot((uint64_t *)root,page,0);
++    if (!slot || !(*slot & OBS_MASK) || (*slot & PG_ADDR_MASK)!=backing || (*slot & PG_AF)) return;
++    obs_event(page,(*slot & OBS_NEW)?8:9);
++    *slot=(*slot&~OBS_MASK)|PG_AF;
++    __asm__ volatile("dsb ishst; tlbi vaae1is,%0; dsb ish; isb"::"r"(page>>12):"memory");
++}
++static int observe_first_use(uintptr_t root,struct lx_ctx *ctx) {
++    unsigned ec=ctx->esr>>26;
++    if ((ec!=0x20 && ec!=0x24) || (ctx->esr&63)!=11) return 0;
++    uintptr_t page=ctx->far & ~(uintptr_t)4095;
++    uint64_t *slot=pgt_slot((uint64_t*)root,page,0);
++    if (!slot || !(*slot&OBS_MASK) || (*slot&PG_AF) || (*slot&3)!=PG_PAGE) return 0;
++    unsigned kind=(*slot&OBS_NEW)?0:4;
++    obs_event(page,kind+(ec==0x20?3:((ctx->esr&64)?2:1)));
++    *slot=(*slot&~OBS_MASK)|PG_AF;
++    __asm__ volatile("dsb ishst; tlbi vaae1is,%0; dsb ish; isb"::"r"(page>>12):"memory");
++    return 1;
++}
++
+ static int browser_disk_fault(uintptr_t root, struct lx_ctx *ctx)
+ {
++    if (observe_first_use(root,ctx)) return 1;
+     unsigned ec = ctx->esr >> 26;
+     if ((ec != 0x20 && ec != 0x24) || (ctx->esr & 63) != 7) return 0;
+@@ -712,5 +754,5 @@
+     }
+     uintptr_t phys = *src & PG_ADDR_MASK;
+-    if (!deferred && record && (*src & PG_RO)) prior = browser_low_snapshot(parent, address);
++    if (!deferred && record && (*src & PG_RO)) prior = read_low_snapshot(parent, address, 0);
+     else if (record && (*src & PG_RO)) {
+         uintptr_t *old = low_slot(Long_val(parent), page, 0);
+@@ -764,4 +806,5 @@
+     }
+     uintptr_t frame;
++    snapshot_created=0;
+     if (is_zero) {
+         if (!snap_zero) {
+@@ -785,5 +828,9 @@
+         ++snap_root_for(Long_val(child), 0)->low_count;
+     }
+-    *dst = frame | (*src & ~PG_ADDR_MASK) | PG_RO;
++    *dst = frame | (*src & ~(PG_ADDR_MASK|OBS_MASK)) | PG_RO | PG_AF;
++    if (!is_zero) {
++        *dst=(*dst & ~PG_AF) | (snapshot_created?OBS_NEW:OBS_REUSED);
++        obs_event(page,snapshot_created?0:4);
++    }
+     return Val_long(frame);
+ }

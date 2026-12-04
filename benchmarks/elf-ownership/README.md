@@ -913,3 +913,16 @@ Four headless and four headful launches counted newly allocated immutable frames
 Another eight launches inspected new frames in the private-page snapshot path. Of the headless pages, a median 17,146 had more than 128 nonzero 64-bit words and 444 had at most 32. On pages with an available direct archive origin, 15,029 differed in more than 128 words and 287 differed in 32 words or fewer. The counters exclude pages interned by other paths, such as the disk pager. Each count is aggregated within a VM before taking the median. [Page density and differences from the recorded archive origin](chromium-fork-frame-density.csv).
 
 A third eight-launch series tested whether the changed words all differed from their original archive values by the same nonzero additive constant, modulo 64 bits. This held for 673 of 16,272 headless pages with archive bytes (4.1%) and 653 of 13,249 headful pages (4.9%). These numbers limit how much a single-delta representation against the recorded origin could save. The counters examined bytes, and do not identify which ELF relocations produced them. [Delta and mask counts](chromium-fork-word-deltas.csv).
+
+### First accesses to child snapshot mappings
+
+A diagnostic cleared the AArch64 access flag on each nonzero snapshot leaf installed by the private-page path. On the first EL0 access-flag fault it counted a load, store or instruction fetch, restored the access flag, invalidated that translation and retried with the original permissions. Each newly installed child mapping had its own marker, including mappings that reused a previously interned frame. The counters cover guest command execution through exit, including headful teardown. These instrumented runs were used for counts only.
+
+| Median of four Solo5 guests | New snapshot pages installed | Direct first load / store / fetch | Fraction accessed directly |
+| --- | ---: | ---: | ---: |
+| Headless JavaScript | 25,314 | 587 / 73 / 7 | 2.63% |
+| Verified Xvfb frame | 22,229 | 314 / 54 / 6 | 1.68% |
+
+The three headful access medians are taken independently. Reused nonzero snapshot mappings had a higher direct access rate, about 14% in both workloads. A second build also counted lookups of still-marked low frames from the guest kernel, excluding the snapshot walker's own direct lookup of the parent. It added median counts of seven new pages headless and twelve headful. Other kernel paths, changes to PTEs and descendant mappings can bypass these observers. These counts cannot establish that an unobserved page may be dropped. Fork must still preserve the child's original bytes after parent writes, unmaps, exec and exit. [Direct fault counts](snapshot-first-access.csv) and [kernel lookup series](snapshot-first-lookup.csv).
+
+In the controlled guest the child inherited 512 distinct dirty pages. The observer counted zero for an untouched range, 32 for a read or write on every sixteenth page, 512 for reading them all and 32 kernel lookups for sending every sixteenth page through a pipe. Pipe data and parent isolation were checked. The diagnostic wires syscall 500 to observe_window for the test range and reads observe_stat indices 0–19 at command exit. [Observer patch](snapshot-first-access.patch), [guest control](snapshot-access-control.c) and [validated counts](snapshot-first-controls.csv).

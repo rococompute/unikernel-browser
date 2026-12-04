@@ -1,0 +1,9 @@
+workload,vm,new_installed,new_read,new_write,new_execute,reused_installed,reused_read,reused_write,reused_execute
+headless,0,25314,587,73,7,14567,1839,79,97
+headless,1,25314,587,73,7,14567,1845,79,97
+headless,2,25314,587,73,7,14567,1839,79,97
+headless,3,25314,587,73,7,14567,1833,79,97
+headful,0,22229,314,55,6,14585,1919,83,95
+headful,1,22229,314,54,6,14585,1517,82,94
+headful,2,22229,315,54,6,14585,1920,83,95
+headful,3,22229,314,54,6,14585,1761,83,95

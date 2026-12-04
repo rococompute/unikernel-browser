@@ -1,0 +1,6 @@
+operation,installed,first_read,first_write,first_execute,kernel_lookup
+untouched,512,0,0,0,0
+read_stride_16,512,32,0,0,0
+write_stride_16,512,0,32,0,0
+read_every_page,512,512,0,0,0
+write_to_pipe_stride_16,512,0,0,0,32
