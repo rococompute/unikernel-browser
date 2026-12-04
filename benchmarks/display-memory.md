@@ -15,6 +15,27 @@ In six instrumented launches per build and workload, the median summed time in n
 
 The standard kernel build and the experimental link produced identical image bytes. The default launcher returned 42 and exited successfully. Runtime and both exec checks passed with the normal archive and forced block extents. The eight cross-platform browser compatibility cases passed. The table uses 24 interleaved timings and six separate host VM lifetime peak footprint measurements per cell. One screenshot round overlapped a launcher smoke test. All three platforms repeated that round in the original order. The CSV labels the superseded round `overlap-round`. In the initial 12-timing batch, headless startup moved from 384.20 to 389.05 ms and screenshot startup from 372.35 to 371.10 ms. The consistent benefit is lower normalization cost. Browser timing differences across these batches exceed the measured saving inside normalization. [All normalization trials](path-normalization.csv).
 
+### Guest libc memory primitives
+
+Solo5 and Apple Container loaded identical Debian arm64 libc bytes (SHA-256 `8ca3645e66bacafe8f1f0d3a1919ec2b1f3931ec99015beec432a88ec5a4704e`). A dynamic guest probe resolved seven functions by name. Six had matching offsets on both platforms, including memcpy and memmove. The release guest selected memset at offset 0xa3d00 and Linux selected 0xa4240. Disassembly showed that the former checks DCZID_EL0 on large zero fills. The release read 20 (zero by address prohibited, 64-byte block size), whereas Linux read 4 (64-byte block size, permitted).
+
+The experimental kernel enables SCTLR_EL1.DZE for guest applications. Its probe read 4 and selected the same memset as Linux. Each cell below is the median of 12 guest launches. A probe filled 32 MiB by repeatedly walking a 1 MiB unaligned buffer, calling the selected libc implementation, and verified every byte and both guard bytes after timing.
+
+| Fill and bytes per call | Solo5 release | Solo5 with DZE | Apple Container |
+|---|---:|---:|---:|
+| Zero, 256 bytes | 0.566 ms | 0.648 ms | 0.612 ms |
+| Zero, 4 KiB | 0.627 ms | 0.275 ms | 0.282 ms |
+| Zero, 64 KiB | 0.341 ms | 0.174 ms | 0.175 ms |
+| 0xa5, 4 KiB | 0.611 ms | 0.605 ms | 0.467 ms |
+
+In the 24-timing repeat, enabling DZE moved verified headless startup from 384.90 to 385.40 ms and screenshot startup from 366.75 to 376.90 ms. Respective VM footprint medians were 571.15 versus 570.85 MiB and 633.50 versus 628.60 MiB across six separate launches. Preloaded Apple measured 325.45 ms / 962.60 MiB headless and 326.90 ms / 989.45 MiB for the screenshot. The 12-timing pilot also favored the existing release on both workloads. The direct instruction test verified the zeroed block in a child's private file mapping and the preserved parent and file contents. The feature remains on local branch `experiment/el0-cache-zero`. [Memory primitive and browser measurements](guest-memory-primitives.csv).
+
+### CPU time reported during sleep
+
+A static arm64 probe compared monotonic, process CPU and thread CPU clocks across an 80 ms sleep and an arithmetic loop. In six paired launches, the Solo5 sleep took 82.09 ms and advanced both CPU clocks by 82.09 ms at the median. Linux slept for 90.10 ms and reported 0.011 ms of process time and 0.012 ms of thread time. During the busy loop, median thread times were 27.24 ms on Solo5 and 23.31 ms on Linux. Kykeon's clock_gettime policy routes CPU clock IDs to the monotonic provider.
+
+Six verified browser launches per workload on the single-pass kernel recorded a median 256 thread CPU clock syscalls before the primary process exited in headless mode and 11 in the screenshot workload. Neither workload issued a process CPU clock syscall with clock ID 2. The clock discrepancy affects attribution of browser CPU time. Its effect on startup latency remains unmeasured. [Clock probe and browser syscall counts](guest-cpu-clocks.csv).
+
 ## Current Soma release compared with fresh and preloaded Apple Container
 
 On December 4 the release guest at `d8ce121`, built with Kykeon `bc4552c`, ran the same arm64 ungoogled Chromium 156.0.8078.79 binary as Apple Container 0.1.0. The kernel image under test had SHA-256 `dba3e2d1e4224993e4348d8a0095f26a788c2a9101ea111f807cd1f9c25f1cc1`. The host was an Apple M4 Pro. Each launch used one vCPU, 4 GiB configured, a fresh guest and a fresh browser profile. Preloaded Apple read the browser and its dependencies inside that guest before starting the guest timer. Host filesystem caches remained available throughout.
