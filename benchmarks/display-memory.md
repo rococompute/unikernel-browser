@@ -40,6 +40,17 @@ A second diagnostic timed individual archive copies between launch and result, r
 
 A prototype used AArch64 non-temporal store pairs for copies of at least 128 KiB. In 12 balanced timing trials per case it took 361.7 ms for JavaScript and 368.7 ms for the screenshot, against 364.6 and 365.1 ms for the release. The release retains its current store and heap settings. All 312 uninstrumented launches passed. [Timing and footprint trials](soma-heap-and-copy.csv).
 
+### Chromium’s writable ELF pages at fork
+
+Across three headless and three screenshot launches, a guest probe walked each observed Chromium parent’s existing page tables at fork and compared every complete file-backed 4 KiB page in its two writable ELF load segments against the corresponding bytes of the immutable archive. The probe used the pointer and load bias from the parent’s registered executable mapping. All 69 fork observations had a backing for every compared page. The first and last partial pages, zero-filled ELF tail, and forks without a registered Chromium image are outside the measurement.
+
+| Writable segment (file offset) | Full pages per observation | Pages equal to archive | Pages different |
+|---|---:|---:|---:|
+| `0x1123e2c0` | 2,781 | 7 | 2,774 |
+| `0x11d20000` | 304 | 85–86 | 218–219 |
+
+At least 2,992 of 3,085 pages (97.0%) differed in every observation. A fork-time comparison cannot distinguish an untouched page from one rewritten with its original contents. The small number of equal pages limits the immutable backing the guest could retain here after relocation. By contrast, the archive trace showed that the guest copied the complete 1,716,616-byte libc image six times for JavaScript and twelve times for the screenshot, with an additional 20 KiB copy per load. All six launches passed. [Per-fork observations](chromium-writable-fork-pages.csv).
+
 ## Nonblocking epoll on the Soma guest
 
 At `15ce0ab`, a zero-timeout epoll wait removes closed watches and collects readiness immediately. Previously it also built a list of watched objects and consulted their timer deadlines even though the call would return immediately. Blocking waits still use the earliest timer deadline.
