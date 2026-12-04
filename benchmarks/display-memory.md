@@ -1,6 +1,18 @@
 # Chromium time and memory on Apple M4 Pro
 
-## Latest shipping build repeat
+## Shipping build after namespace child collection
+
+All 54 trials passed with one vCPU and 4 GiB per fresh VM on the Apple M4 Pro. The Solo5 image SHA-256 was `5c91889f3501cf94fe8b50d2ca1d2c690c30b247ef891aeb3a3a16aa2e48895d`. Each row gives the median of six guest timings and three separate VM-process lifetime peak measurements per workload. Chromium computed 42 and exited headless, or displayed both digits on Xvfb for pixel readback. Guest timings exclude boot and deliberate preloading. Preloaded Apple footprints include the cached files.
+
+| Platform | Headless JavaScript to exit (ms) | Peak VM footprint (MiB) | Headful Xvfb to verified frame (ms) | Peak VM footprint (MiB) |
+|---|---:|---:|---:|---:|
+| Kykeon/Solo5 | 397.60 | 568.7 | 369.30 | 639.8 |
+| Apple fresh | 745.85 | 671.6 | 709.00 | 684.4 |
+| Apple preloaded | 333.10 | 961.3 | 291.10 | 990.6 |
+
+[Individual trials](soma-namespace-wait.csv) and [paired long-lived guest results](elf-ownership/README.md#process-table-after-a-consuming-namespace-wait)
+
+## Shipping build before namespace child collection
 
 The Apple M4 Pro ran the same ungoogled Chromium 156.0.8078.79 binary in 90 fresh VMs, each with one vCPU and 4 GiB configured. Solo5 used the shipping Soma-based kernel with SHA-256 `cb3e899abc05d58c4671d7661a3cedb017075b47ecc5afb64864b8920125a78c`. Chromium computed 42 and exited in every headless run. Every headful run started Xvfb and verified the rendered calculator digits by pixel readback.
 
