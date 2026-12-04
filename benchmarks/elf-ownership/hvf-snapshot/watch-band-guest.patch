@@ -1,0 +1,22 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -30,7 +30,7 @@
+ };
+
+ struct snap_root {
+-    unsigned view, views;
++    unsigned view, views; uintptr_t last_band;
+     struct snap_root *next;
+     uintptr_t root;
+     struct snap_batch *holds;
+@@ -824,7 +824,9 @@
+     if (!is_zero && !p && record && phys==page && (*src & (7UL<<2))==PG_NORMAL) {
+         struct snap_root *r=snap_root_for(Long_val(child),0);
+         unsigned id=capture_view(r);
+-        if(id && lazy_req(4,id,page,0)) {
++        uintptr_t band=page & ~(uintptr_t)(256*1024-1);
++        if(id && (r->last_band==band+1 || lazy_req(4,id,page,0))) {
++            r->last_band=band+1;
+             *record=(id<<2)|2; *dst=(*src & ~(PG_ADDR_MASK|3)) | PG_RO | HOST_PAGE;
+             ++r->low_count;
+             return Val_long(1);

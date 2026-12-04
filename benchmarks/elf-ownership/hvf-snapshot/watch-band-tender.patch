@@ -1,0 +1,66 @@
+--- a/tenders/hvt/hvt_core.c
++++ b/tenders/hvt/hvt_core.c
+@@ -371,7 +371,7 @@
+ }
+ static void *watch_mem;
+ int browser_watch_fault(uint64_t esr,uint64_t ipa) {
+-    if ((esr>>26)!=0x24 || !(esr&64) || (esr&0x3c)!=0xc) return 0;
++    if ((esr>>26)!=0x24 || !(esr&64) || ((esr&0x3c)!=0xc && (esr&63)!=7)) return 0;
+     size_t mask=hvt_host_page_bytes-1; uint64_t page=ipa & ~mask;
+     if (!watch_armed(page)) return 0;
+     for(unsigned i=0;i<8;i++) {
+@@ -412,14 +412,17 @@
+     if(r->id<1 || r->id>8 || !roots[r->id-1].live) return;
+     struct watch_root *root=&roots[r->id-1];
+     if(r->op==3) {
+-        while(root->n) {
+-            struct watch *w=&root->w[--root->n];
+-            root->index[(w->page-root->lo)/sz]=0;
+-            if(!w->before && !watch_armed(w->page) &&
+-                hv_vm_protect(w->page,sz,HV_MEMORY_READ|HV_MEMORY_WRITE|HV_MEMORY_EXEC)!=HV_SUCCESS)
+-                errx(1,"release watched page");
+-            free(w->before);
++        root->live=0;
++        for(unsigned i=0;i<root->n;) {
++            struct watch *w=&root->w[i++];
++            if(w->before){free(w->before);continue;}
++            if(watch_armed(w->page)) continue;
++            uint64_t end=w->page+sz;
++            while(i<root->n && !root->w[i].before && root->w[i].page==end && !watch_armed(end)){++i;end+=sz;}
++            if(hv_vm_protect(w->page,end-w->page,HV_MEMORY_READ|HV_MEMORY_WRITE|HV_MEMORY_EXEC)!=HV_SUCCESS)
++                errx(1,"release watch band");
+         }
++        root->n=0;
+         free(root->index);root->index=NULL;root->live=0;r->result=1;return;
+     }
+     if((r->offset&4095) || r->offset>=root->len || root->len-r->offset<4096) return;
+@@ -427,8 +430,14 @@
+     struct watch *w=find_watch(root,page);
+     if(r->op==4) {
+         if(!w) {
+-            if(root->n==32768 || hv_vm_protect(page,sz,HV_MEMORY_READ|HV_MEMORY_EXEC)!=HV_SUCCESS) return;
+-            root->w[root->n++]=(struct watch){.page=page};root->index[(page-root->lo)/sz]=root->n;++armed_count;
++            const size_t band=256*1024;
++            uint64_t base=page & ~(band-1);
++            if(base<root->lo || band>root->lo+root->len-base || root->n+band/sz>32768) return;
++            if(hv_vm_protect(base,band,HV_MEMORY_READ|HV_MEMORY_EXEC)!=HV_SUCCESS) return;
++            for(uint64_t pos=base;pos<base+band;pos+=sz) {
++                root->w[root->n++]=(struct watch){.page=pos};
++                root->index[(pos-root->lo)/sz]=root->n;++armed_count;
++            }
+         }
+         r->result=1;
+     } else if(r->op==5 && w && !(r->frame & 4095) && diag_user_range(r->frame,4096) &&
+--- a/tenders/hvt/hvt_hvf_aarch64.c
++++ b/tenders/hvt/hvt_hvf_aarch64.c
+@@ -334,8 +334,8 @@
+              */
+             errx(1,
+                  "HVF: host/guest translation fault: pc=0x%" PRIx64
+-                 ", va=0x%" PRIx64 ", pa=0x%" PRIx64,
+-                 aarch64_get_reg(hvb->vcpu, HV_REG_PC), va, ipa);
++                 ", va=0x%" PRIx64 ", pa=0x%" PRIx64 " esr=0x%" PRIx64,
++                 aarch64_get_reg(hvb->vcpu, HV_REG_PC), va, ipa, esr);
+
+         case HVF_EXIT_INVALID_MMIO:
+             errx(1,

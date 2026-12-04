@@ -1,0 +1,149 @@
+--- a/include/hvt_abi.h
++++ b/include/hvt_abi.h
+@@ -265,6 +265,7 @@
+     HVT_HYPERCALL_RANDOM,
+     HVT_HYPERCALL_USER_MEMORY_ZERO,
+     HVT_HYPERCALL_BLOCK_EXTENT,
++    HVT_HYPERCALL_FORK_DIAG,
+     HVT_HYPERCALL_MAX
+ };
+
+--- a/tenders/hvt/hvt_boot_info.c
++++ b/tenders/hvt/hvt_boot_info.c
+@@ -113,6 +113,7 @@
+     }
+ #endif
+
++    if (hvt_core_hypercalls[HVT_HYPERCALL_FORK_DIAG] != NULL) bi->host_features |= 1U << 30;
+     if (hvt_core_hypercalls[HVT_HYPERCALL_USER_MEMORY_ZERO] != NULL)
+         bi->host_features |= HVT_FEATURE_USER_MEMORY_ZERO;
+     if (hvt_core_hypercalls[HVT_HYPERCALL_RANDOM] != NULL)
+--- a/tenders/hvt/hvt_core.c
++++ b/tenders/hvt/hvt_core.c
+@@ -352,7 +352,91 @@
+
+ #if defined(__APPLE__) && defined(MADV_ZERO)
+ static const struct mft *user_memory_manifest;
+-static size_t host_page_size;
++static size_t hvt_host_page_bytes;
++
++#include <Hypervisor/Hypervisor.h>
++struct diag_req { uint64_t op,id,base,len,offset,frame,result,ns; };
++struct watch { uint64_t page; uint8_t *before; };
++static struct watch_root { unsigned live,n; uint64_t lo,len; unsigned *index; struct watch w[32768]; } roots[8];
++static unsigned traps, copies, armed_count, direct_hits, copied_hits;
++int browser_watch_fault(uint64_t esr,uint64_t ipa);
++static struct watch *find_watch(struct watch_root *r,uint64_t page) {
++    if(!r->live || page<r->lo || page-r->lo>=r->len) return NULL;
++    unsigned id=r->index[(page-r->lo)/hvt_host_page_bytes];
++    return id?&r->w[id-1]:NULL;
++}
++static int watch_armed(uint64_t page) {
++    for(unsigned i=0;i<8;i++) {struct watch *w=find_watch(&roots[i],page);if(w && !w->before) return 1;}
++    return 0;
++}
++static void *watch_mem;
++int browser_watch_fault(uint64_t esr,uint64_t ipa) {
++    if ((esr>>26)!=0x24 || !(esr&64) || (esr&0x3c)!=0xc) return 0;
++    size_t mask=hvt_host_page_bytes-1; uint64_t page=ipa & ~mask;
++    if (!watch_armed(page)) return 0;
++    for(unsigned i=0;i<8;i++) {
++        struct watch *w=find_watch(&roots[i],page); if(!w || w->before) continue;
++        w->before=malloc(hvt_host_page_bytes);
++        if(!w->before) err(1,"watch snapshot");
++        memcpy(w->before,(uint8_t*)watch_mem+page,hvt_host_page_bytes); ++copies;
++    }
++    if(hv_vm_protect(page,hvt_host_page_bytes,HV_MEMORY_READ|HV_MEMORY_WRITE|HV_MEMORY_EXEC)!=HV_SUCCESS)
++        errx(1,"restore watched page");
++    ++traps; return 1;
++}
++static int diag_user_range(uint64_t base,uint64_t len) {
++    for(unsigned i=0;i<user_memory_manifest->entries;i++) {
++        const struct mft_entry *e=&user_memory_manifest->e[i];
++        if(e->type!=MFT_USER_MEMORY || !e->attached) continue;
++        uint64_t lo=e->u.user_memory.address,size=e->u.user_memory.size;
++        if(base>=lo && base-lo<=size && len<=size-(base-lo)) return 1;
++    }
++    return 0;
++}
++static void watch_report(void) {
++    fprintf(stderr,"WATCH_STATS %u %u %u %u %u\n",armed_count,traps,copies,direct_hits,copied_hits);
++}
++static void hypercall_fork_diag(struct hvt *hvt,hvt_gpa_t gpa) {
++    struct diag_req *r=HVT_CHECKED_GPA_P(hvt,gpa,sizeof(*r));
++    uint64_t sz=hvt_host_page_bytes;
++    r->result=0;r->ns=0;
++    if(!watch_mem) {watch_mem=hvt->mem;atexit(watch_report);}
++    if(r->op==1) {
++        if(!r->len || ((r->base|r->len)&(sz-1)) || !diag_user_range(r->base,r->len)) return;
++        for(unsigned i=0;i<8;i++) if(!roots[i].live) {
++            roots[i].index=calloc(r->len/sz,sizeof(unsigned));if(!roots[i].index) return;
++            roots[i].live=1;roots[i].lo=r->base;roots[i].len=r->len;r->result=i+1;return;
++        }
++        return;
++    }
++    if(r->id<1 || r->id>8 || !roots[r->id-1].live) return;
++    struct watch_root *root=&roots[r->id-1];
++    if(r->op==3) {
++        while(root->n) {
++            struct watch *w=&root->w[--root->n];
++            root->index[(w->page-root->lo)/sz]=0;
++            if(!w->before && !watch_armed(w->page) &&
++                hv_vm_protect(w->page,sz,HV_MEMORY_READ|HV_MEMORY_WRITE|HV_MEMORY_EXEC)!=HV_SUCCESS)
++                errx(1,"release watched page");
++            free(w->before);
++        }
++        free(root->index);root->index=NULL;root->live=0;r->result=1;return;
++    }
++    if((r->offset&4095) || r->offset>=root->len || root->len-r->offset<4096) return;
++    uint64_t addr=root->lo+r->offset,page=addr&~(sz-1);
++    struct watch *w=find_watch(root,page);
++    if(r->op==4) {
++        if(!w) {
++            if(root->n==32768 || hv_vm_protect(page,sz,HV_MEMORY_READ|HV_MEMORY_EXEC)!=HV_SUCCESS) return;
++            root->w[root->n++]=(struct watch){.page=page};root->index[(page-root->lo)/sz]=root->n;++armed_count;
++        }
++        r->result=1;
++    } else if(r->op==2 && w && diag_user_range(r->frame,4096)) {
++        const uint8_t *original=w->before?w->before+(addr-page):(uint8_t*)watch_mem+addr;
++        if(w->before) ++copied_hits; else ++direct_hits;
++        r->result=memcmp(original,HVT_CHECKED_GPA_P(hvt,r->frame,4096),4096)?2:1;
++    }
++}
+
+ static void hypercall_user_memory_zero(struct hvt *hvt, hvt_gpa_t gpa)
+ {
+@@ -372,10 +456,10 @@
+
+         if (len) {
+             unsigned char *dest = HVT_CHECKED_GPA_P(hvt, address, len);
+-            size_t prefix = -(uintptr_t)dest & (host_page_size - 1);
++            size_t prefix = -(uintptr_t)dest & (hvt_host_page_bytes - 1);
+             if (prefix > len)
+                 prefix = len;
+-            size_t bulk = (len - prefix) & ~(host_page_size - 1);
++            size_t bulk = (len - prefix) & ~(hvt_host_page_bytes - 1);
+             /* MADV_ZERO operates on whole host pages. Preserve neighbours. */
+             if (bulk && madvise(dest + prefix, bulk, MADV_ZERO) == 0) {
+                 memset(dest, 0, prefix);
+@@ -395,7 +479,8 @@
+ {
+ #if defined(__APPLE__) && defined(MADV_ZERO)
+     user_memory_manifest = mft;
+-    host_page_size = (size_t)getpagesize();
++    if (getenv("HVT_FORK_DIAG")) assert(hvt_core_register_hypercall(HVT_HYPERCALL_FORK_DIAG,hypercall_fork_diag)==0);
++    hvt_host_page_bytes = (size_t)getpagesize();
+     assert(hvt_core_register_hypercall(HVT_HYPERCALL_USER_MEMORY_ZERO,
+                                        hypercall_user_memory_zero) == 0);
+ #endif
+--- a/tenders/hvt/hvt_hvf_aarch64.c
++++ b/tenders/hvt/hvt_hvf_aarch64.c
+@@ -319,6 +319,8 @@
+         uint64_t esr = hvb->vcpu_exit->exception.syndrome;
+         uint64_t ipa = hvb->vcpu_exit->exception.physical_address;
+         uint64_t va = hvb->vcpu_exit->exception.virtual_address;
++        extern int browser_watch_fault(uint64_t,uint64_t);
++        if(browser_watch_fault(esr,ipa)) continue;
+         struct hvf_exit_decision d = hvf_decode_exit(
+             esr, ipa, AARCH64_MMIO_BASE, HVT_HYPERCALL_MMIO_BASE,
+             HVT_HYPERCALL_MAX, HVT_RING_KICK_MMIO_BASE);

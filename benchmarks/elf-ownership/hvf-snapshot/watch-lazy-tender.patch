@@ -1,0 +1,15 @@
+--- a/tenders/hvt/hvt_core.c
++++ b/tenders/hvt/hvt_core.c
+@@ -431,6 +431,12 @@
+             root->w[root->n++]=(struct watch){.page=page};root->index[(page-root->lo)/sz]=root->n;++armed_count;
+         }
+         r->result=1;
++    } else if(r->op==5 && w && !(r->frame & 4095) && diag_user_range(r->frame,4096) &&
++        (r->frame+4096<=gpa || gpa+sizeof(*r)<=r->frame) && !watch_armed(r->frame&~(sz-1))) {
++        const uint8_t *original=w->before?w->before+(addr-page):(uint8_t*)watch_mem+addr;
++        if(w->before) ++copied_hits; else ++direct_hits;
++        memcpy(HVT_CHECKED_GPA_P(hvt,r->frame,4096),original,4096);
++        r->result=1;
+     } else if(r->op==2 && w && diag_user_range(r->frame,4096)) {
+         const uint8_t *original=w->before?w->before+(addr-page):(uint8_t*)watch_mem+addr;
+         if(w->before) ++copied_hits; else ++direct_hits;

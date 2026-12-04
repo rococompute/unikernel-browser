@@ -1,0 +1,17 @@
+sampling,task,run,opened,failed,equal,mismatches,errors,closed,open_ns,close_ns,live,max_live,watched_host_pages,faults,preserved_pages,direct_reads,copied_reads
+all,headless,0,8,0,24459,0,0,8,0,0,0,3,7349,32,32,24394,65
+all,headless,1,8,0,24457,0,0,8,0,0,0,3,7348,33,33,24391,66
+all,headless,2,8,0,24457,0,0,8,0,0,0,3,7348,33,33,24391,66
+all,headless,3,8,0,24457,0,0,8,0,0,0,3,7348,33,33,24391,66
+all,headful,0,10,0,17971,0,0,9,0,0,1,2,6527,13,13,17960,11
+all,headful,1,10,0,17971,0,0,9,0,0,1,2,6527,19,19,17951,20
+all,headful,2,10,0,17971,0,0,9,0,0,1,2,6527,19,19,17951,20
+all,headful,3,10,0,17973,0,0,9,0,0,1,2,6528,21,21,17948,25
+sample,headless,0,8,0,381,0,0,8,0,0,0,3,381,2,2,379,2
+sample,headless,1,8,0,381,0,0,8,0,0,0,3,381,1,1,380,1
+sample,headless,2,8,0,381,0,0,8,0,0,0,3,381,1,1,380,1
+sample,headless,3,8,0,381,0,0,8,0,0,0,3,381,1,1,380,1
+sample,headful,0,10,0,281,0,0,9,0,0,1,2,335,0,0,281,0
+sample,headful,1,10,0,281,0,0,9,0,0,1,2,335,0,0,281,0
+sample,headful,2,10,0,281,0,0,9,0,0,1,2,335,0,0,281,0
+sample,headful,3,10,0,281,0,0,9,0,0,1,2,335,0,0,281,0

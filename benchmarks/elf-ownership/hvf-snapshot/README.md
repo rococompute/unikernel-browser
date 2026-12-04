@@ -40,3 +40,24 @@ The M4 Pro release comparison used one vCPU and 4 GiB per fresh VM. The guest im
 | Preloaded Apple | Apple Container | 330 | — | 962 | 343 | — | 990 |
 
 [Raw release and prototype measurements](startup.csv)
+
+## Preserving fork pages on first write
+
+The standalone trap.c probe fills 64 MiB in a single-vCPU VM, then either copies it eagerly in guest code or write-protects the guest range at the HVF level. On the first guest write to a protected 16 KiB host page, the tender preserves the original bytes and restores write permission. The probe verifies every word in the parent and snapshot views. Build it like window.c with guest.S, then run with the method (trap or eager) and the write stride in host pages. Each of seven rounds shuffled the fourteen cases.
+
+At one write per 64 pages, capture plus guest writes took 0.39 ms with write trapping versus 6.87 ms with eager copying. VM-process peak physical footprint was 68.0 versus 129.8 MiB. Writing every page reversed the result at 15.90 versus 6.96 ms and 193.8 versus 129.8 MiB. These are medians from a controlled single-snapshot workload. [All 98 probes](trap.csv)
+
+A separate Chromium diagnostic retained eager frames as an oracle and registered each eligible low identity-backed page. At root release it checked each original 4 KiB frame against live source bytes or the preserved 16 KiB page. All four headless trials agreed on 24,457–24,459 frames each, with 32–33 trapped writes. Four headful trials agreed on 17,971–17,973 released frames each and retained one root at the reporting point. An additional sparse diagnostic registered one eligible page per group of 64. [Oracle observations](watch-oracle.csv)
+
+Two browser prototypes used these preserved pages to supply child mappings on demand. Each pair used the same binary, with the experimental tender feature toggled. Nine fresh VMs per variant and workload each produced the expected DOM and exited or rendered the expected digits. Wall times exclude VM boot. Peak memory comes from the macOS VM-process lifetime physical footprint. All figures are medians.
+
+| Registration | Headless eager / deferred ms | Peak MiB | Headful eager / deferred ms | Peak MiB |
+|---|---:|---:|---:|---:|
+| Individual page | 375.4 / 408.9 | 568.1 / 552.7 | 389.0 / 571.8 | 630.7 / 651.3 |
+| 256 KiB band | 360.2 / 365.2 | 568.6 / 553.3 | 356.0 / 453.8 | 621.5 / 638.6 |
+
+The band experiment encountered an HVF level-three translation fault on a write to an armed page. Retrying that precise class of write after preserving the page allowed the tests to complete. Write trapping reduced the headless footprint. Both prototypes missed the startup target. Direct writes from the tender, including zeroing a range and reading block data into guest memory, require coverage before these prototypes could supply isolation in the release. The oracle checked guest contents for these workloads only. [Browser measurements](watch-startup.csv)
+
+The tender patches apply in all, lazy, band order to solo5-mac/solo5. For the guest, apply all for the oracle, or lazy followed by band for deferred materialization. These are experimental patches. The release uses eager copying.
+
+A 16-launch persistent-VM comparison using the release-based images did not reach a timing result. The shipping image itself reproduced the second-launch ET_DYN reservation failure in the repeated-launch driver. The same-binary eager control failed as well. Earlier persistent measurements using a kernel with ELF-lifetime changes are a separate baseline.
