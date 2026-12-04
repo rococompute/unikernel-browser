@@ -72,6 +72,23 @@ Separate host diagnostics recorded successful macOS copy-on-write calls for 183.
 
 A repeat on the same aligned archives restricted the host path to large, congruently aligned copies starting with a 64-bit little-endian ELF header. This selects initial library loads while leaving resource files and the Chromium executable's writable segments on the guest copy path. JavaScript medians were 374.6 ms / 526.3 MiB for guest copies, 380.8 ms / 499.4 MiB for ELF-only host copies, and 387.0 ms / 508.2 MiB for general host copies. Screenshot medians were 377.0 ms / 632.0 MiB, 395.5 ms / 570.4 MiB, and 402.2 ms / 570.2 MiB, respectively. Preloaded Apple measured 344.3 ms / 960.7 MiB and 335.0 ms / 990.5 MiB. Each case had 24 timings and six footprint trials per workload. All 240 launches passed. The footprint benefit repeated, while the initial screenshot speedup reversed. The release keeps the guest copy path. See batch `elfmach` in the [host copy trials](host-archive-copy.csv).
 
+### Library page alignment and private mapping eligibility
+
+Placing shared-library files of at least 4 KiB on 4 KiB archive boundaries aligned 91 of 91 entries in the headless image and 101 of 101 in the display image, up from 12 and 11. The existing fork snapshot path can install an aligned immutable archive page directly after checking its contents and access bits. In three separate diagnostics per workload and layout, periodic guest counters showed median file-backed translation faults dropping from 1,036 to 25 on JavaScript and from 640 to 70 on the screenshot. These counters cover the last reporting point before the result.
+
+| Batch and metric | Release image | Library-aligned image | Preloaded Apple |
+|---|---:|---:|---:|
+| Initial JavaScript, ms / MiB | 371.6 / 534.2 | 370.2 / 527.5 | 339.1 / 960.4 |
+| Initial screenshot, ms / MiB | 389.4 / 629.0 | 386.9 / 641.4 | 361.2 / 990.1 |
+| Repeat JavaScript, ms / MiB | 391.1 / 530.8 | 393.9 / 529.8 | 351.3 / 960.6 |
+| Repeat screenshot, ms / MiB | 387.1 / 624.3 | 419.7 / 626.7 | 351.8 / 989.8 |
+
+Each case used 24 timings and six separate footprint trials per workload. The repeat reversed the workload order. A fourth case in the repeat also filled the origin-offset table one contiguous band at a time. It measured 389.3 ms / 532.4 MiB and 399.1 ms / 645.6 MiB for JavaScript and screenshots. A separate 12-round timing comparison of band filling on the original archive recorded 398.3 and 391.5 ms, against 395.3 and 389.2 ms for the release. The release retains the original layout and origin recording. All 492 comparison launches passed. [Timing and footprint trials](library-alignment.csv).
+
+Six syscall-context traces matched 316 archive copies per workload to synchronous private, fixed, read-and-execute file mappings with a live per-process translation root (protection 5, flags `0x812`). These copies totaled 133.63 MiB per launch. Another 316 fixed writable replacements copied 4.60 MiB. The screenshot also had 30.02 MiB of read-and-execute library copies in processes without a private root. [Copy counts, byte counts and times by mmap context](library-mmap-context.csv).
+
+A further six diagnostics examined the aligned source and the current guest page-table entries during the 316 original ELF reads. In every launch, 30,272 complete 4 KiB pages (118.25 MiB) lay inside nonwritable ELF load segments; all had aligned archive backing, accessible normal-memory identity mappings matching the actual copy destination, and empty low snapshot records. The diagnostic read existing page tables without changing mappings. These checks establish initial eligibility. A direct mapping also needs coherent guest-kernel reads, protection changes, private writes, fixed replacements, unmap and fork. All 24 diagnostic launches passed, including the fork counters. [Per-launch eligibility](library-mmap-eligibility.csv).
+
 ## Nonblocking epoll on the Soma guest
 
 At `15ce0ab`, a zero-timeout epoll wait removes closed watches and collects readiness immediately. Previously it also built a list of watched objects and consulted their timer deadlines even though the call would return immediately. Blocking waits still use the earliest timer deadline.
