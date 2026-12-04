@@ -32,7 +32,8 @@ static int measure(const char *mode, int iteration)
 {
     char output_path[64], profile[64];
     snprintf(output_path, sizeof(output_path), "/tmp/browser-output-%d", iteration);
-    int no_shader_cache = !strcmp(mode, "dom-no-shader-cache");
+    int reap_children = !strcmp(mode, "dom-reap-children");
+    int no_shader_cache = reap_children || !strcmp(mode, "dom-no-shader-cache");
     int cleanup = !strcmp(mode, "dom-cleanup");
     char directory[] = "/tmp/profile-XXXXXX";
     if (cleanup) {
@@ -74,6 +75,21 @@ static int measure(const char *mode, int iteration)
         return 125;
     close(fd[0]);
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) return 126;
+    if (reap_children) {
+        unsigned int count = 0;
+        for (;;) {
+            pid_t child = waitpid(-1, &status, WNOHANG);
+            if (child > 0) {
+                ++count;
+                continue;
+            }
+            if (child < 0 && errno == EINTR) continue;
+            if (child < 0 && errno != ECHILD) return 134;
+            break;
+        }
+        if (stamp(&end) < 0 || end < start) return 125;
+        printf("REAPED %d %u\n", iteration, count);
+    }
     char text[16384];
     ssize_t n=pread(output,text,sizeof(text)-1,0);
     if (n<1 || n==sizeof(text)-1) return 130;

@@ -433,3 +433,16 @@ With idle discard enabled, applying the existing timer sweep reduced the VM life
 The sweep left a substantial increase in launch time as the guest aged. Mean time from launches 2–9 to launches 57–64 rose from 358 to 417 ms with the sweep and from 359 to 424 ms on the control. In a separate four-VM run sampling guest program counters, the share in Kernel_process_calls rose from 1.1% to 6.8% in both configurations. On the control the allocator policy rose from 2.9% to 4.7%. Binary_heap accounted for only 19 of 8,962 late control samples. These samples locate executing code and do not measure time waiting or identify which data structure caused the extra work. [Program counter samples by symbol and VM](late-pc-samples.csv)
 
 Two additional diagnostic guests counted entries in the process table immediately after each successful init wait. Both went from 7 entries after one Chromium invocation to 385 after 64. At the last observation 384 entries listed init as their parent, 382 had an exit status, and the table contained three live processes and four threads. Of the entries still present, 98 and 94 respectively were already marked reaped. No entry reported a missing parent. This gives a concrete input that grows for process-selection operations that scan the whole table. Counting entries alone cannot attribute the startup delay to a particular wait call. [Process census after each invocation](process-census.csv)
+
+### Reaping adopted children between Chromium launches
+
+The repeated-launch driver accepts `dom-reap-children` to collect exited children with nonblocking `waitpid(-1)` after Chromium exits. Both platforms used the same driver, fresh profiles and disabled shader disk caching. Timing includes collection. Eight VMs each completed 64 JavaScript launches, rotating control and cleanup order. Solo5 used the timer-sweep guest with automatic discard. This is a change to the behavior of the guest's launcher.
+
+| Platform and launcher | Mean startup, launches 2–64 (ms) | Mean startup, last eight (ms) | Lifetime peak after 64 (MiB) |
+|---|---:|---:|---:|
+| Solo5 control | 381.7–384.3 | 409.2–412.1 | 1,007–1,015 |
+| Solo5 with cleanup | 365.3–371.2 | 374.6–375.4 | 933–965 |
+| Apple control | 210.6–213.3 | 201.4–203.9 | 782–783 |
+| Apple with cleanup | 208.9–210.5 | 202.4–203.9 | 779 |
+
+Each range covers two independent VMs. Solo5 collected 287–292 additional children and Apple collected 252–253. Cleanup also advanced Solo5's automatic discard counter because it counts successful init waits. Peak savings therefore include the change to discard frequency. One Solo5 cleanup VM was still at 965 MiB at the last checkpoint, while the other was at 674 MiB. [Individual launches and host footprints](reap-study.csv)
