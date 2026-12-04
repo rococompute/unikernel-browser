@@ -248,3 +248,5 @@ The repeated-launch driver accepts `dom-no-shader-cache 16` to run the existing 
 | Fresh Apple Container | Disabled | 210.45 | 705.19 | 208.70 |
 
 The footprint covers a VM's entire lifetime. The setting only controls disk persistence of GPU shader cache entries. [Individual timings, footprints and file counts](shader-cache-runs.csv).
+
+Two longer VMs per configuration retained each new browser profile. With the disk cache enabled the combined Solo5 kernel completed 39 and 38 launches before allocation failure. Disabling the shader disk cache extended both runs to 56. Both Apple configurations completed all 64. Apple peaked at 843.91–844.99 MiB with caching and 782.70–783.41 MiB without. Solo5 peaked at 1,183–1,198 MiB near failure across the four runs. The different launch counts limit comparisons of those lifetime peaks. [Per-launch timings, VM peaks and exit codes](shader-cache-endurance.csv).
