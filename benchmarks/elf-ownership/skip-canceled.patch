@@ -1,0 +1,7 @@
+--- a/duniverse/mirage-solo5/lib/time.ml
++++ b/duniverse/mirage-solo5/lib/time.ml
+@@ -91,3 +91,3 @@
+   List.iter
+-    (fun e -> SleepQueue.add sleep_queue e)
++    (fun e -> if not e.Mirage_sleep.canceled then SleepQueue.add sleep_queue e)
+     (Mirage_sleep.new_sleepers ());

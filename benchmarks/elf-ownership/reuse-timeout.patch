@@ -1,6 +1,8 @@
 --- a/lx/kernel_wait.ml
 +++ b/lx/kernel_wait.ml
-@@ -939,0 +940,19 @@
+@@ -937,4 +937,23 @@
+   action))), (fun self -> Soma_effect.call_callback ((Obj.magic self),
+   (Obj.magic wait_start thread deadline0 condition)))))
 +
 +
 +let wait_without_timer_reuse = wait_until
@@ -20,3 +22,5 @@
 +    match wait_without_timer_reuse {ops with sleep} deadline thread condition with
 +    | result -> Lwt.on_any result (fun _ -> clear ()) (fun _ -> clear ()); result
 +    | exception ex -> clear (); raise ex
+
+ (** val interrupt_program :
