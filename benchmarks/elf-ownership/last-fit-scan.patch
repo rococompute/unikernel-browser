@@ -1,0 +1,76 @@
+--- a/allocator.soma
++++ b/allocator.soma
+@@ -114,10 +114,25 @@
+   let '(rs, rl) := run in
+   let addr := PrimInt63.land (sub (add rs rl) size) (mask align) in
+   if le rs addr then Some addr else None.
++Definition choose_last align rounded found base length :=
++  match fits align rounded (base, length) with
++  | Some addr => Some addr
++  | None => found
++  end.
++Fixpoint last_fit_scan align rounded xs base length found :=
++  match xs with
++  | [] => choose_last align rounded found base length
++  | r :: rest =>
++    if eq (add base length) (start r)
++    then last_fit_scan align rounded rest base (add length (len r)) found
++    else last_fit_scan align rounded rest (start r) (len r)
++           (choose_last align rounded found base length)
++  end.
+ Definition allocation align size xs :=
+-  fold_left (fun found run => match fits align (round_up size) run with
+-                             | Some addr => Some addr | None => found end)
+-    (runs xs) None.
++  match xs with
++  | [] => None
++  | r :: rest => last_fit_scan align (round_up size) rest (start r) (len r) None
++  end.
+ Definition is_free addr size xs :=
+   existsb (fun run => let '(s, n) := run in le s addr && le (add addr size) (add s n)) (runs xs).
+ Definition reserve_free_in lo hi xs :=
+@@ -130,6 +145,6 @@
+    runs, allocation, is_free, reserve_free_in).
+ 
+ (** Compiler-enforced proof obligations; trace requirements remain separate. *)
+-Verification Properties "coalescing_preserves_memory_class; cut_keeps_ranges_sorted; native_zero_has_dirty_source; nonpositive_release_unchanged; outside_reservation_rejected; reserve_only_zeroes_dirty; rounding_overflow_rejected; wrapped_reservation_rejected; zero_plan_only_dirty"
++Verification Properties "last_fit_scan_preserves_allocation; coalescing_preserves_memory_class; cut_keeps_ranges_sorted; native_zero_has_dirty_source; nonpositive_release_unchanged; outside_reservation_rejected; reserve_only_zeroes_dirty; rounding_overflow_rejected; wrapped_reservation_rejected; zero_plan_only_dirty"
+   Invariants "invalid_reservation_has_no_plan; reservation_arithmetic_monotone; reservation_checks_request; reservation_inside_bounds; reservation_nonnegative_size; reservation_signed_bounds"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec".
+--- a/allocator.exp
++++ b/allocator.exp
+@@ -173,3 +173,34 @@
+ Theorem rounding_overflow_rejected : forall xs,
+   reserve_at 0%uint63 4611686018427387903%uint63 4611686018427383809%uint63 0%uint63 xs = None.
+ Proof. reflexivity. Qed.
++
++Definition allocation_reference align size xs :=
++  fold_left (fun found run => match fits align (round_up size) run with
++                             | Some addr => Some addr | None => found end)
++    (runs xs) None.
++
++Section LastFitProof.
++Variable align rounded : PrimInt63.int.
++Definition step_last found (run : PrimInt63.int * PrimInt63.int) :=
++  match fits align rounded run with Some addr => Some addr | None => found end.
++
++Lemma last_fit_accumulator : forall xs base length prior,
++  last_fit_scan align rounded xs base length (fold_left step_last (rev prior) None) =
++  fold_left step_last (rev (fold_left run_one xs ((base,length)::prior))) None.
++Proof.
++  induction xs as [|r xs IH]; intros base length prior.
++  - cbn [last_fit_scan fold_left rev]. rewrite fold_left_app. reflexivity.
++  - cbn [last_fit_scan fold_left run_one]. destruct (eq (add base length) (start r)).
++    + apply IH.
++    + specialize (IH (start r) (len r) ((base,length)::prior)).
++      cbn [rev] in IH. rewrite fold_left_app in IH. exact IH.
++Qed.
++End LastFitProof.
++
++Theorem last_fit_scan_preserves_allocation : forall align size xs,
++  allocation align size xs = allocation_reference align size xs.
++Proof.
++  intros align size xs. unfold allocation_reference, runs, reverse. rewrite <- rev_alt.
++  destruct xs as [|r xs]; [reflexivity|].
++  exact (last_fit_accumulator align (round_up size) xs (start r) (len r) []).
++Qed.
