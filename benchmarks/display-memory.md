@@ -1,5 +1,22 @@
 # Chromium time and memory on Apple M4 Pro
 
+## Soma rewrite measurements
+
+On an Apple M4 Pro, the optimized Soma guest took 6.7% longer than preloaded Apple Container to complete headless JavaScript and 9.6% longer to produce verified screenshot pixels. Its median peak host VM-process footprint was 45.6% lower for JavaScript and 37.2% lower for the screenshot.
+
+| Batch | Workload | Solo5 / Apple time (ms) | Solo5 / Apple peak footprint (MiB) |
+|---|---|---:|---:|
+| Initial rewrite | Headless JavaScript | 490.5 / 354.8 | 527.7 / 960.5 |
+| Optimized rewrite | Headless JavaScript | 374.2 / 350.8 | 522.5 / 960.2 |
+| Initial rewrite | Xvfb screenshot | 537.3 / 352.4 | 622.7 / 990.9 |
+| Optimized rewrite | Xvfb screenshot | 394.5 / 360.0 | 620.9 / 988.8 |
+
+Each row gives the median of 24 timing runs and six separate footprint runs per platform. Every launch used one vCPU, a 4 GiB limit and a fresh browser profile. Linux preloaded the files before timing. The screenshot timer covered Xvfb launch through pixel verification. The headless case used the Solo5 guest’s process completion timer and Apple guest shell timestamps around namespace setup and Chromium exit. All launches returned the expected result. VM boot is outside both timers. The memory measurement includes preload and boot.
+
+The optimized guest used the callback-bind lowering in Soma commit `33f66dd537`, regenerated Kykeon inputs, and locally prepared syscall services. Its kernel SHA-256 was `c3bdcf5383393aa15a0962ef4b0eef64595c7fc8c93938cfac57ecff93774c23`. The two batches ran separately. [Initial rewrite trials](soma-rewrite-performance.csv) and [optimized rewrite trials](soma-startup-remeasurement.csv).
+
+## Earlier measurements
+
 With the [shared font mapping fix](#shared-font-mapping), the verified screenshot was 2.65% slower and headless JavaScript was 3.50% slower than preloaded Apple Container. Peak VM-process footprints were 37.85% lower and 44.72% lower, respectively. These figures use the same median within-batch percentage comparison as the preceding release.
 
 Before the shared font mapping fix, across five batches Chromium on Kykeon/Solo5 was **0.10% faster** to produce a verified Xvfb screenshot and **0.93% slower** to render and exit with the expected headless JavaScript result, compared with preloaded Apple Container. Median peak VM-process footprint was 37.03% lower for the screenshot and 44.69% lower for headless JavaScript. These figures are medians of within-batch percentage differences. 3 of five batches were individually within the 1% slowdown limit on both workloads. See the [release measurements](#scheduler-release-build).
