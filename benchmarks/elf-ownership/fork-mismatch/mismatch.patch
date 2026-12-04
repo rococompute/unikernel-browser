@@ -1,0 +1,92 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -1653,5 +1653,9 @@
+ /* prior is the immutable backing recorded by the parent. A read-only PTE
+  * qualifies for copy-on-write only if that backing still matches it. */
+-static value snapshot_page(value parent, value child, value address, value prior, int deferred)
++struct compared_page {uintptr_t physical,offset;};
++static const volatile uint32_t mismatch_config[3]={0x673cae71,0,0x88b53172};
++static uint64_t mismatch_stats[3];
++value browser_mismatch_stat(value i) {return Val_long(mismatch_stats[Long_val(i)]);}
++static value snapshot_page(value parent, value child, value address, value prior, int deferred, const struct compared_page *different)
+ {
+     uintptr_t page = Long_val(address);
+@@ -1700,5 +1704,7 @@
+             const uint64_t *bytes = view ? (const uint64_t *)view :
+                 (has_archive_extents() ? disk_page_bytes(file_offset) : NULL);
+-            if (bytes && snap_equal(bytes, (const uint64_t *)phys)) {
++            int already=different && different->physical==phys && different->offset==file_offset;
++            if(already) ++mismatch_stats[1];
++            if (bytes && !(mismatch_config[1] && already) && snap_equal(bytes, (const uint64_t *)phys)) {
+                 uint64_t attrs = (*src & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+                 /* Preserve permissions. An unaligned file page goes through
+@@ -1761,5 +1767,5 @@
+ value browser_snapshot_page(value parent, value child, value address, value prior)
+ {
+-    return snapshot_page(parent, child, address, prior, 0);
++    return snapshot_page(parent, child, address, prior, 0,NULL);
+ }
+
+@@ -1803,5 +1809,5 @@
+                 continue;
+             }
+-            if (Long_val(snapshot_page(parent, child, Val_long(page), Val_long(0), 1)) <= 0)
++            if (Long_val(snapshot_page(parent, child, Val_long(page), Val_long(0), 1,NULL)) <= 0)
+                 return Val_false;
+             uintptr_t *record = low_slot(Long_val(child), page, 0);
+@@ -1818,5 +1824,5 @@
+  * repeating page-table and origin-band lookups for every leaf. */
+ static size_t snapshot_archive_band(uintptr_t parent, uintptr_t child,
+-                                    uintptr_t page, uintptr_t stop)
++                                    uintptr_t page, uintptr_t stop,struct compared_page *different)
+ {
+     if (page < lx_lo || stop > lx_hi || stop - page < 8 * 4096) return 0;
+@@ -1839,6 +1845,11 @@
+         const uint8_t *bytes = file + i * 4096;
+         if (origin[i] != offset + i * 4096 + 1 || record[i] ||
+-            (src[i] & mask) != (va | PG_EL0 | PG_PAGE) ||
+-            !snap_equal((const uint64_t *)bytes, (const uint64_t *)va)) break;
++            (src[i] & mask) != (va | PG_EL0 | PG_PAGE)) break;
++        if (!snap_equal((const uint64_t *)bytes,(const uint64_t *)va)) {
++            different->physical=va;
++            different->offset=offset+i*4096;
++            ++mismatch_stats[0];
++            break;
++        }
+         uint64_t attrs = (src[i] & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+         dst[i] = ((uintptr_t)bytes & 4095) ? attrs : attrs | (uintptr_t)bytes | PG_PAGE;
+@@ -1856,4 +1867,5 @@
+     uintptr_t page = Long_val(first), stop = Long_val(end);
+     struct snap_root *dest = snap_root_for(Long_val(child), 0);
++    struct compared_page different={0,0};
+     while (page < stop) {
+         uintptr_t recorded = recorded_stop(dest, page);
+@@ -1872,10 +1884,13 @@
+             continue;
+         }
+-        size_t borrowed = snapshot_archive_band(Long_val(parent), Long_val(child), page, stop);
++        int repeated=different.physical==page;
++        if(repeated) ++mismatch_stats[2];
++        size_t borrowed=(mismatch_config[1] && repeated) ? 0 :
++            snapshot_archive_band(Long_val(parent),Long_val(child),page,stop,&different);
+         if (borrowed) {
+             page += borrowed * 4096;
+             continue;
+         }
+-        long result = Long_val(browser_snapshot_page(parent, child, Val_long(page), Val_long(0)));
++        long result = Long_val(snapshot_page(parent, child, Val_long(page), Val_long(0),0,&different));
+         if (result < 0) return Val_long(-1);
+         if (!result) break;
+--- a/boot_outer_logging.ml
++++ b/boot_outer_logging.ml
+@@ -1,2 +1,3 @@
++external mismatch_stat : int -> int = "browser_mismatch_stat"
+ open Lx
+ let unknown, missing, failed, ready, summary, exec, exited, timeout, checkpoint, dump, absent =
+@@ -367,5 +368,5 @@
+ (* native boot_outer_logging_native.print_exit *)
+ let soma_native_626f6f745f6f757465725f6c6f6767696e675f6e6174697665_7072696e745f65786974 : ((Soma_callable_30ff0cfe2e6c1e7e90379b3c1ff3b068d3df6da08b6f90244ddb622b4d2cea84.t) * ((Uint63.t) * ((float) * (Uint63.t)))) -> (unit) =
+-  fun (a0, (a1, (a2, a3))) -> Fun.id a0 "agent exited with status %d after %.4fs and %d system calls" a1 a2 a3
++  fun (a0, (a1, (a2, a3))) -> Printf.printf "MISMATCH"; for i=0 to 2 do Printf.printf " %d" (mismatch_stat i) done; Printf.printf "\n%!"; Fun.id a0 "agent exited with status %d after %.4fs and %d system calls" a1 a2 a3
+
+ (* native boot_outer_logging_native.report_unknown *)

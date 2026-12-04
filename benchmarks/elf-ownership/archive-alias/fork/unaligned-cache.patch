@@ -1,0 +1,78 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -1552,6 +1552,50 @@
+ }
+
++/* Experimental bounded storage for immutable, unaligned root archive pages.
++ * Published slots are never evicted while a guest PTE could refer to them. */
++#define STABLE_PAGE_SLOTS 8192
++static struct {uintptr_t key; const uint8_t *data;} stable_pages[STABLE_PAGE_SLOTS];
++static const volatile uint32_t stable_config[3] = {0x3271abcd,0,0x527a6754};
++static uint64_t stable_stats[6];
++static uintptr_t stable_chunk;
++value browser_stable_stat(value i) {return Val_long(stable_stats[Long_val(i)]);}
++static const uint8_t *stable_page(uintptr_t offset)
++{
++    if (!stable_config[1]) return NULL;
++    const uint8_t *source=archive_bytes(disk_handle, offset, 4096);
++    if (!source || !((uintptr_t)source & 4095)) return NULL;
++    ++stable_stats[0];
++    uintptr_t key=offset+1;
++    size_t index=((offset>>9)*UINT64_C(11400714819323198485))>>(64-13);
++    for(size_t n=0;n<8;n++) {
++        size_t i=(index+n)&(STABLE_PAGE_SLOTS-1);
++        if(stable_pages[i].key==key) {
++            ++stable_stats[1];
++            return stable_pages[i].data;
++        }
++        if(stable_pages[i].key) continue;
++        if(stable_stats[2]>=4096) break;
++        const uint8_t *data=NULL;
++        if(stable_config[1]==2) {
++            size_t position=stable_stats[2] % (FRAME_CHUNK / 4096);
++            if(!position) stable_chunk=claim_frame_chunk();
++            if(!stable_chunk) return NULL;
++            uintptr_t physical=stable_chunk+position*4096;
++            memcpy((void *)physical,source,4096);
++            record_snapshot_code(physical);
++            sync_snapshot_code();
++            data=(const uint8_t *)physical;
++        }
++        stable_pages[i].data=data;
++        stable_pages[i].key=key;
++        ++stable_stats[2];
++        return data;
++    }
++    ++stable_stats[3];
++    return NULL;
++}
+ static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page, uintptr_t *record)
+ {
++    ++stable_stats[4];
+     uintptr_t offset = *record >> 1;
+     uintptr_t key = offset | 1;
+@@ -1563,4 +1607,5 @@
+         const uint64_t *bytes = disk_page_bytes(offset);
+         if (!bytes) return 0;
++        ++stable_stats[5];
+         p = snap_intern(bytes, snap_sample(bytes));
+         if (!p) return 0;
+@@ -1644,4 +1689,5 @@
+     if (!slot || !(*slot & FILE_PAGE) || (*slot & 3)) return 0;
+     const uint8_t *extent = file_extent(*record >> 1);
++    if (!extent) extent=stable_page(*record>>1);
+     if (extent) {
+         *slot = (*slot & ~PG_ADDR_MASK) | (uintptr_t)extent | PG_PAGE;
+--- a/boot_outer_logging.ml
++++ b/boot_outer_logging.ml
+@@ -1,2 +1,3 @@
++external stable_stat : int -> int = "browser_stable_stat"
+ open Lx
+ let unknown, missing, failed, ready, summary, exec, exited, timeout, checkpoint, dump, absent =
+@@ -367,5 +368,5 @@
+ (* native boot_outer_logging_native.print_exit *)
+ let soma_native_626f6f745f6f757465725f6c6f6767696e675f6e6174697665_7072696e745f65786974 : ((Soma_callable_30ff0cfe2e6c1e7e90379b3c1ff3b068d3df6da08b6f90244ddb622b4d2cea84.t) * ((Uint63.t) * ((float) * (Uint63.t)))) -> (unit) =
+-  fun (a0, (a1, (a2, a3))) -> Fun.id a0 "agent exited with status %d after %.4fs and %d system calls" a1 a2 a3
++  fun (a0, (a1, (a2, a3))) -> Printf.printf "STABLE_PAGES"; for i=0 to 5 do Printf.printf " %d" (stable_stat i) done; Printf.printf "\n%!"; Fun.id a0 "agent exited with status %d after %.4fs and %d system calls" a1 a2 a3
+
+ (* native boot_outer_logging_native.report_unknown *)

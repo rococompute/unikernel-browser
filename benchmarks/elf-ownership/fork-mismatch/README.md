@@ -1,0 +1,5 @@
+# Repeated comparisons of modified pages during fork
+
+The archive comparison loop stops on a changed page so the scalar path can handle its private contents. A diagnostic recorded the archive offset and physical page of the mismatch for the duration of one synchronous snapshot run. The candidate skips the redundant comparison only if both still match. The record is local to one call. A control with the same executable layout performed the normal comparisons. Both used the ordinary archive and the ownership guest.
+
+The candidate avoided 462,239 repeated scalar comparisons in one VM across 16 Chromium launches. The control and candidate averaged 344.4 and 346.1 ms for launches 2–16 in the first pair, then 348.7 and 350.3 ms in the second. Apple Container averaged 213.8 and 212.3 ms. Each run required the calculator output and successful exit. The optimization did not reduce repeated launch time. [Counters](counts.csv), [per-launch results](persistent.csv), [fresh VM comparison](fresh.csv) and [diagnostic patch](mismatch.patch).

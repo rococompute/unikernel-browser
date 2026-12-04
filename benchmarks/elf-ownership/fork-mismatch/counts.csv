@@ -1,0 +1,5 @@
+vm,mode,failed_batch_comparisons,known_different_at_scalar_check,revisited_batch_start
+0,control,464591,462205,2894
+0,reuse,462239,462239,2828
+1,control,464945,462571,2897
+1,reuse,462694,462694,2890
