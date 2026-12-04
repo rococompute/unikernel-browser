@@ -151,13 +151,29 @@ The prototype passes a mismatch to the private snapshot code only within the cur
 | Headless DOM | 399.05 / 394.95 / 362.85 | 383.55 / 388.50 / 346.65 | 530.55 / 530.85 / 960.50 |
 | Verified screenshot | 403.40 / 394.30 / 353.65 | 389.40 / 398.80 / 342.70 | 625.60 / 624.10 / 989.65 |
 
-The initial comparison used 20 timing rounds and five separate footprint rounds. The repeat used 24 and six and ran the screenshot first. The release and private-backing variants of the candidate passed the runtime, fixed and PIE exec probes in both archive modes, both private-library probes, a two-generation private-write check in both modes, and all eight Linux/Solo5 browser compatibility cases. Startup gains did not repeat on the standard release.
+The initial comparison used 20 timing rounds and five separate footprint rounds. The repeat used 24 and six and ran the screenshot first. The release and private-backing variants of the candidate passed the runtime, fixed and PIE exec probes in both archive modes, both private-library probes, a two-generation private-write check in both modes, and all eight Linux/Solo5 browser compatibility cases. Re-verifying and extracting the Soma sources produced a byte-identical standard candidate kernel. Startup gains did not repeat on the standard release. The candidate is available locally at `154054d` on `experiment/fork-archive-mismatch`.
 
 ### Indexing shared libraries in the guest image
 
 The original guest archive omits `/etc/ld.so.cache`. Debian arm64 `ldconfig` indexed the libraries extracted from each aligned guest archive with symlink changes disabled. Appending the index preserved existing file offsets. The headless index listed 87 libraries and the display index listed 97. In a `chrome --version` loader trace, both images tried the same 79 library paths. Without the index the loader searched its default directories and found each library in the first directory. With the index the loader resolved those paths directly.
 
 Over 24 timings and six separate peak measurements per case, indexed versus original private-backing startup was 396.65 versus 393.35 ms headless, and 388.10 versus 416.15 ms for screenshots. Preloaded Apple took 362.20 and 358.05 ms. The index alone did not improve both workloads. Across 18 further `--version` launches (six each for indexed, original and Apple), glibc reported 1,115,486 relative relocations in each run. The five uninstrumented comparison batches in this section contain 1,030 successful launches. [Fork and library-index trials](fork-and-loader.csv).
+
+### Timing the dynamic loader and the rest of headless startup
+
+A static arm64 wrapper recorded the monotonic time immediately before exec. A shared-library constructor loaded with `LD_PRELOAD` reported its PID and monotonic time, and the wrapper timed process exit. The primary marker matches the PID the wrapper launched. The median times below are from 12 launches per platform running the offline DOM fixture. Every launch returned 42 and exited successfully. Instrumentation writes and the small startup library are included. The third column includes Chromium initialization, child processes, scheduling, JavaScript and shutdown.
+
+| Platform | Exec to primary constructor (ms) | Primary constructor to exit (ms) | Exec to exit (ms) |
+|---|---:|---:|---:|
+| Standard Solo5 release | 25.89 | 375.72 | 402.34 |
+| Solo5 private backing | 18.99 | 378.56 | 397.68 |
+| Preloaded Apple | 10.64 | 337.55 | 349.17 |
+
+Each DOM launch reported six distinct constructor timestamps. From the final observed constructor to browser exit, median elapsed time was 275.23 ms on the release, 276.53 ms with private backing and 196.92 ms on preloaded Apple. The marker records a loaded process reaching the constructor. Child processes can overlap and reach that point in different orders. These intervals do not identify an individual process or function as the cause of the delay.
+
+With `--version`, exec to the primary constructor took 24.11, 18.86 and 9.70 ms, respectively. A separate control launched Chromium through its normal ELF interpreter with `LD_TRACE_LOADED_OBJECTS=1`. It wrote dependency listings to a guest file and checked the output for a resolved library and missing dependencies after stopping the timer. Listing took 18.25, 9.65 and 1.60 ms. Ordinary version startup with the same output handling took 27.50, 20.20 and 11.75 ms. This puts about 8 ms of extra time on the private-backing guest in the path that loads and lists dependencies. The controls do not directly time relocations.
+
+The raw data also includes a preliminary control invoking the loader executable directly with console output (`ldstage`), which changes the executable-mapping and output paths. Use `loadtrace` for the normal exec comparison. All 216 diagnostic launches passed. [Loader and constructor trials](loader-stages.csv).
 
 ## Nonblocking epoll on the Soma guest
 
