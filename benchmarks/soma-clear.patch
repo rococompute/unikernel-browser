@@ -1,0 +1,40 @@
+--- a/browser_spans.soma
++++ b/browser_spans.soma
+@@ -97 +97 @@
+-  clear_range : word -> word -> unit;
++  clear_range : word -> word -> Native.program unit;
+@@ -128 +128 @@
+-          then Native.Invoke (fun _ => clear_range ops result len) Native.Return else Native.Return tt) ;;
++          then clear_range ops result len else Native.Return tt) ;;
+@@ -186,0 +187,18 @@
++Local Notation "x <-! effect ;; q" := (Native.Invoke (fun _ => effect) (fun x => q))
++  (at level 100,effect at next level,right associativity).
++Definition clear_anonymous (fallback : word -> word -> word -> unit) address length := (
++  active <- get active_space tt ;; opt <-! active tt ;;
++  let slow := fun _ : unit => fallback address 0 length in
++  match opt with None => Native.Invoke slow Native.Return | Some w =>
++    first <- get cow_start w ;; last <- get cow_stop w ;;
++    wl <- get browser_frames_native.low w ;; wh <- get browser_frames_native.top w ;;
++    let stop := add address length in
++    if le 0 address && le 4096 length && lt address stop && le stop 8589934592 &&
++       masked address 4095 0 && masked length 4095 0 && le first address && le stop last &&
++       (le stop wl || le wh address || le wh wl) then
++      check <- get check_span tt ;; _ <-! check address length ;;
++      page <- get page_address w ;; fill <- get physical_fill tt ;;
++      Native.Loop (fun cursor => if lt cursor stop then
++        _ <-! fill (page cursor) 0 4096 ;; Native.Return (Native.Continue (add cursor 4096))
++        else Native.Return (Native.Finish tt)) address
++    else Native.Invoke slow Native.Return end).
+@@ -200 +218 @@
+-      delta allow forget_pages (fun addr size => clear addr 0 size) discard_views publish_spans fallback in
++      delta allow forget_pages (clear_anonymous clear) discard_views publish_spans fallback in
+--- a/browser_spans_native.definition
++++ b/browser_spans_native.definition
+@@ -20,0 +21,7 @@
++
++OCaml Native External Value active_space : unit -> option window := "Guest.current_space".
++OCaml Native Get cow_start : window -> word := "cow_lo".
++OCaml Native Get cow_stop : window -> word := "cow_hi".
++OCaml Native Get page_address : window -> (word -> word) := "page".
++OCaml Native External Value check_span : word -> word -> word := "Browser_guest_access.checked".
++OCaml Native External Value physical_fill : word -> word -> word -> unit := "Guest.raw_memset".

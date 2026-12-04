@@ -1,0 +1,25 @@
+--- a/kernel_memory.soma
++++ b/kernel_memory.soma
+@@ -156,0 +157,16 @@
++Definition map_and_record {A} (ops : effects) root address frame
++    (next : bool -> memory_action H A) :=
++  Native.Invoke (fun _ => space_map ops root address frame) (fun mapped =>
++    match next mapped with
++    | Memory_store_page owner key value (Memory_done result) =>
++      Native.Invoke (fun _ => store_page ops owner key value) (fun _ => Native.Return (Native.Finish result))
++    | plan => Native.Return (Native.Continue plan)
++    end).
++Definition after_advance {A} (ops : effects) (next : memory_action H A) :=
++  match next with
++  | Memory_copy destination source length (Memory_map root address frame finish) =>
++    Native.Invoke (fun _ => raw_memmove ops destination source length)
++      (fun _ => map_and_record ops root address frame finish)
++  | plan => Native.Return (Native.Continue plan)
++  end.
++
+@@ -167 +183 @@
+-  | Memory_current high value next => continue (fun _ => current ops high value) next
++  | Memory_current high value next => Native.Invoke (fun _ => current ops high value) (fun _ => after_advance ops next)
+@@ -169 +185 @@
+-  | Memory_spare high values next => continue (fun _ => spare ops high values) next
++  | Memory_spare high values next => Native.Invoke (fun _ => spare ops high values) (fun _ => after_advance ops next)
