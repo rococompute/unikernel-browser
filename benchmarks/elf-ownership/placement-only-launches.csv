@@ -1,0 +1,41 @@
+vm,platform,launch,result,elapsed_ns
+0,stock,1,pass,426841541
+0,stock,2,ET_DYN allocation failed,
+0,stream,1,pass,396325417
+0,stream,2,ET_DYN allocation failed,
+0,fresh,1,pass,786909751
+0,fresh,2,pass,265192666
+0,fresh,3,pass,239592875
+0,fresh,4,pass,203276375
+0,fresh,5,pass,265935167
+0,fresh,6,pass,203050000
+0,fresh,7,pass,200150584
+0,fresh,8,pass,199444500
+0,fresh,9,pass,243516667
+0,fresh,10,pass,199730000
+0,fresh,11,pass,199979625
+0,fresh,12,pass,208799251
+0,fresh,13,pass,203078333
+0,fresh,14,pass,203449208
+0,fresh,15,pass,204142208
+0,fresh,16,pass,200265917
+1,stock,1,pass,404863666
+1,stock,2,ET_DYN allocation failed,
+1,stream,1,pass,411377166
+1,stream,2,ET_DYN allocation failed,
+1,fresh,1,pass,823827334
+1,fresh,2,pass,275733833
+1,fresh,3,pass,250551458
+1,fresh,4,pass,204411416
+1,fresh,5,pass,270601709
+1,fresh,6,pass,199695500
+1,fresh,7,pass,199639250
+1,fresh,8,pass,199780041
+1,fresh,9,pass,251547459
+1,fresh,10,pass,198934792
+1,fresh,11,pass,200331291
+1,fresh,12,pass,199559500
+1,fresh,13,pass,207696291
+1,fresh,14,pass,200685042
+1,fresh,15,pass,207772500
+1,fresh,16,pass,200740459
