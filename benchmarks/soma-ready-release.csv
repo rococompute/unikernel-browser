@@ -1,0 +1,55 @@
+platform,workload,trial,metric,value
+Solo5,headless,0,time_ms,383.5
+Apple fresh,headless,0,time_ms,729.2
+Apple preloaded,headless,0,time_ms,334.4
+Apple fresh,headless,1,time_ms,727.3
+Apple preloaded,headless,1,time_ms,353.3
+Solo5,headless,1,time_ms,396.4
+Apple preloaded,headless,2,time_ms,323.1
+Solo5,headless,2,time_ms,386.7
+Apple fresh,headless,2,time_ms,721.1
+Solo5,headless,3,time_ms,382.6
+Apple fresh,headless,3,time_ms,719.1
+Apple preloaded,headless,3,time_ms,325.2
+Apple fresh,headless,4,time_ms,723.0
+Apple preloaded,headless,4,time_ms,326.1
+Solo5,headless,4,time_ms,379.5
+Apple preloaded,headless,5,time_ms,318.2
+Solo5,headless,5,time_ms,384.5
+Apple fresh,headless,5,time_ms,719.1
+Solo5,headless,6,lifetime_peak_mib,567.8
+Apple fresh,headless,6,lifetime_peak_mib,671.0
+Apple preloaded,headless,6,lifetime_peak_mib,961.5
+Apple fresh,headless,7,lifetime_peak_mib,671.8
+Apple preloaded,headless,7,lifetime_peak_mib,961.4
+Solo5,headless,7,lifetime_peak_mib,567.2
+Apple preloaded,headless,8,lifetime_peak_mib,961.4
+Solo5,headless,8,lifetime_peak_mib,568.3
+Apple fresh,headless,8,lifetime_peak_mib,671.9
+Solo5,headful,0,time_ms,420.4
+Apple fresh,headful,0,time_ms,683.1
+Apple preloaded,headful,0,time_ms,328.9
+Apple fresh,headful,1,time_ms,704.9
+Apple preloaded,headful,1,time_ms,324.4
+Solo5,headful,1,time_ms,553.5
+Apple preloaded,headful,2,time_ms,320.6
+Solo5,headful,2,time_ms,383.4
+Apple fresh,headful,2,time_ms,683.6
+Solo5,headful,3,time_ms,386.9
+Apple fresh,headful,3,time_ms,683.4
+Apple preloaded,headful,3,time_ms,330.7
+Apple fresh,headful,4,time_ms,704.3
+Apple preloaded,headful,4,time_ms,328.0
+Solo5,headful,4,time_ms,349.0
+Apple preloaded,headful,5,time_ms,321.2
+Solo5,headful,5,time_ms,530.6
+Apple fresh,headful,5,time_ms,693.3
+Solo5,headful,6,lifetime_peak_mib,651.9
+Apple fresh,headful,6,lifetime_peak_mib,686.1
+Apple preloaded,headful,6,lifetime_peak_mib,990.8
+Apple fresh,headful,7,lifetime_peak_mib,688.1
+Apple preloaded,headful,7,lifetime_peak_mib,989.7
+Solo5,headful,7,lifetime_peak_mib,628.2
+Apple preloaded,headful,8,lifetime_peak_mib,990.6
+Solo5,headful,8,lifetime_peak_mib,612.2
+Apple fresh,headful,8,lifetime_peak_mib,686.8
