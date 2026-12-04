@@ -81,6 +81,28 @@ All 180 single-launch trials passed, with 12 uninstrumented timings and three se
 
 Three separate diagnostic VMs timed the allocator's raw zero fills of 256 KiB or larger. On the first launch these covered a median 163.45 MiB in 0.69 ms. On the fourth they covered 1,547.51 MiB in 6.01 ms. These byte totals count repeated operations on a range. They measure work requested from the allocator and do not represent resident memory. [Browser, phase, memory and zero-fill trials](pie-gap-startup.csv).
 
+A library constructor in a separate diagnostic recorded the first execution of code in the main browser, each of two zygote executables and the utility executable. The wrapper recorded the page's navigation time origin as before. Six VMs per platform completed all four launches. The table gives the median duration **between** successive markers on the fourth launch.
+
+| Fourth-launch interval (ms) | Solo5, early release | Fresh Apple | Preloaded Apple |
+|---|---:|---:|---:|
+| Exec to main browser constructor | 13.14 | 8.71 | 9.06 |
+| Browser to first zygote constructor | 28.15 | 16.37 | 17.52 |
+| First to second zygote constructor | 16.36 | 1.82 | 0.95 |
+| Second zygote to utility constructor | 33.01 | 33.28 | 33.06 |
+| Utility constructor to navigation origin | 211.62 | 92.27 | 92.12 |
+
+The last interval accounts for about 120 ms of the difference. Other browser processes run during it, and a renderer forked without exec does not emit a constructor marker. The interval identifies where to trace renderer creation, scheduling and navigation dispatch. [Individual intervals and longer runs](repeated-exec-phases.csv).
+
+**Sixteen launches in a single VM.** Both loader experiments and fresh Apple completed 16 separate Chromium processes per VM, including with a single reused profile. Each launch computed 42 and exited successfully. Three VMs per configuration ran in rotated order. The peak covers the whole VM lifetime, and the time is for launch 16.
+
+| Platform | New profile each launch, time / peak | Same profile each launch, time / peak |
+|---|---:|---:|
+| Solo5, early release of gaps | 407.21 ms / 1,095.86 MiB | 382.27 ms / 1,022.17 MiB |
+| Solo5, full reservation | 401.80 ms / 1,088.75 MiB | 381.29 ms / 902.17 MiB |
+| Fresh Apple Container | 212.05 ms / 720.56 MiB | 196.98 ms / 681.49 MiB |
+
+Profile reuse reduced the lifetime peak on all three platforms. Both Solo5 experiments still used more memory than Apple across 16 launches. These measurements bound the cost of repeated process startup. They do not measure a single Chromium process browsing 16 pages.
+
 ## Current Soma guest and the private library backing experiment
 
 The December 4 repeat used the same ungoogled Chromium 156.0.8078.79 arm64 binary in all four configurations on an M4 Pro. Each trial started a new one-vCPU, 4 GiB VM and a new browser profile. The release kernel was built from browser `89eeae5` and Kykeon `22cf224`. The HVF experiment at `c5de9d0` used its matching tender and aligned read-only archive. It can back large, suitably aligned guest reads directly with private host file mappings. The experiment passed the private mapping/write-isolation tests, runtime and exec tests in both archive modes, and the browser compatibility suite.
