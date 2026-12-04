@@ -1,0 +1,36 @@
+--- a/duniverse/mirage-sleep/solo5/mirage_sleep.ml
++++ b/duniverse/mirage-sleep/solo5/mirage_sleep.ml
+@@ -1,5 +1,7 @@
+ external time : unit -> int64 = "caml_get_monotonic_time"
+
+-type t = { time : int64; mutable canceled : bool; thread : unit Lwt.u }
++type t = { time : int64; mutable canceled : bool; mutable thread : unit Lwt.u }
++
++let unused_wakener = snd (Lwt.wait ())
+
+ let sleepers = ref []
+@@ -10,5 +12,5 @@
+   let sleeper = { time; canceled = false; thread = w } in
+   sleepers := sleeper :: !sleepers;
+-  Lwt.on_cancel res (fun _ -> sleeper.canceled <- true);
++  Lwt.on_cancel res (fun _ -> sleeper.canceled <- true; sleeper.thread <- unused_wakener);
+   res
+
+--- a/duniverse/mirage-sleep/src/mirage_sleep.mli
++++ b/duniverse/mirage-sleep/src/mirage_sleep.mli
+@@ -27,5 +27,5 @@
+ (** {1 Values used by the schedulers} *)
+
+-type t = { time : int64; mutable canceled : bool; thread : unit Lwt.u }
++type t = { time : int64; mutable canceled : bool; mutable thread : unit Lwt.u }
+ (** The type for a sleeping task. *)
+
+--- a/duniverse/mirage-sleep/unix/mirage_sleep.ml
++++ b/duniverse/mirage-sleep/unix/mirage_sleep.ml
+@@ -17,5 +17,5 @@
+ let ns ns = Lwt_unix.sleep (Duration.to_f ns)
+
+-type t = { time : int64; mutable canceled : bool; thread : unit Lwt.u }
++type t = { time : int64; mutable canceled : bool; mutable thread : unit Lwt.u }
+
+ let new_sleepers () = []

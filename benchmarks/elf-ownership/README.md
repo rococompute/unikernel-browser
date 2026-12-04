@@ -299,3 +299,17 @@ Two Solo5 VMs per setting used the heap-growth collection kernel, standard tende
 | Apple Container | 212.73 | 208.11 | 783.30 | 783.20 |
 
 The tighter setting saved 109.39 and 102.90 MiB. It reached the explicit collection trigger twice per VM (123 and 120 ms in total), versus four times under the control (193 and 226 ms). These pause counts omit the runtime's ordinary incremental GC work. Mean startup still rose by 3.50 and 5.64 ms. The shipping policy uses 300. [All 384 timings, peaks and exit statuses](growth-60-launches.csv).
+
+#### Releasing a canceled timer's promise
+
+Mirage's timer queue keeps a canceled entry until the scheduler removes it. The experimental patch drops that entry's reference to the Lwt wakener at cancellation. Live entries retain their original wakener and deadline. In an isolated OCaml check with a fixed clock, all 20,000 canceled promises remained reachable through queued entries after major GC on the control. On the candidate zero remained reachable, and a separate live timer still resolved. In the guest, an epoll wait timed out in 40 ms and another delivered the watched descriptor in 26 ms under unrelated eventfd traffic.
+
+Two persistent VMs per platform and configuration ran the shader-cache-disabled fixture 64 times per VM. Both Solo5 images used the same heap-growth policy with a space overhead of 300 and the standard tender. Each VM retained all profiles and checked every JavaScript result and exit.
+
+| Platform | VM 1, mean launches 2–64 (ms) | VM 2, mean launches 2–64 (ms) | VM 1 peak (MiB) | VM 2 peak (MiB) |
+|---|---:|---:|---:|---:|
+| Solo5, control | 389.89 | 387.26 | 1,149.88 | 1,158.80 |
+| Solo5, release canceled timer wakener | 388.08 | 385.57 | 1,147.10 | 1,128.75 |
+| Apple Container | 210.01 | 210.14 | 782.69 | 782.86 |
+
+The candidate triggered three explicit full collections per VM versus four on each control. The mean latency difference was under 2 ms and the peak saving varied from 2.78 to 30.05 MiB. [Mirage experiment](drop-waker.patch) and [individual measurements](growth-waker-launches.csv).
