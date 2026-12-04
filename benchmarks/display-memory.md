@@ -119,6 +119,17 @@ The browser intervals are nested. Five Solo5 traces and all six Apple traces con
 
 A second Solo5 kernel recorded when a guest thread explicitly yielded to the cooperative scheduler and when its continuation ran. It also recorded synchronous syscall dispatch and completion of sleeping syscall promises. The wrapper enabled collection around launch four. Across six more VMs, the main browser thread spent 28.04–29.12 ms of its 28.93–30.00 ms pre-profile interval waiting after explicit yields. This directly accounts for most of the interval on the traced guest. [Per-VM trace intervals and wait durations](warm-startup-trace.csv).
 
+Two additional guest instrumentation builds measured the pause queue depth and translated the calculator renderer's namespace-local main thread ID using its successful `gettid` result and the process ID in Chromium's trace. The first series matched all six renderer traces. The second matched five; the sixth trace omitted the navigation marker. Only mapped main threads enter the renderer figures.
+
+| Fourth-launch observation (median ms) | Browser pre-profile interval | Calculator renderer initialization |
+|---|---:|---:|
+| First series, total interval | 29.85 | 13.96 |
+| First series, elapsed after explicit yield | 28.90 | 7.17 |
+| Second series, total interval | 30.49 | 22.92 |
+| Second series, elapsed after explicit yield | 29.47 | 15.39 |
+
+During the browser thread's explicit pauses, other threads spent a median 7.82 ms synchronously dispatching `mmap` in the second series. Each of the six traces included a 17,208,912-byte private anonymous `PROT_NONE` reservation. Between 3.89 and 4.33 ms of its synchronous dispatch fell in the pre-profile interval. The browser's queue-depth readings at yield had median per-run minimum and maximum values of one and three. For the renderer, the first series measured 5.97 ms of explicit waits after queue-depth readings of zero. Lwt detaches its list of paused callbacks and resets the public count before running the callbacks. A zero reading can therefore coincide with other work in the current batch. [Queue, syscall and mapping observations](warm-runnable-waits.csv).
+
 ## Current Soma guest and the private library backing experiment
 
 The December 4 repeat used the same ungoogled Chromium 156.0.8078.79 arm64 binary in all four configurations on an M4 Pro. Each trial started a new one-vCPU, 4 GiB VM and a new browser profile. The release kernel was built from browser `89eeae5` and Kykeon `22cf224`. The HVF experiment at `c5de9d0` used its matching tender and aligned read-only archive. It can back large, suitably aligned guest reads directly with private host file mappings. The experiment passed the private mapping/write-isolation tests, runtime and exec tests in both archive modes, and the browser compatibility suite.
