@@ -4,6 +4,7 @@ From Stdlib Require Import List Strings.String.
 Import browser_frames_native.
 Local Abbreviation word := PrimInt63.int.
 Local Abbreviation state := (process_state (Native.table word fd) thread (wakeup unit) window high (Native.table word string)).
+OCaml Native Get global_pid : state -> word := "proc_pid".
 OCaml Native Get ppid : state -> word := "proc_ppid".
 OCaml Native Get reaped : state -> bool := "proc_reaped".
 OCaml Native Get status_of : state -> option word := "proc_status".

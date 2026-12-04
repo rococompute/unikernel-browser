@@ -63,7 +63,10 @@ Definition wait_all (wait : Native.callback unit (option word) -> promise (reply
   collect <- raw fold ;; zero <- raw fill ;; write <- raw write32 ;; mark <- raw with_reaped ;;
   let ops := @WaitOperations proc (fun c => exit_status status_of (view process_view c))
     (fun addr => zero addr 0%uint63 128%uint63) write local uid
-    (fun c => current <- get process_view c ;; get publish_state (c,mark current true)) in
+    (fun c => current <- get process_view c ;;
+      pid <- get global_pid current ;;
+      _ <- get publish_state (c,mark current true) ;;
+      Native.Table_remove table pid) in
   attempt <- Native.New_callback (fun _ (_ : unit) =>
     children <-! collect (fun _ child rest =>
       let st := view process_view child in
