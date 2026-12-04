@@ -1,0 +1,20 @@
+--- a/browser-cpu.c
++++ b/browser-cpu.c
+@@ -113,6 +113,17 @@
+ static void mark(const char *edge,const char *kind,int n) {
+     uint64_t time;
+     if(stamp(&time))exit(111);
++    FILE *cg = fopen("/sys/fs/cgroup/cpu.stat", "r");
++    if (!cg) { perror("cpu.stat"); exit(114); }
++    char key[64]; unsigned long long value, user=0, sys=0, total=0;
++    while (fscanf(cg, "%63s %llu", key, &value)==2) {
++        if (!strcmp(key,"user_usec")) user=value;
++        if (!strcmp(key,"system_usec")) sys=value;
++        if (!strcmp(key,"usage_usec")) total=value;
++    }
++    fclose(cg);
++    if (!total) exit(115);
++    printf("CG %s %s %d %llu %llu %llu\n",edge,kind,n,total,user,sys);
+     printf("COST %s %s %d %"PRIu64"\n",edge,kind,n,time);fflush(stdout);
+ }
+ int main(void) {
