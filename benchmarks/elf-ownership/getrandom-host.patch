@@ -1,0 +1,24 @@
+--- a/lx/kernel.ml
++++ b/lx/kernel.ml
+@@ -1,3 +1,12 @@
++external browser_host_random : bytes -> int -> int -> bool = "mc_solo5_random"
++
++let browser_small_random length =
++  if length < 1 || length > 256 then Mirage_crypto_rng.generate length
++  else
++    let bytes = Bytes.create length in
++    if browser_host_random bytes 0 length then Bytes.unsafe_to_string bytes
++    else Mirage_crypto_rng.generate length
++
+
+
+ module Checked_kernel_log_source_root : sig
+@@ -20047,7 +20056,7 @@
+
+       (* native kernel_syscall_effects_root_primitives.system_entry_a8 *)
+       let soma_native_6b65726e656c5f73797363616c6c5f656666656374735f726f6f745f7072696d697469766573_73797374656d5f656e7472795f6138 : (unit) -> (Uint63.t -> string) =
+-        fun a0 -> ((fun (value : Uint63.t -> string) -> value) Mirage_crypto_rng.generate)
++        fun _ -> browser_small_random
+
+       (* native kernel_syscall_effects_root_primitives.system_entry_a9 *)
+       let soma_native_6b65726e656c5f73797363616c6c5f656666656374735f726f6f745f7072696d697469766573_73797374656d5f656e7472795f6139 : (unit) -> (Uint63.t -> string -> unit) =
