@@ -797,3 +797,16 @@ Each persistent VM started 32 Chromium processes. In the retain case, each proce
 | Reuse one profile | 331.1–331.9 ms / 788.9–793.1 | 195.3–195.7 ms / 683.1–683.4 |
 
 The ranges cover two independent VMs. Times are means over launches 2–32. Retaining the profiles increased the Solo5 peak by 54.4–69.6 MiB compared with deleting them, versus 47.6–48.2 MiB on Apple. With one reused profile, the Solo5 VM still consumed 105–110 MiB more peak memory.
+
+### Reusing file size and buffer reads during a write
+
+A [Soma VFS experiment](vfs-write-metadata.patch) reads the file size and buffer once when updating an in-memory file. It uses that size to fill a sparse hole and decide whether to update the logical end after copying. Extending a truncated file also reuses the size already read. The existing capacity policy, byte-copy and zero-fill operations remain in place. Soma verification and extraction passed, followed by the four guest runtime checks.
+
+A [checked write probe](vfs-write-cost.c) ran 1,000 cycles in each of six new VMs per platform. Every cycle verified the entire file after dense writes, overlapping-range overwrites, truncation followed by a write beyond EOF, and extension. The same file was reused, so most writes used previously allocated capacity. Median microseconds per syscall follow. [Raw timings](vfs-write-cost.csv).
+
+| Operation | Solo5 release | Solo5 candidate | Apple Container |
+| --- | ---: | ---: | ---: |
+| Dense 1 KiB write | 2.422 | 2.395 | 0.297 |
+| 17-byte overwrite | 2.279 | 2.355 | 0.209 |
+| Sparse 1 KiB write after truncation | 2.713 | 2.675 | 0.708 |
+| Extend to 16 KiB | 2.365 | 2.353 | 0.670 |
