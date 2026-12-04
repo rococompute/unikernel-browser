@@ -1,0 +1,24 @@
+--- a/soma/browser_packet.soma
++++ b/soma/browser_packet.soma
+@@ -81,12 +81,16 @@
+     let size := sub (length body) offset in put <- get poke tt ;; as_bytes <- get as_bytes tt ;;
+     copied <- copy_out put (as_bytes body) offset size 0 ranges ;; stream <- get stream_of ep ;;
+     rights <- get descriptors pkt ;;
+-    _ <- (if eq nr 212 then pass <- get passcred_of ch ;; pid <- get sender pkt ;; receive <- get control tt ;;
+-      Native.tail_invoke (fun _ => receive msg ctrl capacity flags stream size copied pass
+-        (fun _ => pid_for pid) ids rights install)
++    _ <- (if eq nr 212 then pass <- get passcred_of ch ;;
++      if negb pass && negb (has_rights rights) && (stream || negb (lt copied size)) then
++        finish <- get finish_message tt ;; Native.tail_invoke (fun _ => finish msg)
++      else pid <- get sender pkt ;; receive <- get control tt ;;
++        Native.tail_invoke (fun _ => receive msg ctrl capacity flags stream size copied pass
++          (fun _ => pid_for pid) ids rights install)
+       else Native.Return tt) ;;
+-    _ <- (if eq (PrimInt63.land flags 2) 0 then each <- get obj_iter tt ;; _ <-! each close rights ;;
+-      _ <- get set_descriptors (pkt,[]) ;; let consumed := if stream then copied else size in
++    _ <- (if eq (PrimInt63.land flags 2) 0 then
++      _ <- (if has_rights rights then each <- get obj_iter tt ;; _ <-! each close rights ;;
++              get set_descriptors (pkt,[]) else Native.Return tt) ;; let consumed := if stream then copied else size in
+       _ <- (if eq consumed size then remove <- get pop tt ;; _ <-! remove q ;; Native.Return tt
+             else get skip (pkt,add offset consumed)) ;;
+       used <- get queued_bytes ch ;; _ <- get set_bytes (ch,sub used consumed) ;;

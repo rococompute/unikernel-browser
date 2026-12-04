@@ -842,3 +842,20 @@ Separate untraced trials shuffled the two configurations on both platforms in ea
 The default Solo5 trace recorded 30 unsuccessful newfstatat calls each for /sys/fs/cgroup/cpuset/chrome and /sys/fs/cgroup/schedtune/chrome, and nine unsuccessful directory opens for /etc/xdg/vulkan/implicit_layer.d. A static arm64 probe repeated each lookup 2,000 times in six fresh VMs per platform, verified ENOENT on every call, and used the guest monotonic clock. In the listed order, the median costs per call were 3.95, 2.80 and 2.71 µs on Solo5 and 0.35, 0.36 and 0.25 µs on Apple Container. Linux used the same guest UID and the same probe binary. The stat probe used zero flags; the trace prints only the first three syscall arguments.
 
 At the observed Solo5 frequencies, these steady-state costs correspond to 0.227 ms on Solo5 and 0.024 ms on Linux per browser launch. This estimate covers just the three paths and excludes cold-cache effects and Chromium's response to the errors. It gives little reason to special-case those directories in the kernel. [Probe source](startup-missing-directories.c) and [timing samples](startup-missing-directories.csv).
+
+### Receiving messages without ancillary data
+
+Of 2,068 successful or end-of-stream recvmsg calls in a headless trace, 1,955 returned zero control bytes. The median payload was 112 bytes. A [Soma patch](packet-empty-control.patch) used the existing empty-message finalizer when a packet had no descriptors, credentials or truncation to report. Consuming a packet with an empty descriptor list also skipped iterating and clearing that list. The candidate passed the four guest runtime and executable checks, including descriptor passing, credentials, truncated control buffers and peeking.
+
+A [matched probe](packet-empty.c) sent 112 bytes and verified the entire payload and empty control fields on every receive. Across six VMs per build, median send-plus-receive time on stream sockets was 3.029 µs on the rebuilt control, 3.048 µs on the candidate and 0.409 µs on Apple Container. Sequenced packets took 2.487, 2.457 and 0.415 µs respectively. Each VM performed 8,192 exchanges per socket type. [All probe timings](packet-empty.csv).
+
+| Fresh VM, median | Rebuilt control | Candidate | Preloaded Apple |
+| --- | ---: | ---: | ---: |
+| Headless JavaScript, ms | 387.05 | 385.40 | 354.85 |
+| Headless peak, MiB | 568.55 | 568.25 | 961.60 |
+| Xvfb verified frame, ms | 439.65 | 433.15 | 359.70 |
+| Headful peak, MiB | 632.50 | 640.55 | 989.65 |
+
+Both kernels used the same Soma extraction and release build. Each workload used all six platform orders twice for timing and once separately for footprint. All 108 launches passed. The microbenchmark and browser measurements leave the patch experimental. [Individual browser trials](packet-empty-startup.csv).
+
+In four additional instrumented VMs per build and workload, median synchronous recvmsg dispatch in the headless test was 6.8 ms and 47.8 MiB of cumulative managed allocation on the control and 6.9 ms and 47.3 MiB on the candidate. Clone on the control took 59.5 ms headless and 84.2 ms headful. Mmap took 45.5 and 46.4 ms. These counters run from entry until the handler returns its promise, include synchronous nested work and exclude later asynchronous work. Cumulative allocation measures traffic through the allocator, distinct from peak physical footprint. [Dispatch measurements by syscall](packet-empty-dispatch.csv).
