@@ -1,0 +1,41 @@
+--- a/allocator.soma
++++ b/allocator.soma
+@@ -115,9 +115,17 @@
+   let addr := PrimInt63.land (sub (add rs rl) size) (mask align) in
+   if le rs addr then Some addr else None.
+ Definition allocation align size xs :=
+-  fold_left (fun found run => match fits align (round_up size) run with
+-                             | Some addr => Some addr | None => found end)
+-    (runs xs) None.
++  let rounded := round_up size in
++  let choose := fun (found : option (PrimInt63.int * PrimInt63.int)) (run : PrimInt63.int * PrimInt63.int) =>
++    let (_, length) := run in
++    match fits align rounded run with
++    | None => found
++    | Some addr => match found with
++      | Some (_, best) => if le length best then Some (addr, length) else found
++      | None => Some (addr, length)
++      end
++    end in
++  match fold_left choose (runs xs) None with Some (addr, _) => Some addr | None => None end.
+ Definition is_free addr size xs :=
+   existsb (fun run => let '(s, n) := run in le s addr && le (add addr size) (add s n)) (runs xs).
+ Definition reserve_free_in lo hi xs :=
+--- a/allocator.exp
++++ b/allocator.exp
+@@ -173,3 +173,15 @@
+ Theorem rounding_overflow_rejected : forall xs,
+   reserve_at 0%uint63 4611686018427387903%uint63 4611686018427383809%uint63 0%uint63 xs = None.
+ Proof. reflexivity. Qed.
++
++Example best_fit_preserves_the_large_run :
++  allocation 4096 8192 [Range 4096 8192 true; Range 32768 65536 false] = Some 4096%uint63.
++Proof. reflexivity. Qed.
++
++Example best_fit_alignment_rejects_the_smaller_run :
++  allocation 16384 8192 [Range 4096 8192 true; Range 32768 65536 false] = Some 81920%uint63.
++Proof. reflexivity. Qed.
++
++Example best_fit_equal_sizes_prefer_high_addresses :
++  allocation 4096 4096 [Range 4096 8192 true; Range 32768 8192 false] = Some 36864%uint63.
++Proof. reflexivity. Qed.

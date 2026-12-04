@@ -46,3 +46,21 @@ Each comparison below used all six platform orders. Every VM launched 16 separat
 | Back aligned archive reads with private host file mappings | 401.10 / 489.79 / 210.08 | 1,084.15 / 2,247.18 / 720.49 |
 
 The batching experiment reused the existing leaf-copy routine when the child already had a low-slot array. Its observed median gain was under 1%. The private-backing experiment combined the ownership kernel with the guest read helper and HVF runner from commit `2636dce`. Both Solo5 variants in that batch used the same 16 KiB-aligned archive. The candidate’s peak more than doubled across 16 launches. Its single-launch memory savings do not carry over to this workload. [Individual launches and lifetime peaks](browser-runs.csv).
+
+#### Choosing a smaller free range
+
+The [best-fit Soma allocator experiment](best-fit.patch) chooses the shortest contiguous free run satisfying the requested size and alignment. It allocates at the same aligned upper edge within the run and breaks ties toward the higher address. The allocator’s existing checks for reservations, zeroing and coalescing still apply. Three checked examples cover preserving a larger run, rejecting a smaller run that fails alignment, and ties.
+
+Build the variant with `python3 benchmarks/elf-ownership/build-experiment.py --best-fit`. Its output is `_build/elf-ownership/best-fit.hvt`. The published build command reproduced the timed kernel byte for byte. Its SHA-256 was `ef0151a99bde2adcd9371923cf67b7859c14b747c651621059e19e68dca0ae4f`. The fork control and failed-exec rollback probe both passed.
+
+| 16 launches per VM | Launch 16 (ms) | Lifetime peak (MiB) |
+|---|---:|---:|
+| Ownership kernel, original allocator | 405.81 | 1,086.45 |
+| Ownership kernel, best fit | 409.93 | 938.75 |
+| Fresh Apple Container | 213.49 | 720.55 |
+
+Best fit reduced peak footprint by 13.6% across six VMs per platform. In a separate six-VM batch the same best-fit kernel with [host zero-page replacement](../host-zero-remap.patch) peaked at 902.05 MiB in 417.04 ms. With its usual runner it peaked at 938.42 MiB in 400.87 ms. Apple peaked at 720.92 MiB in 209.90 ms. [Individual launches and peaks](browser-runs.csv).
+
+Eight more best-fit VMs sampled the guest program counter from the third calculator’s completion through the fourth calculator’s completion. Of 3,901 samples, 2,375 resolved to kernel symbols. The OCaml two-argument application routine accounted for 170, the native copy wrapper for 117, guest memory fill for 80, snapshot range traversal for 63, and the allocator’s free-range merge function for 42. These are sample counts from an interrupting host runner. [Per-VM counts](fourth-launch-samples.csv).
+
+A fresh-VM comparison found a headful regression. Best fit took 574.35 ms to the verified Xvfb frame, versus 373.05 ms with the original allocator and 355.40 ms on preloaded Apple. Peak footprints were 642.4, 599.0 and 990.8 MiB. Headless JavaScript took 406.45, 409.90 and 356.65 ms, with respective peaks of 572.7, 571.1 and 962.8 MiB. Each case used twelve timings and three separate footprint trials. [Single-launch results](best-fit-single-launch.csv).
