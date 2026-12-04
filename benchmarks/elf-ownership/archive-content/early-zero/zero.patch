@@ -1,0 +1,54 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -1651,4 +1651,7 @@
+ }
+
++static const volatile uint32_t zero_mode[3]={0x4e937165,0,0x5d2a8fc7};
++static uint64_t zero_stats[3];
++value browser_zero_stat(value index){return Val_long(zero_stats[Long_val(index)]);}
+ /* prior is the immutable backing recorded by the parent. A read-only PTE
+  * qualifies for copy-on-write only if that backing still matches it. */
+@@ -1693,5 +1696,15 @@
+     uint64_t *dst = pgt_slot((uint64_t *)Long_val(child), page, 1);
+     if (!dst) return Val_long(-1);
+-    if (record && !deferred && !(*src & PG_RO) && phys >= lx_lo && phys < lx_hi) {
++    int sampled=0;
++    uint64_t hash=0;
++    int is_zero=0;
++    if (zero_mode[1] && record && !deferred && !(*src & PG_RO) && phys>=lx_lo && phys<lx_hi) {
++        sampled=1;
++        hash=snap_sample((const uint64_t *)phys);
++        if (!hash) is_zero=snapshot_is_zero((const uint64_t *)phys);
++        ++zero_stats[0];
++        if (is_zero) ++zero_stats[1];
++    }
++    if (!is_zero && record && !deferred && !(*src & PG_RO) && phys >= lx_lo && phys < lx_hi) {
+         const uintptr_t *origin = origin_slot(phys, 0);
+         if (origin && *origin && open_snapshot_disk()) {
+@@ -1712,6 +1725,4 @@
+     }
+     struct snap_page *p = NULL;
+-    uint64_t hash = 0;
+-    int is_zero;
+     /* A matching read-only parent PTE names an already interned frame.
+      * Acquire a hold for the child before it can outlive the parent. */
+@@ -1725,5 +1736,5 @@
+             if (!p) return Val_long(-1);
+         }
+-    } else {
++    } else if (!sampled) {
+         const uint64_t *data = (const uint64_t *)phys;
+         hash = snap_sample(data);
+--- a/boot_outer_logging.ml
++++ b/boot_outer_logging.ml
+@@ -1,2 +1,3 @@
++external zero_stat : int -> int = "browser_zero_stat"
+ open Lx
+ let unknown, missing, failed, ready, summary, exec, exited, timeout, checkpoint, dump, absent =
+@@ -367,5 +368,5 @@
+ (* native boot_outer_logging_native.print_exit *)
+ let soma_native_626f6f745f6f757465725f6c6f6767696e675f6e6174697665_7072696e745f65786974 : ((Soma_callable_30ff0cfe2e6c1e7e90379b3c1ff3b068d3df6da08b6f90244ddb622b4d2cea84.t) * ((Uint63.t) * ((float) * (Uint63.t)))) -> (unit) =
+-  fun (a0, (a1, (a2, a3))) -> Fun.id a0 "agent exited with status %d after %.4fs and %d system calls" a1 a2 a3
++  fun (a0, (a1, (a2, a3))) -> Printf.printf "ZEROSTATS"; for i=0 to 1 do Printf.printf " %d" (zero_stat i) done; Printf.printf "\n%!"; Fun.id a0 "agent exited with status %d after %.4fs and %d system calls" a1 a2 a3
+
+ (* native boot_outer_logging_native.report_unknown *)
