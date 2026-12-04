@@ -33,3 +33,16 @@ In six additional VMs, instrumentation timed synchronous syscall dispatch during
 A second six-VM series grouped clone calls by their Linux flags. The 12 calls that created processes with separate address spaces consumed 37.55 ms per launch. The three process clones sharing an address space took 4.49 ms. Thread creation took 5.54 ms across a median 98.5 calls. This identifies private process creation as the largest measured part of clone dispatch. [Per-flag timings](clone-flags.csv).
 
 On a fourth calculator launch, native instrumentation inside clones with separate address spaces measured a median 14.55 ms in snapshot range traversal, 1.61 ms inheriting deferred executable segments, and 3.04 ms clearing memory. Address-space creation itself took 0.095 ms. The single-page snapshot helper ran a median 113,617 times and took 8.39 ms including instrumentation overhead. Range traversal calls that helper, so their inclusive times overlap. Each median covers six VMs using the experimental ownership kernel. [Native call counts and inclusive times](clone-native.csv).
+
+#### Snapshot batching and private file backing
+
+During private clones on the fourth launch, the single-page helper inherited a median 35,616 file leaves, found 26,464 matching immutable parent frames and sampled 51,370 frames across six VMs. The helper returned zero backing for 37,912 leaves. A sampled frame can also count toward one of the backing totals. [Guest counters](snapshot-paths.csv).
+
+Each comparison below used all six platform orders. Every VM launched 16 separate calculator processes with fresh profiles, checked the DOM result and required successful process exit. Footprint is the VM process’s lifetime peak on macOS.
+
+| Experiment | Launch 16, control / candidate / fresh Apple (ms) | Peak, control / candidate / fresh Apple (MiB) |
+|---|---:|---:|
+| Batch consecutive inherited file leaves during range traversal | 396.38 / 392.84 / 210.58 | 1,087.16 / 1,086.83 / 720.74 |
+| Back aligned archive reads with private host file mappings | 401.10 / 489.79 / 210.08 | 1,084.15 / 2,247.18 / 720.49 |
+
+The batching experiment reused the existing leaf-copy routine when the child already had a low-slot array. Its observed median gain was under 1%. The private-backing experiment combined the ownership kernel with the guest read helper and HVF runner from commit `2636dce`. Both Solo5 variants in that batch used the same 16 KiB-aligned archive. The candidate’s peak more than doubled across 16 launches. Its single-launch memory savings do not carry over to this workload. [Individual launches and lifetime peaks](browser-runs.csv).
