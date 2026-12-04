@@ -600,3 +600,16 @@ At eight registrations in a nested PID namespace, the median empty eventfd wait 
 Two independent batches of 90 fresh VMs compared the shipping control, updated guest and preloaded Apple. Each batch used twelve timings and three separately measured host VM lifetime peaks per workload and platform. The second batch swapped the order of the guest variants. Headless startup fell from 379.75 to 378.15 ms and from 377.00 to 374.75 ms. Headful startup fell from 401.15 to 376.35 ms and from 414.10 to 372.00 ms. Individual Solo5 frame times ranged from 342 to 578 ms. Headful peak fell from 644.5 to 613.4 MiB and from 643.8 to 621.6 MiB. Preloaded Apple took 323.85 and 323.95 ms headful at about 991 MiB. [First batch](direct-ready-startup.csv) and [repeat](direct-ready-repeat.csv)
 
 In the persistent indexed guest, the updated kernel averaged 360.19 and 355.47 ms over launches 2–64. The corresponding controls took 359.90 and 357.11 ms. The updated guest peaked at 986.36 and 985.10 MiB versus 985.06 and 975.50 MiB for the controls. Apple took 210.69 and 208.47 ms at 782.28 and 782.49 MiB. All 384 launches computed 42 and exited successfully. [Individual launches and host footprints](mask-ready.csv)
+
+### glibc pthread stack caching across Chromium launches
+
+The direct-readiness experimental guest and Apple Container each launched Chromium 16 times per VM using the existing repeated-launch probe, a new profile per launch, shader disk caching disabled, one vCPU and 4 GiB. Each launch required a calculator result of 42 and a successful browser exit. The guest rested briefly at the existing probe checkpoints outside the launch timer. The two runs reversed platform and configuration order. Apple started with a fresh guest cache. Solo5 used the idle-discard runner. Each row gives a VM's mean time over launches 2–16 and its lifetime peak host footprint.
+
+| Platform and setting | First VM (ms / MiB) | Second VM (ms / MiB) |
+|---|---:|---:|
+| Solo5 default | 331.47 / 799.94 | 328.57 / 802.81 |
+| Solo5, pthread stack cache disabled | 329.36 / 793.81 | 331.18 / 807.49 |
+| Apple default | 219.65 / 704.61 | 213.53 / 705.19 |
+| Apple, pthread stack cache disabled | 212.80 / 705.17 | 212.92 / 705.05 |
+
+Setting `GLIBC_TUNABLES=glibc.pthread.stack_cache_size=0` moved Solo5 time and memory in opposite directions across repeats. It did not consistently recover either resource on this workload. All 128 launches passed. [Individual launch times and VM peaks](pthread-stack-cache.csv)
