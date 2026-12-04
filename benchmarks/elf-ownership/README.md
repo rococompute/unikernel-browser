@@ -865,3 +865,26 @@ In four additional instrumented VMs per build and workload, median synchronous r
 Four additional control VMs per workload grouped synchronous clone handling by flags and mmap by length, protection and flags. Six fork-style clone calls with flags 0x1200011 took a median 44.44 ms per headless launch and allocated 57.85 MiB cumulatively. Eight calls with the same flags took 66.20 ms and allocated 99.81 MiB per headful launch. This group creates separate address spaces. The measurements include synchronous work performed before dispatch returns its promise. [Counts, time and allocation by request](chromium-clone-mmap-cost.csv).
 
 In the headless trace, opening libvk_swiftshader.so preceded a 17,208,912-byte anonymous reservation and a fixed file mapping. Across the four headless VMs the reservation took 4.89 ms and allocated 14.86 MiB cumulatively. Four shared read-only mappings matching the size of resources.pak took 3.77 ms in total, and four matching icudtl.dat took 2.02 ms. A separate instrumented build isolated the two low allocator actions on the reservation. Choosing the range took 4.50–4.88 µs and recording it took 0.25–0.29 µs. This rules out the range search as the main cost of this reservation. All eight signature runs and eight allocator-action runs passed. [Low allocator measurements](chromium-reservation-actions.csv).
+
+### Fork return time on both platforms
+
+A [preload library](browser-fork-timing.c) timed libc fork from immediately before the call through return in the parent. It recorded successful calls only from processes whose executable resolved to /opt/chromium/chrome. Six fresh VMs per platform and workload ran the same library and Chromium binary. All 24 invocations verified the expected DOM or frame. Within each VM, the observed intervals did not overlap.
+
+| Fresh VM workload | Observed Chromium forks per VM | Solo5 median sum | Preloaded Apple median sum |
+| --- | ---: | ---: | ---: |
+| Headless DOM | 5 | 39.69 ms | 2.39 ms |
+| Verified Xvfb frame | 4 | 36.60 ms | 2.45 ms |
+
+These measurements include libc hooks and time the parent spent waiting to run. The wrapper excludes raw clone calls, other executables and child-side work after parent return. In headful runs the library can also log after frame capture, so the sums do not establish how much earlier a frame would arrive if fork were cheaper. [Per-fork timestamps](browser-fork-timing.csv).
+
+A second [static probe](fork-residency.c) forked after touching private anonymous memory, then had the child verify and overwrite each touched page. Every parent checked that its own pattern survived after waiting for the child. Four fresh VMs per platform and layout each ran seven forks. The medians below pool forks two through seven. The parent-return column can include time when the child ran first. The last column includes child work and exit.
+
+| Parent mapping and access | Parent return, Solo5 / Apple (ms) | Through wait, Solo5 / Apple (ms) |
+| --- | ---: | ---: |
+| No extra mapping | 0.062 / 0.011 | 0.069 / 0.021 |
+| 16 MiB, one page in 16 | 0.591 / 0.018 | 0.598 / 0.263 |
+| 16 MiB, every page | 0.999 / 0.044 | 6.356 / 3.835 |
+| 64 MiB, one page in 16 | 1.132 / 0.035 | 1.741 / 0.937 |
+| 64 MiB, every page | 0.967 / 0.167 | 23.098 / 17.032 |
+
+All 280 forks preserved the parent's contents. Even the dense 64 MiB synthetic parent returned in under 1 ms at the Solo5 median. Chromium's actual address spaces and scheduling produced much larger intervals. [Individual fork and wait timings](fork-residency.csv).
