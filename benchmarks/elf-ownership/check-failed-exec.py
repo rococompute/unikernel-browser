@@ -21,17 +21,19 @@ def main():
         subprocess.run([*cc, "-static", probe, "-o", work / "probe"], check=True)
         subprocess.run([*cc, "-dynamic", "-Wl,--dynamic-linker=/missing-interpreter",
                         probe, "-o", work / "incomplete"], check=True)
-        subprocess.run([*cc, "-static", "-pthread", HERE / "thread-failed-exec.c",
-                        "-o", work / "threads"], check=True)
+        for program, source in (("threads", "thread-failed-exec.c"), ("mixed", "thread-replace.c")):
+            subprocess.run([*cc, "-static", "-pthread", HERE / source, "-o", work / program],
+                           check=True)
         disk = work / "disk.tar"
+        programs = ("probe", "incomplete", "threads", "mixed")
         subprocess.run([KYKEON / "scripts/mkrootfs.sh", disk,
-                        f"{work}/threads=/usr/bin/threads", f"{work}/probe=/usr/bin/probe", f"{work}/incomplete=/usr/bin/incomplete"],
-                       check=True)
+                        *(f"{work / name}=/usr/bin/{name}" for name in programs)], check=True)
         fork_marker = "parent and child retained their private bytes"
         thread_marker = "both threads completed eight rounds"
         for command, marker in ((r"probe\ control", fork_marker), ("probe", fork_marker),
                                 (r"threads\ control", thread_marker),
-                                (r"threads\ race-enoexec", thread_marker)):
+                                (r"threads\ race-enoexec", thread_marker),
+                                ("mixed", "replacement image executed")):
             result = subprocess.run([
                 "python3", KYKEON / "scripts/run-hvt-offline.py", "service", ROOT / "_build/solo5-hvt",
                 "--mem=4096", f"--block:rootfs={disk}", "--", options.kernel.resolve(),
