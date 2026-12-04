@@ -140,6 +140,25 @@ Another prototype saved contiguous runs of modified fork pages in a child-owned 
 
 Capturing runs before checking for reusable archive pages increased successful host-copy calls from 64 to 615 on headless launches and from 48 to 461 on screenshot launches. This version took 418.9 and 412.2 ms with the host copy, versus 396.2 and 381.5 ms on the current private-backing branch in the same batch. Neither snapshot variant consistently reduced both time and memory across workloads. The release and private-backing branch retain their existing fork implementations. The CSV records 882 successful launches across the common-timer control, page comparisons, timing-only pilot and two grouped-copy comparisons. [Private-fork comparison trials](private-fork-comparison.csv).
 
+### Duplicate archive comparisons during fork
+
+A fork can compare consecutive identity-mapped pages to the immutable archive and share the matching prefix. When the first unequal page needs a private snapshot, the ordinary page handler looks up its origin and compares the same bytes again. Three instrumented launches per workload counted a median 27,059 redundant comparisons before DOM output and 18,092 before the verified screenshot on the private-backing guest. A separate attempt to reuse previous snapshots by source address found only 279 full-page matches in 67,085 lookups before DOM output and 63 in 54,246 before the screenshot (medians).
+
+The prototype passes a mismatch to the private snapshot code only within the current synchronous fork call. It retains the full comparison when metadata or permissions stopped the scan. On the private-backing branch, the first prototype saved 5.1 and 6.2 ms headless in two batches of 24 timings per case. The screenshot result changed direction, from 36.5 ms faster to 26.8 ms slower. A second implementation processes the unequal page immediately after borrowing the matching prefix. The table compares this implementation on the standard release with the original release and preloaded Apple Container.
+
+| Workload | Initial release / candidate / Apple (ms) | Repeat release / candidate / Apple (ms) | Repeat release / candidate / Apple peak (MiB) |
+|---|---:|---:|---:|
+| Headless DOM | 399.05 / 394.95 / 362.85 | 383.55 / 388.50 / 346.65 | 530.55 / 530.85 / 960.50 |
+| Verified screenshot | 403.40 / 394.30 / 353.65 | 389.40 / 398.80 / 342.70 | 625.60 / 624.10 / 989.65 |
+
+The initial comparison used 20 timing rounds and five separate footprint rounds. The repeat used 24 and six and ran the screenshot first. The release and private-backing variants of the candidate passed the runtime, fixed and PIE exec probes in both archive modes, both private-library probes, a two-generation private-write check in both modes, and all eight Linux/Solo5 browser compatibility cases. Startup gains did not repeat on the standard release.
+
+### Indexing shared libraries in the guest image
+
+The original guest archive omits `/etc/ld.so.cache`. Debian arm64 `ldconfig` indexed the libraries extracted from each aligned guest archive with symlink changes disabled. Appending the index preserved existing file offsets. The headless index listed 87 libraries and the display index listed 97. In a `chrome --version` loader trace, both images tried the same 79 library paths. Without the index the loader searched its default directories and found each library in the first directory. With the index the loader resolved those paths directly.
+
+Over 24 timings and six separate peak measurements per case, indexed versus original private-backing startup was 396.65 versus 393.35 ms headless, and 388.10 versus 416.15 ms for screenshots. Preloaded Apple took 362.20 and 358.05 ms. The index alone did not improve both workloads. Across 18 further `--version` launches (six each for indexed, original and Apple), glibc reported 1,115,486 relative relocations in each run. The five uninstrumented comparison batches in this section contain 1,030 successful launches. [Fork and library-index trials](fork-and-loader.csv).
+
 ## Nonblocking epoll on the Soma guest
 
 At `15ce0ab`, a zero-timeout epoll wait removes closed watches and collects readiness immediately. Previously it also built a list of watched objects and consulted their timer deadlines even though the call would return immediately. Blocking waits still use the earliest timer deadline.
