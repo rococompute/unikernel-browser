@@ -1,0 +1,49 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -772,8 +772,9 @@
+ /* Copy from a Cstruct/Bigarray (block device reads) into guest memory. */
+ #include <caml/bigarray.h>
++static void archive_copy_with_setup(void *,const void *,size_t);
+ value lx_poke_ba(value addr, value ba, value off, value len)
+ {
+     CHECK(addr, Long_val(len));
+-    memcpy(ADDR(addr), (uint8_t *)Caml_ba_data_val(ba) + Long_val(off),
++    archive_copy_with_setup(ADDR(addr), (uint8_t *)Caml_ba_data_val(ba) + Long_val(off),
+            Long_val(len));
+     return Val_unit;
+@@ -1485,9 +1486,34 @@
+ }
+
++static void archive_copy_with_setup(void *dest,const void *source,size_t len)
++{
++    const struct hvt_boot_info *boot=(const void *)HVT_AARCH64_BOOT_INFO;
++    const struct browser_boot_view *view=(const void *)boot;
++    const uint8_t *src=source;
++    uint8_t *dst=dest;
++    if(len>=65536 && (boot->host_features & (1U<<30)) &&
++       (boot->host_features & HVT_FEATURE_BLOCK_VIEW) &&
++       (uintptr_t)src>=view->block_view_gpa &&
++       (uintptr_t)src-view->block_view_gpa<=view->block_view_size &&
++       len<=view->block_view_size-((uintptr_t)src-view->block_view_gpa) &&
++       (uintptr_t)dst>=lx_lo && (uintptr_t)dst<lx_hi && len<=lx_hi-(uintptr_t)dst &&
++       src[0]==127 && src[1]=='E' && src[2]=='L' && src[3]=='F') {
++        size_t head=(-(uintptr_t)dst)&16383,body=(len-head)&~(size_t)16383;
++        struct {uint64_t offset,dst,len,result;} request={
++            (uintptr_t)src-view->block_view_gpa+head,(uintptr_t)dst+head,body,0};
++        hvt_do_hypercall(12,&request);
++        if(request.result) {
++            memcpy(dst,src,head);
++            memcpy(dst+head+body,src+head+body,len-head-body);
++            return;
++        }
++    }
++    memcpy(dest,source,len);
++}
+ int browser_read_archive(uint64_t handle, uint64_t offset, void *dest, size_t len)
+ {
+     const uint8_t *src = archive_bytes(handle, offset, len);
+     if (!src) return 0;
+-    memcpy(dest, src, len);
++    archive_copy_with_setup(dest, src, len);
+     return 1;
+ }

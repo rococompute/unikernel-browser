@@ -7,13 +7,17 @@ output=_build/solo5-hvt
 overlay=
 case "${1-}" in
     "") ;;
+    --archive-alias)
+        output=_build/elf-ownership/archive-alias/solo5-hvt
+        overlay=$PWD/benchmarks/elf-ownership/archive-alias/tender.patch
+        ;;
     --idle-discard)
         output=_build/elf-ownership/idle-discard/solo5-hvt
         overlay=$PWD/benchmarks/elf-ownership/idle-discard-tender.patch
         ;;
-    *) echo "usage: $0 [--idle-discard]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--idle-discard | --archive-alias]" >&2; exit 2 ;;
 esac
-[ "$#" -le 1 ] || { echo "usage: $0 [--idle-discard]" >&2; exit 2; }
+[ "$#" -le 1 ] || { echo "usage: $0 [--idle-discard | --archive-alias]" >&2; exit 2; }
 mkdir -p "$(dirname "$output")"
 stage=$(mktemp -d "$PWD/_build/tender.XXXXXX")
 trap 'rm -rf "$stage"' EXIT

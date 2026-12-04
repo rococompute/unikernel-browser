@@ -198,7 +198,11 @@ def main():
                         help="use a PID lookup for positive wait selectors")
     parser.add_argument("--timer-sweep", action="store_true",
                         help="periodically remove canceled timers from the scheduler queue")
+    parser.add_argument("--archive-alias", action="store_true",
+                        help="enable the experimental immutable archive mapping ABI")
     args = parser.parse_args()
+    if args.idle_discard and args.archive_alias:
+        parser.error("--idle-discard and --archive-alias use different ABIs for hypercall 12")
     if args.idle_discard and not args.shared_lifetime:
         parser.error("--idle-discard requires --shared-lifetime")
     if args.collect_on_heap_growth and not args.shared_lifetime:
@@ -261,13 +265,20 @@ def main():
                 subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", HERE / "timer-sweep.patch"],
                                cwd=scratch, check=True)
                 paths.append(timer)
+            if args.archive_alias:
+                stubs = Path("lx/lx_stubs.c")
+                if stubs not in paths:
+                    shutil.copyfile(TREE / stubs, scratch / stubs)
+                    paths.append(stubs)
+                subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
+                                HERE / "archive-alias/guest.patch"], cwd=scratch, check=True)
             for path in paths:
                 target = TREE / path
                 restore.callback(target.write_bytes, target.read_bytes())
                 shutil.copyfile(scratch / path, target)
             subprocess.run([*OPAM, "dune", "build", "--root", ".", "--profile", "release",
                             "_build/solo5/agent.hvt"], cwd=TREE, check=True)
-            variants = []
+            variants = ["archive-alias"] if args.archive_alias else []
             if args.dirty_placement:
                 variants.append("dirty-placement-" + args.dirty_placement)
             if args.best_fit:

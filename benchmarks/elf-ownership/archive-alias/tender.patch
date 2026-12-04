@@ -1,0 +1,177 @@
+--- a/include/hvt_abi.h
++++ b/include/hvt_abi.h
+@@ -266,4 +266,5 @@
+     HVT_HYPERCALL_USER_MEMORY_ZERO,
+     HVT_HYPERCALL_BLOCK_EXTENT,
++    HVT_HYPERCALL_ELF_COPY,
+     HVT_HYPERCALL_MAX
+ };
+--- a/tenders/hvt/hvt.h
++++ b/tenders/hvt/hvt.h
+@@ -69,4 +69,5 @@
+     hvt_checked_gpa_p((hvt), (gpa), (sz), __FILE__, __LINE__)
+
++void experiment_check(struct hvt *,hvt_gpa_t,size_t);
+ static inline void *hvt_checked_gpa_p(struct hvt *hvt, hvt_gpa_t gpa, size_t sz,
+                                const char *file, int line)
+@@ -79,4 +80,5 @@
+              line, gpa, sz);
+     } else {
++        experiment_check(hvt,gpa,sz);
+         return (void *)(hvt->mem + gpa);
+     }
+--- a/tenders/hvt/hvt_boot_info.c
++++ b/tenders/hvt/hvt_boot_info.c
+@@ -114,4 +114,5 @@
+ #endif
+
++    if (hvt_core_hypercalls[HVT_HYPERCALL_ELF_COPY]) bi->host_features |= 1U<<30;
+     if (hvt_core_hypercalls[HVT_HYPERCALL_USER_MEMORY_ZERO] != NULL)
+         bi->host_features |= HVT_FEATURE_USER_MEMORY_ZERO;
+--- a/tenders/hvt/hvt_core.c
++++ b/tenders/hvt/hvt_core.c
+@@ -353,5 +353,96 @@
+ #if defined(__APPLE__) && defined(MADV_ZERO)
+ static const struct mft *user_memory_manifest;
+-static size_t host_page_size;
++static size_t hvt_host_page_bytes;
++
++#include <Hypervisor/Hypervisor.h>
++#include "hvt_hvf.h"
++extern const uint8_t *experiment_archive(struct hvt *);
++static const uint8_t **pending_elf;
++static size_t pending_count;
++static uint64_t registered_pages,replacements,fault_read,fault_write,fault_exec,host_access;
++static uint64_t discarded;
++static int eager_control;
++static void experiment_report(void) {
++    fprintf(stderr,"ELF_DISCARDED %llu\n",discarded);
++    fprintf(stderr,"ELF_DEMAND %llu %llu %llu %llu %llu %llu %zu\n",
++            registered_pages,replacements,fault_read,fault_write,fault_exec,host_access,pending_count);
++}
++static void materialize_copy(struct hvt *h,uint64_t page) {
++    size_t idx=page/hvt_host_page_bytes;
++    memcpy(h->mem+page,pending_elf[idx],hvt_host_page_bytes);
++    pending_elf[idx]=NULL;
++    --pending_count;
++    if(hv_vm_unmap(page,hvt_host_page_bytes)!=HV_SUCCESS || hv_vm_map(h->mem+page,page,hvt_host_page_bytes,HV_MEMORY_READ|HV_MEMORY_WRITE|HV_MEMORY_EXEC)!=HV_SUCCESS)
++        errx(1,"restore private ELF page");
++}
++void experiment_check(struct hvt *h,hvt_gpa_t gpa,size_t len) {
++    if(!pending_count || !len)return;
++    for(uint64_t page=gpa & ~(hvt_host_page_bytes-1);page<gpa+len;page+=hvt_host_page_bytes) {
++        if(pending_elf[page/hvt_host_page_bytes]){materialize_copy(h,page);++host_access;}
++    }
++}
++int experiment_fault(struct hvt *h,uint64_t esr,uint64_t ipa);
++int experiment_fault(struct hvt *h,uint64_t esr,uint64_t ipa) {
++    unsigned ec=esr>>26;
++    if(!pending_count || (ec!=0x20 && ec!=0x24) || ipa>=h->guest_mem_size ||
++       !pending_elf[ipa/hvt_host_page_bytes])return 0;
++    if((esr&0x3c)!=0x0c && (esr&0x3c)!=4) return 0;
++    materialize_copy(h,ipa & ~(hvt_host_page_bytes-1));
++    if(ec==0x20)++fault_exec;else if(esr&64)++fault_write;else ++fault_read;
++    return 1;
++}
++static void discard_aliases(struct hvt *h,uint64_t address,size_t len)
++{
++    const size_t ps=hvt_host_page_bytes;
++    if (!pending_count || address >= h->guest_mem_size || len > h->guest_mem_size-address) return;
++    uint64_t page=(address+ps-1)&~(ps-1), limit=(address+len)&~(ps-1);
++    while(page<limit) {
++        if(!pending_elf[page/ps]) {page+=ps; continue;}
++        uint64_t start=page;
++        do {
++            pending_elf[page/ps]=NULL;
++            --pending_count;
++            ++discarded;
++            page+=ps;
++        } while(page<limit && pending_elf[page/ps]);
++        if(hv_vm_unmap(start,page-start)!=HV_SUCCESS ||
++           hv_vm_map(h->mem+start,start,page-start,HV_MEMORY_READ|HV_MEMORY_WRITE|HV_MEMORY_EXEC)!=HV_SUCCESS)
++            errx(1,"replace cleared ELF backing");
++    }
++}
++struct elf_request {uint64_t offset,dst,len,result;};
++static void experiment_copy(struct hvt *h,hvt_gpa_t gpa) {
++    struct elf_request *r=HVT_CHECKED_GPA_P(h,gpa,sizeof(*r));
++    uint64_t dst=r->dst,offset=r->offset,len=r->len,ps=hvt_host_page_bytes;
++    r->result=0;
++    const uint8_t *archive=experiment_archive(h);
++    if(offset%ps || !archive || !len || (dst|len)%ps || offset>h->b->block_view_size ||
++       len>h->b->block_view_size-offset || dst>=h->guest_mem_size || len>h->guest_mem_size-dst ||
++       !(gpa+sizeof(*r)<=dst || gpa>=dst+len)) return;
++    int allowed=0;
++    for(unsigned i=0;i<user_memory_manifest->entries;i++){
++        const struct mft_entry *e=&user_memory_manifest->e[i];
++        if(e->type!=MFT_USER_MEMORY || !e->attached)continue;
++        uint64_t base=e->u.user_memory.address,size=e->u.user_memory.size;
++        if(dst>=base && dst-base<=size && len<=size-(dst-base)){allowed=1;break;}
++    }
++    if(!allowed)return;
++    if(!pending_elf){
++        pending_elf=calloc(1+h->guest_mem_size/ps,sizeof(*pending_elf));
++        if(!pending_elf)return;
++        eager_control=!strcmp(getenv("HVT_ELF_COPY"),"host");
++        atexit(experiment_report);
++    }
++    if(eager_control){memcpy(h->mem+dst,archive+offset,len);registered_pages+=len/ps;r->result=1;return;}
++    if(hv_vm_unmap(dst,len)!=HV_SUCCESS)errx(1,"alias unmap");
++    if(hv_vm_map((void *)(uintptr_t)(archive+offset),dst,len,HV_MEMORY_READ|HV_MEMORY_EXEC)!=HV_SUCCESS)errx(1,"alias map");
++    for(uint64_t off=0;off<len;off+=ps){
++        size_t i=(dst+off)/ps;
++        if(pending_elf[i])++replacements;else ++pending_count;
++        pending_elf[i]=archive+offset+off;
++    }
++    registered_pages+=len/ps;
++    r->result=1;
++}
+
+ static void hypercall_user_memory_zero(struct hvt *hvt, hvt_gpa_t gpa)
+@@ -372,9 +463,10 @@
+
+         if (len) {
++            discard_aliases(hvt,address,len);
+             unsigned char *dest = HVT_CHECKED_GPA_P(hvt, address, len);
+-            size_t prefix = -(uintptr_t)dest & (host_page_size - 1);
++            size_t prefix = -(uintptr_t)dest & (hvt_host_page_bytes - 1);
+             if (prefix > len)
+                 prefix = len;
+-            size_t bulk = (len - prefix) & ~(host_page_size - 1);
++            size_t bulk = (len - prefix) & ~(hvt_host_page_bytes - 1);
+             /* MADV_ZERO operates on whole host pages. Preserve neighbours. */
+             if (bulk && madvise(dest + prefix, bulk, MADV_ZERO) == 0) {
+@@ -396,5 +488,6 @@
+ #if defined(__APPLE__) && defined(MADV_ZERO)
+     user_memory_manifest = mft;
+-    host_page_size = (size_t)getpagesize();
++    if (getenv("HVT_ELF_COPY")) assert(hvt_core_register_hypercall(HVT_HYPERCALL_ELF_COPY,experiment_copy)==0);
++    hvt_host_page_bytes = (size_t)getpagesize();
+     assert(hvt_core_register_hypercall(HVT_HYPERCALL_USER_MEMORY_ZERO,
+                                        hypercall_user_memory_zero) == 0);
+--- a/tenders/hvt/hvt_hvf_aarch64.c
++++ b/tenders/hvt/hvt_hvf_aarch64.c
+@@ -320,4 +320,6 @@
+         uint64_t ipa = hvb->vcpu_exit->exception.physical_address;
+         uint64_t va = hvb->vcpu_exit->exception.virtual_address;
++        extern int experiment_fault(struct hvt *,uint64_t,uint64_t);
++        if(experiment_fault(hvt,esr,ipa)) continue;
+         struct hvf_exit_decision d = hvf_decode_exit(
+             esr, ipa, AARCH64_MMIO_BASE, HVT_HYPERCALL_MMIO_BASE,
+--- a/tenders/hvt/hvt_module_net.c
++++ b/tenders/hvt/hvt_module_net.c
+@@ -79,4 +79,5 @@
+ void hvt_net_reserve_ring(struct hvt *hvt, struct mft *mft)
+ {
++    if (getenv("HVT_ELF_COPY")) return; /* Host alias changes run only with the vCPU stopped. */
+     size_t reserve = hvt_net_mem_overhead(mft);
+
+--- a/tenders/hvt/hvt_module_blk.c
++++ b/tenders/hvt/hvt_module_blk.c
+@@ -344,4 +344,6 @@
+ #endif
+
++const uint8_t *experiment_archive(struct hvt *h) {return h->b->block_view_size?block_maps[h->b->block_view_handle]:NULL;}
++
+ static int setup(struct hvt *hvt, struct mft *mft)
+ {
