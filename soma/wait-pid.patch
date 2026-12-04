@@ -1,0 +1,83 @@
+--- a/kernel_process_calls.soma
++++ b/kernel_process_calls.soma
+@@ -17,10 +17,10 @@
+ | Select_field(process:P)(field:process_field)(continue:PrimInt63.int->select_action A)
+ | Select_reaped(process:P)(continue:bool->select_action A)
+ | Select_status(process:P)(continue:option PrimInt63.int->select_action A)
+-| Select_fold(predicate:P->select_action bool)(continue:list P->select_action A).
++| Select_fold(pid:option PrimInt63.int)(predicate:P->select_action bool)(continue:list P->select_action A).
+ Arguments Select_done {A} value. Arguments Select_field {A} process field continue.
+ Arguments Select_reaped {A} process continue. Arguments Select_status {A} process continue.
+-Arguments Select_fold {A} predicate continue.
++Arguments Select_fold {A} pid predicate continue.
+ Inductive reap_action:=Reap_done(value:PrimInt63.int)
+ | Reap_mark(child:P)(continue:reap_action)
+ | Reap_pid(child:P)(continue:PrimInt63.int->reap_action)
+@@ -75,11 +75,12 @@
+  if eq want zero then Select_field parent Process_pgid(fun parent_group=>Select_field child Process_pgid(fun child_group=>Select_done(eq child_group parent_group)))
+  else if lt want(sub zero one)then Select_field child Process_pgid(fun child_group=>Select_done(eq child_group(sub zero want)))else Select_done false))
+  else Select_done false)).
+-Definition children parent want:=Select_fold(mine parent want)(fun children=>Select_done children).
++Definition requested_pid want := if lt zero want then Some want else None.
++Definition children parent want:=Select_fold(requested_pid want)(mine parent want)(fun children=>Select_done children).
+ Fixpoint find_status children:=match children with
+ | []=>Select_done None
+ | child::rest=>Select_status child(fun status=>match status with Some _=>Select_done(Some child)|None=>find_status rest end) end.
+-Definition find_child parent want:=Select_fold(mine parent want)(fun children=>find_status children).
++Definition find_child parent want:=Select_fold(requested_pid want)(mine parent want)(fun children=>find_status children).
+ Definition reap status child:=Reap_mark child(Reap_pid child(fun pid=>Reap_remove pid(
+  let finish:=Reap_pid child Reap_done in
+  if eq status zero then finish else Reap_status child(fun value=>match value with
+@@ -137,7 +138,7 @@
+ Arguments Select_field {P A} process field continue.
+ Arguments Select_reaped {P A} process continue.
+ Arguments Select_status {P A} process continue.
+-Arguments Select_fold {P A} predicate continue.
++Arguments Select_fold {P A} pid predicate continue.
+ Definition policy_main:=(@start,@start_init,@mine,@children,@find_status,@find_child,@reap,@after_init).
+ 
+ (** Native resources retain their existing representation. All sequencing,
+@@ -145,8 +146,8 @@
+ Module SelectionBindings.
+ Record effects(P:Type):=Effects{
+  field:P->process_field->PrimInt63.int;reaped:P->bool;
+- status:P->option PrimInt63.int;fold:Native.callback P bool->list P}.
+-Arguments field{P}_ _ _. Arguments reaped{P}_ _. Arguments status{P}_ _. Arguments fold{P}_ _.
++ status:P->option PrimInt63.int;lookup:PrimInt63.int->option P;fold:Native.callback P bool->list P}.
++Arguments field{P}_ _ _. Arguments reaped{P}_ _. Arguments status{P}_ _. Arguments lookup{P}_ _. Arguments fold{P}_ _.
+ End SelectionBindings.
+ Module ReapingBindings.
+ Record effects(P:Type):=Effects{
+@@ -203,7 +204,7 @@
+     clear_tid tid group session mask trace log exec wait console new_process init_pid cwd
+     object_new install context thread : NativeBindings.effects P T O C D :=
+   NativeBindings.Effects P T O C D
+-    (SelectionBindings.Effects P (selection_field pid ppid pgid) reaped status fold)
++    (SelectionBindings.Effects P (selection_field pid ppid pgid) reaped status lookup fold)
+     (ReapingBindings.Effects P pid status mark remove store)
+     (InitializationBindings.Effects P T init_log threads spawn exited)
+     arg path array lookup owner threads thread_exit exit clear_tid tid store group session
+@@ -246,10 +247,20 @@
+    (fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+  |Select_status process next=>native_invoke action(fun _=>SelectionBindings.status ops process)
+    (fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+- |Select_fold predicate next=>Native.Bind
++ |Select_fold pid predicate next=>Native.Bind
+    (Native.New_callback(fun _ process=>native_apply predicate process(fun selected=>Native.Call_callback predicate_run selected)))
+-   (fun callback=>native_invoke action(fun _=>SelectionBindings.fold ops callback)
+-    (fun children=>native_apply next children(fun following=>Native.Return(Native.Continue following))))end.
++   (fun callback=>
++     let resume := fun children => native_apply next children
++       (fun following=>Native.Return(Native.Continue following)) in
++     match pid with
++     | None => native_invoke action (fun _=>SelectionBindings.fold ops callback) resume
++     | Some id => native_invoke action (fun _=>SelectionBindings.lookup ops id)
++       (fun child=>match child with
++       | None => resume []
++       | Some p => Native.Bind (Native.Call_callback callback p)
++         (fun matches=>resume (if matches then [p] else []))
++       end)
++     end)end.
+ Definition native_select_program {P A:Type}(ops:SelectionBindings.effects P)(action:@select_action P A):=
+  Native.Bind(Native.New_callback(fun self initial=>Native.Loop(native_select_step ops self)initial))
+  (fun predicate_run=>Native.Loop(native_select_step ops predicate_run)action).

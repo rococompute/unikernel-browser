@@ -5,8 +5,10 @@ kykeon=${KYKEON:-../kykeon}
 stage=$(mktemp -d "$PWD/_build/probe.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 zig cc -target aarch64-linux-musl -static -O2 tests/runtime.c -o "$stage/probe"
+zig cc -target aarch64-linux-musl -static -O2 tests/wait-pid.c -o "$stage/wait-pid"
 python3 -c 'import sys; sys.stdout.buffer.write(bytes(range(251)) * 1536)' > "$stage/pattern"
-"$kykeon/scripts/mkrootfs.sh" "$stage/disk.tar" "$stage/probe=/usr/bin/probe" "$stage/pattern=/pattern"
+"$kykeon/scripts/mkrootfs.sh" "$stage/disk.tar" "$stage/probe=/usr/bin/probe" \
+  "$stage/wait-pid=/usr/bin/wait-pid" "$stage/pattern=/pattern"
 # Pad the archive to whole host pages for the HVF read-only view.
 python3 - "$stage/disk.tar" <<'PYTHON'
 import sys
@@ -15,6 +17,9 @@ with open(sys.argv[1], "ab") as disk:
 PYTHON
 SOLO5_HVT_READONLY_BLOCK=rootfs KYKEON_IMAGE="$PWD/_build/browser.hvt" scripts/run-hvt "$stage/disk.tar" \
   --cmd=/usr/bin/probe --console=raw --stdin-null --timeout=20
+
+SOLO5_HVT_READONLY_BLOCK=rootfs KYKEON_IMAGE="$PWD/_build/browser.hvt" scripts/run-hvt "$stage/disk.tar" \
+  --cmd=/usr/bin/wait-pid --console=raw --stdin-null --timeout=20
 
 test_exec_text() {
   zig cc -target aarch64-linux-musl "$@" -O2 tests/exec-text.c -o "$stage/text-probe"
