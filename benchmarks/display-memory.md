@@ -103,6 +103,22 @@ The last interval accounts for about 120 ms of the difference. Other browser pro
 
 Profile reuse reduced the lifetime peak on all three platforms. Both Solo5 experiments still used more memory than Apple across 16 launches. These measurements bound the cost of repeated process startup. They do not measure a single Chromium process browsing 16 pages.
 
+#### Chromium trace of the fourth launch
+
+Six VMs per platform ran three ordinary calculator launches and traced the fourth using Chromium's startup, loading and Blink user-timing categories, a 2 MiB trace buffer and JSON output on process exit. Each launch used a new profile and returned 42. The Solo5 guest used the full-reservation experiment. Apple preloaded the executable and libraries before the first launch.
+
+| Chromium interval on launch four (median ms) | Solo5 | Apple Container |
+|---|---:|---:|
+| Browser main loop before message processing | 102.77 | 57.28 |
+| Browser pre-profile initialization | 28.69 | 1.21 |
+| Browser profile creation | 22.77 | 29.07 |
+| StartupBrowserCreator::Start | 31.39 | 20.41 |
+| Calculator renderer thread initialization | 36.90 | 21.40 |
+
+The browser intervals are nested. Five Solo5 traces and all six Apple traces contained the calculator navigation marker needed to identify its renderer. All six traces on each platform contained the browser events.
+
+A second Solo5 kernel recorded when a guest thread explicitly yielded to the cooperative scheduler and when its continuation ran. It also recorded synchronous syscall dispatch and completion of sleeping syscall promises. The wrapper enabled collection around launch four. Across six more VMs, the main browser thread spent 28.04–29.12 ms of its 28.93–30.00 ms pre-profile interval waiting after explicit yields. This directly accounts for most of the interval on the traced guest. [Per-VM trace intervals and wait durations](warm-startup-trace.csv).
+
 ## Current Soma guest and the private library backing experiment
 
 The December 4 repeat used the same ungoogled Chromium 156.0.8078.79 arm64 binary in all four configurations on an M4 Pro. Each trial started a new one-vCPU, 4 GiB VM and a new browser profile. The release kernel was built from browser `89eeae5` and Kykeon `22cf224`. The HVF experiment at `c5de9d0` used its matching tender and aligned read-only archive. It can back large, suitably aligned guest reads directly with private host file mappings. The experiment passed the private mapping/write-isolation tests, runtime and exec tests in both archive modes, and the browser compatibility suite.
