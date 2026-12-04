@@ -1,0 +1,186 @@
+--- a/lx/kernel_process.ml
++++ b/lx/kernel_process.ml
+@@ -404,5 +404,23 @@
+     'a6 -> ('a1, 'a2, 'a3, 'a4, 'a5, 'a6) process_state **)
+
++module Lifetime = struct
++(* INSERT CHECKED IMAGE LIFETIME ASSEMBLY HERE *)
++end
++let inherit_generation = Lifetime.inherit_generation
++
++let image_gaps : (int, (int * int) list) Hashtbl.t = Hashtbl.create 17
++let current_allocations : ((int * int) list ref) Lwt.key = Lwt.new_key ()
++let record_allocation size allocation =
++  (match Lwt.get current_allocations, allocation with
++   | Some owner, Some base -> owner := (base,size) :: !owner | _ -> ()); allocation
++let uncovered = Lifetime.uncovered
++let retire_generation pid spans =
++ let gaps=Option.value (Hashtbl.find_opt image_gaps pid) ~default:[] in
++ Hashtbl.remove image_gaps pid;
++ Lifetime.retire_generation pid (List.rev_append gaps spans)
++
++
+ let initial pid parent fds sigact =
++  Option.iter (fun p -> inherit_generation p.proc_pid pid) parent;
+   { proc_pid = pid; proc_ppid =
+     (match parent with
+@@ -5466,2 +5484,17 @@
+     (fun _ _ _ _ _ _ -> read_fixed)), (fun _ _ _ _ _ _ -> read_owned_span)),
+     (fun _ _ _ _ _ _ -> read_fmaps)), (fun _ _ _ _ _ _ -> read_sigreturn))
++
++let new_extents = Hashtbl.create 17
++let exec_saved = Hashtbl.create 17
++let exec_next_gaps = Hashtbl.create 17
++let begin_exec pid spans = Hashtbl.replace exec_saved pid spans
++let cancel_exec pid =
++  let spans=Hashtbl.find_opt exec_saved pid in
++  Hashtbl.remove exec_saved pid; Hashtbl.remove exec_next_gaps pid;Hashtbl.remove new_extents pid;spans
++let finish_exec pid =
++  match Hashtbl.find_opt exec_saved pid with
++  | None -> []
++  | Some spans ->
++    let next=Option.value (Hashtbl.find_opt exec_next_gaps pid) ~default:[] in
++    ignore(cancel_exec pid);let released=retire_generation pid spans in
++    if next<>[] then Hashtbl.replace image_gaps pid next; released
+--- a/lx/kernel_process.mli
++++ b/lx/kernel_process.mli
+@@ -321,2 +321,16 @@
+   list)) * (__ -> __ -> __ -> __ -> __ -> __ -> (__, __, __, __, __, __)
+   process_state -> Uint63.t)
++
++val retire_generation : int -> (int * int) list -> (int * int) list
++
++val image_gaps : (int,(int*int) list) Hashtbl.t
++val current_allocations : ((int*int) list ref) Lwt.key
++val record_allocation : int -> int option -> int option
++val uncovered : int * int -> (int * int) list -> (int * int) list
++
++val begin_exec : int -> (int*int) list -> unit
++val cancel_exec : int -> (int*int) list option
++val finish_exec : int -> (int*int) list
++val exec_next_gaps : (int,(int*int) list) Hashtbl.t
++
++val new_extents : (int,(int*int) list) Hashtbl.t
+--- a/lx/kernel_exec_provider.ml
++++ b/lx/kernel_exec_provider.ml
+@@ -1,2 +1,3 @@
++external release_private_chunk : int -> int -> bool = "browser_frame_release"
+
+ type __ = Obj.t
+@@ -412,4 +413,25 @@
+     (proc, thread, node, image) effects) Soma_effect.entry **)
+
++let prior = Hashtbl.create 17
++let restore_prior p =
++  let pid=p.Kernel_proc_layout.Layout.process_state.proc_pid in
++  match Hashtbl.find_opt prior pid with
++  | None -> ()
++  | Some old ->
++    Hashtbl.remove prior pid;
++    let cur=p.Kernel_proc_layout.Layout.process_state in
++    p.Kernel_proc_layout.Layout.process_state <- {cur with
++      proc_maps=old.Kernel_process.proc_maps;proc_fmaps=old.proc_fmaps;
++      proc_fixed=old.proc_fixed;proc_space=old.proc_space;proc_gspace=old.proc_gspace;
++      proc_owned_space=old.proc_owned_space;proc_hvm=old.proc_hvm}
++let forget_prior leave drop p =
++  let cur=p.Kernel_proc_layout.Layout.process_state in
++  match Hashtbl.find_opt prior cur.proc_pid with
++  | None -> ()
++  | Some old ->
++    Hashtbl.remove prior cur.proc_pid;
++    p.Kernel_proc_layout.Layout.process_state<-old;
++    Fun.protect ~finally:(fun ()->p.Kernel_proc_layout.Layout.process_state<-cur)
++      (fun ()->leave p;drop p)
+ let make =
+   Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
+@@ -486,10 +508,10 @@
+         (patch (Obj.magic read) (Obj.magic write) (Obj.magic with_brk0))
+         (patch (Obj.magic read) (Obj.magic write) (Obj.magic with_brk_hi0)))
+-      (fun p -> Obj.magic brk (Obj.magic read p)) release run_builtin
++      (fun p -> Obj.magic brk (Obj.magic read p)) (fun p -> List.iter (fun (a,n) -> if not(release_private_chunk a n) then Mem.release a n) (Kernel_process.finish_exec p.Kernel_proc_layout.Layout.process_state.proc_pid); forget_prior leave_fixed drop_space p; release p) run_builtin
+       (Obj.magic classify0 (Obj.magic install_bad bad_elf)
+         (Obj.magic install_fs bad_vfs))
+       head (fun p ->
+-      patch (Obj.magic read) (Obj.magic write) (Obj.magic maps) p [])
+-      leave_fixed drop_space (Obj.magic encode_callback without_translation)
++      let state=p.Kernel_proc_layout.Layout.process_state in Hashtbl.replace prior state.proc_pid state; Kernel_process.begin_exec state.Kernel_process.proc_pid state.Kernel_process.proc_maps; patch (Obj.magic read) (Obj.magic write) (Obj.magic maps) p [])
++      (fun p -> let cur=p.Kernel_proc_layout.Layout.process_state in p.process_state <- {cur with proc_fixed=[]}) (fun p -> let cur=p.Kernel_proc_layout.Layout.process_state in p.process_state <- {cur with proc_space=0;proc_gspace=None;proc_owned_space=None;proc_hvm=None}) (Obj.magic encode_callback without_translation)
+       load image0 add_map
+       (patch (Obj.magic read) (Obj.magic write) (Obj.magic file_maps)) stack
+--- a/lx/kernel_image_provider.ml
++++ b/lx/kernel_image_provider.ml
+@@ -589,5 +589,5 @@
+         (Obj.magic claim0 memory effects0 owner inode (segment_views entries)))))),
+     (fun labelled -> Soma_effect.return
+-    ((Obj.magic release memory effects0 ranges),
++    ((Obj.magic release memory effects0 (fun p -> let state=p.Kernel_proc_layout.Layout.process_state in Kernel_process.retire_generation state.proc_pid (Obj.magic ranges p))),
+     ((Obj.magic leave memory effects0 images),
+     ((Obj.magic drop memory effects0 space0), (Obj.magic labelled)))))))))))))))
+--- a/lx/elf_segments.ml
++++ b/lx/elf_segments.ml
+@@ -1050,5 +1050,5 @@
+                    Gradual_rt.anil))))
+            ops
+-       else ops.allocate) alignment length)
++       else ops.allocate) alignment length |> Kernel_process.record_allocation length)
+       next
+   | Segment_inode (node, next) ->
+--- a/lx/browser_elf.ml
++++ b/lx/browser_elf.ml
+@@ -776,4 +776,22 @@
+ (** val headers : phdr header_access Soma_effect.entry **)
+
++
++let original_load_program = load_program
++let load_program load drop candidates ranges large bind publish p node =
++ let owned=ref [] in
++ Lwt.catch (fun () ->
++   Lwt.map (fun (img:Elf.image) ->
++     let gaps=List.concat_map (fun extent -> Kernel_process.uncovered extent img.maps) !owned in
++     let pid=p.Kernel_proc_layout.Layout.process_state.proc_pid in
++     Hashtbl.replace Kernel_process.new_extents pid !owned;
++     if gaps<>[] then Hashtbl.replace Kernel_process.exec_next_gaps pid gaps;
++     img)
++   (Lwt.with_value Kernel_process.current_allocations (Some owned) (fun () ->
++       original_load_program load drop candidates ranges large bind publish p node)))
++ (fun ex -> if !owned<>[] then (drop p;List.iter (fun (a,n)->Mem.release a n) !owned);
++    let state=p.Kernel_proc_layout.Layout.process_state in
++    Option.iter (fun spans -> p.Kernel_proc_layout.Layout.process_state <- Kernel_process.with_maps state spans) (Kernel_process.cancel_exec state.proc_pid);
++    Lwt.fail ex)
++
+ let headers =
+   let field = (Obj.magic borrow_word) (Obj.magic ()) in
+--- a/lx/kernel_exec_provider.mli
++++ b/lx/kernel_exec_provider.mli
+@@ -326,2 +326,4 @@
+   (thread -> int -> Uint63.t -> unit) -> (string -> string -> unit) -> (proc,
+   thread, node, image) effects) Soma_effect.entry
++
++val restore_prior : proc -> unit
+--- a/lx/kernel.ml
++++ b/lx/kernel.ml
+@@ -17658,5 +17658,23 @@
+       (* native kernel_exec_clone_root_primitives.execute_entry *)
+       let soma_native_6b65726e656c5f657865635f636c6f6e655f726f6f745f7072696d697469766573_657865637574655f656e747279 : (unit) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image) Kernel_exec.NativeBindings.effects -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> string -> string list -> string list -> Uint63.t Soma_handles.promise) =
+-        fun a0 -> Exec_runtime.execute
++        fun _ effects thread path argv env ->
++        let p = thread.Kernel_proc_layout.Layout.proc in
++        let old = p.Kernel_proc_layout.Layout.process_state in
++        let abort () =
++          (match Hashtbl.find_opt Kernel_process.new_extents old.proc_pid with
++          | None -> ()
++          | Some owned ->
++            let current = p.Kernel_proc_layout.Layout.process_state in
++            let other = List.concat_map (fun range -> Kernel_process.uncovered range owned) current.proc_maps in
++            let saved = Kernel_process.cancel_exec old.proc_pid in
++            leave_fixed p; drop_space p;
++            List.iter (fun (a,n) -> Mem.release a n) (List.rev_append other owned);
++            let state = p.Kernel_proc_layout.Layout.process_state in
++            let restored = Kernel_process.with_maps state (Option.value saved ~default:[]) in
++            p.Kernel_proc_layout.Layout.process_state <- Kernel_process.with_fmaps restored old.proc_fmaps); Kernel_exec_provider.restore_prior p
++        in
++        Lwt.try_bind (fun () -> Exec_runtime.execute effects thread path argv env)
++          (fun rc -> if rc<0 then abort (); Lwt.return rc)
++          (fun ex -> abort (); Lwt.fail ex)
+
+       (* native kernel_exec_clone_root_primitives.map_value *)

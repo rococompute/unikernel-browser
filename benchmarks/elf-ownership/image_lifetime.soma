@@ -1,0 +1,70 @@
+From Soma Require Import Native Handles OCaml.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+Import ListNotations.
+Local Open Scope uint63_scope.
+Local Abbreviation word := PrimInt63.int.
+Definition ranges := list (word * word).
+Inductive generation := Owner (users : reference word) (held : reference ranges) (ancestor : option generation).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition create parent :=
+  count <- Native.New_reference 1 ;; spans <- Native.New_reference ([] : ranges) ;;
+  Native.Return (Owner count spans parent).
+Definition get_or_create (active : Native.table word generation) pid :=
+  found <- Native.Table_find_opt active pid ;;
+  match found with Some g => Native.Return g | None =>
+    g <- create None ;; _ <- Native.Table_replace active pid g ;; Native.Return g end.
+Definition inherit active parent pid :=
+  older <- get_or_create active parent ;;
+  let '(Owner count _ _) := older in
+  n <- Native.Read_reference count ;; _ <- Native.Write_reference count (PrimInt63.add n 1) ;;
+  child <- create (Some older) ;; Native.Table_replace active pid child.
+Definition flatten (youngest_last : list ranges) :=
+  fold_left (fun acc pieces => rev_append (rev pieces) acc) youngest_last ([] : ranges).
+Definition last_user n := PrimInt63.eqb n 1.
+Definition retire (active : Native.table word generation) pid (spans : ranges) :=
+  found <- Native.Table_find_opt active pid ;;
+  match found with None => Native.Return spans | Some g =>
+    _ <- Native.Table_remove active pid ;;
+    let '(Owner _ held _) := g in _ <- Native.Write_reference held spans ;;
+    Native.Loop (fun state => let '(current, groups) := state in
+      let '(Owner count held older) := current in
+      n <- Native.Read_reference count ;;
+      _ <- Native.Write_reference count (PrimInt63.sub n 1) ;;
+      if last_user n then
+        pieces <- Native.Read_reference held ;; _ <- Native.Write_reference held [] ;;
+        let next := pieces :: groups in
+        match older with
+        | None => Native.Return (Native.Finish (flatten next))
+        | Some previous => Native.Return (Native.Continue (previous,next))
+        end
+      else Native.Return (Native.Finish (flatten groups))) (g,[])
+  end.
+(* Each successful ET_DYN reservation is recorded separately. Subtract the
+   published image mappings, irrespective of their order or overlap. *)
+Definition subtract_interval (first last : word) (remaining : ranges) :=
+  flat_map (fun bounds => let '(l,h) := bounds in
+    if orb (PrimInt63.lesb h first) (PrimInt63.lesb last l) then [bounds] else
+    (if PrimInt63.ltsb l first then [(l,first)] else []) ++
+    (if PrimInt63.ltsb last h then [(last,h)] else [])) remaining.
+Definition holes (extent : word * word) (mapped : ranges) :=
+  let '(base,size) := extent in let stop := PrimInt63.add base size in
+  if andb (PrimInt63.lesb 0 base) (PrimInt63.ltsb base stop) then
+    let keep := fun acc item => let '(first,length) := item in
+      let last := PrimInt63.add first length in
+      if andb (PrimInt63.lesb 0 first) (PrimInt63.ltsb first last)
+      then subtract_interval first last acc else acc in
+    map (fun piece => let '(l,h) := piece in (l,PrimInt63.sub h l))
+        (fold_left keep mapped [(base,stop)])
+  else [].
+Definition services := Native.Export (
+  active <- @Native.New_table word generation 16 ;;
+  fork <- Native.New_callback2 (fun _ => inherit active) ;;
+  release <- Native.New_callback2 (fun _ => retire active) ;;
+  Native.Return ((fork,release),holes)).
+Definition main := services.
+OCaml Native Assembly services As "((inherit_generation,retire_generation),uncovered)".
+Verification Properties "unordered_overlap; holes_respect_extent; youngest_retires_first; deferred_ranges_keep_order"
+  Invariants "two_borrowers_keep_storage" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

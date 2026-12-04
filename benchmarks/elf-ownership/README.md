@@ -1,0 +1,26 @@
+# ELF image lifetime experiment
+
+The browser release allocates one contiguous interval for each position-independent executable and interpreter. Its process mapping list contains individual load segments. On exit the allocator recovers those segments and keeps the padding between them reserved. A second problem occurs when the same PID calls exec again. Kykeon clears the old mapping list before installing the replacement image.
+
+This candidate records the exact ET_DYN allocations in the Lwt scope of each load. It subtracts the returned image mappings from each reservation and keeps the remaining padding separately for cleanup. The file mapping list stays segment-based. Each fork holds a reference to the previous image until the borrowing process replaces its image or exits. Image replacement keeps the old address-space state until commit. Failure releases the attempted allocations and restores the old memory fields.
+
+The lifetime and interval policy is in [image_lifetime.soma](image_lifetime.soma). Its checked examples cover retirement order, borrowing and interval subtraction. The experimental adapter in [staged-kernel.patch](staged-kernel.patch) attaches it to the generated runtime. Integration into the Kykeon source build and validation of concurrent exec calls in a multithreaded process remain open.
+
+## Reproduce
+
+After building the standard browser kernel, run these commands from the unikernel-browser repository.
+
+```sh
+python3 benchmarks/elf-ownership/build-experiment.py
+python3 benchmarks/elf-ownership/check-failed-exec.py _build/elf-ownership/agent.hvt
+```
+
+The first command extracts the checked policy, builds under the existing Kykeon build lock, and restores the staged source files. The second runs a fork control and then a failed exec in the child. Both processes check their private bytes. The experimental kernel passed both. Running this check against the recorded release produces exit 4 on the failed-exec case. The child faults on return to user code.
+
+The [reuse probe](reuse.c) builds with `zig cc -target aarch64-linux-musl -static -fPIE -pie -O2`. Give it `exec 1` for 64 replacements in a single PID or `spawn 1` for 64 successive children. Its 48 MiB BSS makes leaked address ranges observable in a short test.
+
+## Results
+
+The cleaned-up reuse fixture stopped at image 40 in same-PID mode and after 46 completed children on the release. Both reached 64 on the candidate. In a separate test, immediately releasing the parent's old maps changed bytes still visible to its child. Retaining the previous image allowed the parent to exec and the child to read its original bytes. An additional diagnostic injected a stack-setup failure after loading each replacement. The final candidate reached the injected failure on all 64 attempts and continued executing the original image. [Guest check results](guest-checks.csv).
+
+Each browser VM ran 16 calculator launches with new profiles and verified the result and exit status after each one. The final batch ran each of the six platform orders once. Sixteenth-launch medians were 414.88 ms on the candidate, 408.64 ms on the full-reservation control and 217.74 ms on fresh Apple Container. The corresponding lifetime peak physical footprints were 1,088.27, 1,085.07 and 720.66 MiB. The `detached` batch identifies the final candidate. Earlier batches record the intermediate experiments. [Individual launches](browser-runs.csv).

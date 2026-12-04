@@ -56,6 +56,14 @@ Two independent batches compared single launches on the release, the experiment 
 
 All 180 launches passed. The candidate passed all eight browser compatibility cases and the runtime, static exec and PIE exec checks under normal and forced block extents. The screenshot improvement reversed between batches. Full reservation accounting restored repeated launches, while preloaded Apple was faster in the guest on both workloads in both batches.
 
+#### Preserving ELF ownership across fork and exec
+
+A 48 MiB static PIE reproduced two failures. The release stopped after 46 successful fork-and-exit cycles, while a single PID reached image 40 before replacement failed. Returning the entire reservation on exit fixed the first probe. During same-PID exec the kernel also discarded the old process mapping list. Immediately freeing those ranges corrupted a surviving child's copy-on-write image.
+
+A new experiment separately tracks reservation padding, retains images while descendant processes borrow them and defers retirement until the replacement exec commits. The same-PID and child-exit probes both reached 64. A forked child could resume after a failed exec and still access its private bytes. The candidate passed the runtime, static exec and PIE exec checks with ordinary and forced archive extents, and all eight cross-platform browser compatibility cases.
+
+Across six VMs per platform, Chromium launch 16 took 414.88 ms on the candidate, 408.64 ms on the earlier full-reservation control and 217.74 ms on Apple. Their lifetime VM peaks were 1,088.27, 1,085.07 and 720.66 MiB. [Experiment, reproduction commands and individual results](elf-ownership/README.md).
+
 #### Returning gaps after loading the executable
 
 A second [Soma loader experiment](pie-load-padding.patch) returns whole-page gaps between ordered loadable segments after a successful dynamic image load. It retains the original segment records for fork and file mappings. Overlapping segments advance the covered end to their maximum end. Unordered or wrapping ranges disable gap reclamation for that image. The existing ELF checks and the three new padding examples passed Soma verification. The guest passed all eight browser compatibility cases and the runtime, static exec and PIE exec checks with normal and forced block extents.
