@@ -260,3 +260,18 @@ Fresh-VM headful tests used the shipping kernel and the same Xvfb digit verifier
 Build the experimental kernel with `python3 benchmarks/elf-ownership/build-experiment.py --best-fit --shared-lookup --shared-lifetime --collect-on-heap-growth`. At an already-due backing sweep, it requests a full major collection when the managed heap first reaches 192 MiB. Subsequent collections require another 32 MiB above the heap size observed at the previous trigger. `--collect-under-pressure` retains its earlier 64 MiB policy. The new build command reproduced the benchmarked guest byte for byte.
 
 With shader disk caching disabled, all four Solo5 VMs across two batches completed 64 retained-profile launches. The initial pair triggered 3 and 4 full collections. In the interleaved repeat, both triggered 4, totaling 227 and 220 ms per VM. Launch 64 took 422.96 and 417.69 ms, and lifetime peaks were 1,148.41 and 1,160.42 MiB. The two matched Apple VMs completed 64 at 199.92 and 203.95 ms, with peaks of 782.85 and 782.95 MiB. The same experimental Solo5 kernel with shader disk caching enabled completed only 54 and 53 launches. With shader caching disabled but without explicit collection, the preceding two runs had each completed 56. [All launches and exit statuses](shader-cache-collection.csv) and [collection triggers and durations](shader-cache-pauses.csv).
+
+#### VM footprint between launches
+
+Two VMs per platform ran 64 headless JavaScript launches each with the shader disk cache disabled. Each launch retained its new profile, computed 42 and exited successfully. The guest driver paused for 250 ms before the first launch and after selected exits. During each pause the macOS sampler waited at least 50 ms after observing the marker, then read the VM process's current physical footprint with `proc_pid_rusage`. The run order was Solo5, Apple, Apple, Solo5. Both guests had one vCPU and 4 GiB of configured memory. Solo5 used the experimental heap-growth kernel above. Apple began each VM with a fresh filesystem cache.
+
+| Completed browser launches | Solo5 idle footprint (MiB) | Apple idle footprint (MiB) |
+|---:|---:|---:|
+| 0 | 88.9 | 244.3 |
+| 1 | 569.9 | 673.9 |
+| 4 | 662.5 | 683.5 |
+| 8 | 718.9 | 690.8 |
+| 16 | 813.5 | 704.6 |
+| 64 | 1,151.9 | 782.6 |
+
+The table averages the two VMs per platform. Solo5's initial memory advantage had reversed by launch eight. From the first exit to the last, the idle footprint grew by 582.0 MiB on Solo5 and 108.7 MiB on Apple. The samples include retained profiles and kernel caches. They do not distinguish live allocations from previously touched guest pages that the host continues to back. [Per-VM samples and launch timings](heap-growth-idle.csv) and [guest driver changes for this measurement](idle-checkpoints.patch).
