@@ -28,6 +28,19 @@ A separate static probe mapped five libraries totaling 9,971,840 bytes using fix
 
 All six platform orders ran twice. The release paid most of the first-pass cost during mapping, while private backing moved much of that work to first access. The sparse pass always ran second and benefited from earlier accesses. This isolates a real cost difference, but five libraries account for only a small part of Chromium startup. [Browser, whole-command and library mapping trials](coarse-private-comparison.csv).
 
+### Fork time by mapping size and dirty-page density
+
+In eight balanced trials per cell, the same statically linked arm64 binary measured eight sequential forks inside a user/PID namespace. It varied the number of 4 KiB pages in one private anonymous mapping and wrote one word per selected page before each fork. Each trial used a fresh one-vCPU, 4 GiB VM. Both guests verified the child's inherited contents, wrote every page in the child, and checked the parent's values after the child exited.
+
+| Pages mapped | Pages dirtied by parent | Solo5 fork return (ms) | Apple fork return (ms) | Solo5 through child exit (ms) | Apple through child exit (ms) |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 1.025 | 0.085 | 1.537 | 0.183 |
+| 256 | 256 | 1.772 | 0.115 | 6.963 | 3.256 |
+| 4,096 | 256 | 11.299 | 0.184 | 64.039 | 32.818 |
+| 4,096 | 4,096 | 16.518 | 0.538 | 74.441 | 57.160 |
+
+Each duration sums the eight intervals in one VM, then takes the median across VMs. Fork return ends when the calling parent resumes. The longer interval includes parent writes, child verification and writes, synchronization and wait. It ends before the parent's final verification. With the same 256 parent-dirtied pages, spreading them across 16 MiB instead of 1 MiB added 9.53 ms to Solo5 fork return and 0.07 ms to Apple. The larger case also changes address spacing and the costs paid by child accesses across rounds. These results quantify sensitivity to mapping extent without attributing the difference to a single kernel routine. Build the [probe](fork-private.c) with `-DFORK_PAGES=4096 -DDIRTY_STRIDE=16` for the sparse case. [Per-launch measurements](fork-scaling.csv).
+
 ### Fork snapshot metadata and timer arithmetic
 
 A matched fork probe populated 4,096 private pages (16 MiB) in a user/PID namespace. For each of eight forks it timed the call through return in the parent. Outside that interval, a pipe ordered parent and child writes, and both checked every page. Over 12 fresh VMs per platform, the sum of the eight intervals was **16.89 ms on the Solo5 release, 15.34 ms with inline snapshot records, and 0.55 ms on Apple Container**. The parent can pay for some child scheduling before it resumes. The measurement excludes the subsequent page writes and waiting for child exit. An earlier build of the probe measured 17.30, 15.36 and 0.56 ms. Compiling the [probe](fork-private.c) with `zig cc -target aarch64-linux-musl -O2 -static` produces the same executable for both guests.
