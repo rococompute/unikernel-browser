@@ -44,6 +44,21 @@ The guest diagnostic recorded the parent and child global PIDs and the time imme
 
 A second diagnostic retained a copy of recently created frame contents outside the frame pool. It used 8,192 slots indexed by source address and compared all 4 KiB on an address match. Across eight further runs per workload, a median **9,344 headless copies (36.9%)** and **11,821 screenshot copies (53.2%)** matched the previous copy from that address. The measurement includes only pages for which the release was about to create a new immutable frame after its live-frame lookup. The extra diagnostic copies affect timings, so the table uses the first diagnostic. [Per-child timings, outcomes and content matches](fork-child-lifetime.csv).
 
+#### Retaining immutable frames after a child releases them
+
+A 4,096-entry FIFO kept recently released immutable frames in the guest's existing content index. Reusing a frame still required checking its complete contents. On frame allocation pressure the candidate dropped the cache's references and retried. There were at most 16 MiB of cached page contents, plus metadata and possible unused space in partially occupied slabs.
+
+In eight diagnostic runs per workload, new 4 KiB frame copies fell from 25,312 to 11,334 for headless JavaScript and from 22,229 to 8,217 for screenshots. Median synchronous snapshot time was 23.16 versus 23.99 ms headless and 22.35 versus 22.85 ms for screenshots. Reducing the number of newly populated frames by 55% and 63% still left the cost of looking up, checking and mapping pages.
+
+| Four-way repeat | Solo5 release | Retained frames | Fresh Apple | Preloaded Apple |
+|---|---:|---:|---:|---:|
+| JavaScript to verified exit (ms) | 389.90 | 387.80 | 799.50 | 336.80 |
+| JavaScript peak VM footprint (MiB) | 571.80 | 585.15 | 672.60 | 962.90 |
+| Verified screenshot (ms) | 366.20 | 377.95 | 748.20 | 341.65 |
+| Screenshot peak VM footprint (MiB) | 642.10 | 644.40 | 687.35 | 990.35 |
+
+Each workload ran all 24 platform orders and six separate memory rounds. All 240 browser launches passed. The pilot had likewise shown a small decrease in headless time (380.20 to 377.50 ms) and a screenshot increase (362.20 to 372.15 ms). Fixed and PIE exec, runtime and two-generation snapshot tests passed in both archive modes, along with all eight browser compatibility cases. [Four-way results, allocation counts and constrained frame-pool controls](retired-snapshot-cache.csv).
+
 ### Fork time by mapping size and dirty-page density
 
 In eight balanced trials per cell, the same statically linked arm64 binary measured eight sequential forks inside a user/PID namespace. It varied the number of 4 KiB pages in one private anonymous mapping and wrote one word per selected page before each fork. Each trial used a fresh one-vCPU, 4 GiB VM. Both guests verified the child's inherited contents, wrote every page in the child, and checked the parent's values after the child exited.
