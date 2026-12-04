@@ -743,3 +743,12 @@ A [standalone Solo5 probe](translation-cost.c) repeatedly read one byte from eac
 | Stride of 2,053 pages | 3.21 ns | 3.21 ns | 6.57 ns |
 
 To reproduce, compile the probe with the Solo5 AArch64 guest compiler at `-O2`, including the companion Solo5 checkout's `include` and `tenders/hvt` directories. Link with `-z solo5-abi=hvt` and the empty manifest from `tests/test_time`. Supply 128 MiB to the runner and a guest argument from 0 through 5 to select the order.
+
+The instruction variant links two-instruction functions into the executable segment, invokes one function per page and checks the accumulated return value. This preserves the runner’s stage-two execute permissions. Eighteen VMs per access pattern rotated all six descriptor orders. Median nanoseconds per operation follow. Add `i` to the guest order argument for instruction calls. [Individual measurements](translation-instructions.csv).
+
+| Operation | 4 KiB | 64 KiB hint | 2 MiB block |
+| --- | ---: | ---: | ---: |
+| Data load, page stride 1 | 3.52 ns | 3.53 ns | 7.82 ns |
+| Data load, page stride 2053 | 3.21 ns | 3.21 ns | 6.47 ns |
+| Function call, page stride 1 | 31.65 ns | 31.65 ns | 30.85 ns |
+| Function call, page stride 2053 | 31.51 ns | 31.51 ns | 30.36 ns |
