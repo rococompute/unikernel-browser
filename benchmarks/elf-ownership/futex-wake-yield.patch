@@ -1,0 +1,26 @@
+--- a/soma/browser_syscall.soma
++++ b/soma/browser_syscall.soma
+@@ -51,6 +51,15 @@
+   else Native.Return rc.
+ Definition syscall (dispatch : thread -> word -> result) th nr := Native.Protect
+   (if eq nr 261 || eq nr 163 then limit_call dispatch th nr else
++   if eq nr 98 then
++     reg <- get regs tt ;;
++     if eq (reg th 1) 129 then
++       pause <- get pause_after_wake tt ;;
++       Native.Promise_bind (fun _ => dispatch th nr) (fun rc => Native.Export (
++         if PrimInt63.ltsb 0 rc then Native.Promise_map pause (fun _ => Native.Export (Native.Return rc))
++         else Native.Promise_return rc))
++     else Native.tail_invoke (fun _ => dispatch th nr)
++   else
+    if eq nr 212 then recv_call dispatch th nr else
+    if existsb (eq nr) [24;57;93;94;221;436] then
+      rc <- Native.tail_invoke (fun _ => dispatch th nr) ;; sweep <- get cleanup tt ;;
+--- a/soma/browser_syscall_native.definition
++++ b/soma/browser_syscall_native.definition
+@@ -50,3 +50,5 @@
+ OCaml Native Copy nursery : gc -> word -> gc := "minor_heap_size".
+ OCaml Native Copy overhead : gc -> word -> gc := "space_overhead".
+ OCaml Native External Value word_bits : word := "Sys.word_size".
++
++OCaml Native External Value pause_after_wake : unit -> promise unit := "Lwt.pause".
