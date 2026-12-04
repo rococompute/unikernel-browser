@@ -513,3 +513,7 @@ The indexed-wait guest and Apple Container each ran three workloads in separate 
 | Render JavaScript and exit | 335.60–339.96 | 204.04–209.88 |
 
 The full version invocation differed by about 2.3 ms per launch, while the browser workload differed by about 130 ms. The workloads execute different paths. Dependency listing includes writing the resolved library list and bypasses ordinary initialization, so subtracting it from the version time does not isolate relocation cost. [Individual launch timings](persistent-loader-stages.csv)
+
+In a separate diagnostic, glibc printed the same relocation counts on both platforms. Four version launches per VM each produced one report of 1,115,486 relative relocations. Four complete JavaScript launches produced sixteen reports of that size and eight reports of 3,707 relative relocations in each VM. Each platform repeated the series twice. These are counts from the dynamic linker, not elapsed times. [Relocation reports](persistent-loader-relocations.csv)
+
+Forcing eager symbol binding with `LD_BIND_NOW=1` increased Solo5 mean startup over launches 2–16 from 340.02 to 344.34 ms and from 339.80 to 343.48 ms. The respective lifetime peaks rose from 796.10 to 801.99 MiB and from 780.80 to 795.05 MiB. Apple went from 215.19 to 220.78 ms and from 216.55 to 216.78 ms, with all four peaks between 704 and 705 MiB. All 128 JavaScript launches passed. [Eager and default symbol-binding trials](eager-symbol-binding.csv)
