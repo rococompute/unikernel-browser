@@ -547,3 +547,16 @@ A static arm64 probe checked the result of every gettid call, first as the initi
 In 90 fresh VMs the verified headless medians were 381.60 ms on the control, 381.65 ms on the updated guest and 320.55 ms on preloaded Apple. Headful medians were 417.40, 382.65 and 318.90 ms. Individual Solo5 frame times ranged from 352 to 577 ms, so the headful difference needs replication. Host VM lifetime peaks were 568.7, 569.5 and 962.1 MiB headless, and 656.0, 661.3 and 990.5 MiB headful. [Fresh-VM timings and footprints](gettid-startup.csv)
 
 On the indexed experimental kernel, mean time for launches 2–64 shifted from 359.33 to 360.91 ms in one pair and from 356.75 to 354.88 ms in the other. The respective lifetime peaks changed from 981.77 to 989.17 MiB and from 997.71 to 959.60 MiB. Apple averaged 209–210 ms and peaked at 782–783 MiB. All 384 Chromium launches verified 42 and a successful exit. [Per-launch timings and footprints](tid-direct.csv)
+
+### Scheduler deadline across 16 launches
+
+The scheduler checks for a waiting callback every 32 traps and can yield after 250 microseconds. Changing only the deadline to 125 or 500 microseconds produced mixed results across two persistent VMs per configuration. Each VM launched a fresh Chromium process and profile 16 times, verified 42 and checked the exit status. The second round reversed the four-platform order. Times below are the mean of launches 2–16 in each VM. Memory is the macOS lifetime peak physical footprint of the VM process.
+
+| Deadline | Round 1 (ms / MiB) | Round 2 (ms / MiB) |
+|---|---:|---:|
+| Solo5, 125 µs | 339.69 / 792.66 | 339.81 / 796.58 |
+| Solo5, 250 µs | 342.58 / 794.47 | 337.90 / 785.49 |
+| Solo5, 500 µs | 341.16 / 789.22 | 340.13 / 790.80 |
+| Apple Container | 217.57 / 704.60 | 213.56 / 704.64 |
+
+The indexed guest retains the 250 µs setting. [Individual launches](scheduler-deadline.csv)
