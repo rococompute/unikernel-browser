@@ -1,5 +1,20 @@
 # Chromium time and memory on Apple M4 Pro
 
+## Nonblocking epoll on the Soma guest
+
+At `15ce0ab`, a zero-timeout epoll wait removes closed watches and collects readiness immediately. Previously it also built a list of watched objects and consulted their timer deadlines even though the call would return immediately. Blocking waits still use the earliest timer deadline.
+
+| Build and workload | Previous Solo5 | Updated Solo5 | Preloaded Apple Container |
+|---|---:|---:|---:|
+| Standard build, headless JavaScript | 381.7 ms | 374.6 ms | 334.4 ms |
+| Standard build, verified Xvfb screenshot | 379.0 ms | 370.8 ms | 321.8 ms |
+| Regenerated Kykeon inputs, headless JavaScript | 378.4 ms | 366.5 ms | 335.3 ms |
+| Regenerated Kykeon inputs, verified Xvfb screenshot | 414.4 ms | 360.2 ms | 329.1 ms |
+
+The standard build saved 7.1 ms on headless JavaScript and 8.2 ms on screenshots. It took 12.0% and 15.2% longer than preloaded Apple Container in this batch. Median peak host VM-process footprints were 530.7 versus 960.4 MiB for JavaScript and 630.7 versus 989.6 MiB for screenshots. The previous Solo5 image measured 529.8 and 624.9 MiB in the same batch.
+
+Both batches used the M4 Pro, one vCPU, 4 GiB and the same guest workloads. Each repeated all six launch orders. The standard comparison used 24 timings and six separate footprint trials per case and workload. The batch with regenerated Kykeon inputs used 12 timings per case and workload. All 252 launches passed. A separate guest probe used 16 eventfds and 4,000 immediate empty polls, then checked ready, closed and timer-backed descriptors. Median time for the empty polls across four trials fell from 22.6 to 19.1 ms. Standard kernel SHA-256 was `601c15e490d64e9f0277cc73a78655cf25231a9d8ba42471c4928c5690ce0f2b`. [Browser trial data](soma-epoll-startup.csv).
+
 ## Soma rewrite measurements
 
 On an Apple M4 Pro, the optimized Soma guest took 6.7% longer than preloaded Apple Container to complete headless JavaScript and 9.6% longer to produce verified screenshot pixels. Its median peak host VM-process footprint was 45.6% lower for JavaScript and 37.2% lower for the screenshot.
