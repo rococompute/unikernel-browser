@@ -1,0 +1,61 @@
+platform,shader_cache,trial,metric,value
+Solo5,on,0,guest_ms,1199.0
+Apple preloaded,on,0,guest_ms,386.1
+Apple preloaded,off,0,guest_ms,337.2
+Solo5,off,0,guest_ms,668.3
+Apple preloaded,on,1,guest_ms,344.0
+Solo5,off,1,guest_ms,387.2
+Solo5,on,1,guest_ms,646.4
+Apple preloaded,off,1,guest_ms,339.1
+Solo5,off,2,guest_ms,397.2
+Apple preloaded,off,2,guest_ms,257.7
+Apple preloaded,on,2,guest_ms,329.3
+Solo5,on,2,guest_ms,382.0
+Apple preloaded,off,3,guest_ms,247.4
+Solo5,on,3,guest_ms,525.8
+Solo5,off,3,guest_ms,368.5
+Apple preloaded,on,3,guest_ms,342.7
+Solo5,on,4,guest_ms,401.0
+Apple preloaded,on,4,guest_ms,339.0
+Apple preloaded,off,4,guest_ms,335.8
+Solo5,off,4,guest_ms,567.1
+Apple preloaded,on,5,guest_ms,336.9
+Solo5,off,5,guest_ms,370.3
+Solo5,on,5,guest_ms,565.6
+Apple preloaded,off,5,guest_ms,356.4
+Solo5,off,6,guest_ms,375.3
+Apple preloaded,off,6,guest_ms,329.0
+Apple preloaded,on,6,guest_ms,328.8
+Solo5,on,6,guest_ms,600.8
+Apple preloaded,off,7,guest_ms,347.0
+Solo5,on,7,guest_ms,372.6
+Solo5,off,7,guest_ms,380.0
+Apple preloaded,on,7,guest_ms,342.7
+Solo5,on,8,guest_ms,371.5
+Apple preloaded,on,8,guest_ms,345.3
+Apple preloaded,off,8,guest_ms,329.0
+Solo5,off,8,guest_ms,362.8
+Apple preloaded,on,9,guest_ms,344.6
+Solo5,off,9,guest_ms,362.4
+Solo5,on,9,guest_ms,564.7
+Apple preloaded,off,9,guest_ms,332.6
+Solo5,off,10,guest_ms,361.1
+Apple preloaded,off,10,guest_ms,327.1
+Apple preloaded,on,10,guest_ms,258.1
+Solo5,on,10,guest_ms,389.3
+Apple preloaded,off,11,guest_ms,253.9
+Solo5,on,11,guest_ms,374.0
+Solo5,off,11,guest_ms,363.6
+Apple preloaded,on,11,guest_ms,323.1
+Solo5,on,12,vm_peak_mib,607.3
+Apple preloaded,on,12,vm_peak_mib,989.8
+Apple preloaded,off,12,vm_peak_mib,991.0
+Solo5,off,12,vm_peak_mib,637.1
+Apple preloaded,on,13,vm_peak_mib,990.6
+Solo5,off,13,vm_peak_mib,608.5
+Solo5,on,13,vm_peak_mib,613.5
+Apple preloaded,off,13,vm_peak_mib,989.0
+Solo5,off,14,vm_peak_mib,648.7
+Apple preloaded,off,14,vm_peak_mib,990.8
+Apple preloaded,on,14,vm_peak_mib,990.9
+Solo5,on,14,vm_peak_mib,615.5
