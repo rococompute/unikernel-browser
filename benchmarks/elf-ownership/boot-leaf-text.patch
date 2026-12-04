@@ -1,0 +1,24 @@
+--- a/tenders/hvt/hvt_cpu_aarch64.c
++++ b/tenders/hvt/hvt_cpu_aarch64.c
+@@ -91,6 +91,21 @@
+     for (; paddr < mem_size; paddr += PMD_SIZE, pmd++)
+         *pmd = paddr | PROT_SECT_NORMAL_EXEC;
+
++
++    /* Experimental 16 MiB window. Eight otherwise unused table pages lie
++     * below the boot info, outside guest-accessible virtual memory. */
++    for (unsigned b = 0; b < 8; ++b) {
++        uint64_t pa = 0xc0000000ULL + ((uint64_t)b << 21);
++        if (pa + PMD_SIZE > mem_size) break;
++        uint64_t table_pa = AARCH64_PTE_PGT_BASE + AARCH64_PTE_PGT_SIZE + b * PAGE_SIZE;
++        assert(table_pa + PAGE_SIZE <= AARCH64_BOOT_INFO);
++        uint64_t *table = (uint64_t *)(mem + table_pa);
++        for (unsigned j = 0; j < 512; ++j)
++            table[j] = (pa + (uint64_t)j * PAGE_SIZE) | PROT_PAGE_NORMAL_EXEC;
++        ((uint64_t *)(mem + AARCH64_PMD_PGT_BASE))[pa >> 21] =
++            table_pa | PGT_DESC_TYPE_TABLE;
++    }
++
+     /* Link pmd tables (PMD0, PMD1, PMD2, PMD3) to pud[0] ~ pud[3] */
+     pmd_paddr = AARCH64_PMD_PGT_BASE;
+     for (paddr = 0; paddr < mem_size;

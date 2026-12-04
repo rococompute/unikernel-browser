@@ -752,3 +752,18 @@ The instruction variant links two-instruction functions into the executable segm
 | Data load, page stride 2053 | 3.21 ns | 3.21 ns | 6.47 ns |
 | Function call, page stride 1 | 31.65 ns | 31.65 ns | 30.85 ns |
 | Function call, page stride 2053 | 31.51 ns | 31.51 ns | 30.36 ns |
+
+### Smaller boot mappings for guest code and heap
+
+Two macOS runners filled eight spare boot page-table pages, covering selected 16 MiB windows with 4 KiB translations. The [code-window patch](boot-leaf-text.patch) starts at 0xc0000000. The second runner used the same patch starting at 0xc2c00000 near the managed heap. Both preserved the original physical addresses and descriptor permissions. These changes affect the boot translation root. Guest process mappings remain controlled by Kykeon.
+
+| Workload | Shipping runner | Code window | Heap window | Preloaded Apple |
+| --- | ---: | ---: | ---: | ---: |
+| Headless, initial | 370.65 ms | 369.30 ms | 373.45 ms | 326.95 ms |
+| Headless, repeat | 371.50 ms | 370.70 ms | 375.60 ms | 336.55 ms |
+| Headful, initial | 450.10 ms | 376.45 ms | 400.00 ms | 334.15 ms |
+| Headful, repeat | 367.15 ms | 444.30 ms | 424.85 ms | 352.10 ms |
+
+The repeat changed the run order and doubled timing trials from 12 to 24 per cell. Both batches included four separate footprint trials per cell. All 352 launches passed. With the code window, repeat peak footprint was 568.95 MiB headless and 644.75 MiB headful versus 569.00 and 622.90 MiB on the shipping runner. The headful timing difference reversed. [Initial trials](boot-leaf-results.csv) and [repeat trials](boot-leaf-repeat.csv).
+
+On persistent guests the code window changed mean time over launches 2–16 from 343.79 to 340.80 ms in the first pair and from 340.99 to 343.49 ms in the second. Peak footprint fell by 6.67 and 4.71 MiB. Apple averaged 217.17 and 221.15 ms with peaks of 704.86 and 705.17 MiB. All 96 launches verified the DOM and successful exit. The shipping runner retains its existing boot mappings. [Persistent trials](boot-leaf-persistent.csv).
