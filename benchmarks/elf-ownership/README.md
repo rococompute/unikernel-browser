@@ -329,3 +329,13 @@ Three separate heap-growth guests inventoried reachable in-memory VFS files imme
 The final 16 profiles added 1,728 files with 13.65 MiB of logical content in 18.88 MiB of backing arrays per VM. Earlier profile totals stayed constant within each VM. The 18.88 MiB is close to the independently sampled 18.6–20.3 MiB allocated by Bytes.make during those launches and still live at the end. This agreement suggests a major source of the byte buffers, although the two diagnostics did not match object identities. Across all 64 profiles, buffer capacity reached 75.50 MiB. Arrays with distinct (logical size, full backing-array contents) pairs totaled 41.63–41.64 MiB, before any sharing metadata or private writes.
 
 Empty files in the last 16 profiles still held 2.38 MiB of backing. History-journal alone retained 1.13 MiB despite its zero logical length. Web Data held a further 1.13 MiB beyond its logical end. [Per-file counts, logical lengths, capacities and distinct totals](late-file-capacity.csv).
+
+A checked Soma VFS experiment dropped an in-memory file's backing array when truncating to zero and the array occupied at least 32 KiB. Smaller arrays retained their capacity for reuse. The driver used a new Chromium profile each time. A separate diagnostic VM measured 71.00 MiB of profile buffers after 64 launches, down from 75.50 MiB. History-journal's capacity fell to zero in all 64 profiles. Other empty files together retained 5.00 MiB. These counts describe named VFS buffers after exit.
+
+| Platform | VM 1, mean launches 2–64 (ms) | VM 2, mean launches 2–64 (ms) | VM 1 peak (MiB) | VM 2 peak (MiB) |
+|---|---:|---:|---:|---:|
+| Solo5, control | 390.58 | 392.72 | 1,159.25 | 1,169.71 |
+| Solo5, drop large empty buffers | 390.88 | 394.43 | 1,116.89 | 1,153.53 |
+| Apple Container | 212.31 | 212.82 | 783.06 | 783.13 |
+
+All 384 DOM launches passed. A two-descriptor file probe confirmed truncation to zero, preserved file offsets, partial truncation and zero-filled holes on regrowth at 8, 32 and 64 KiB on both Solo5 kernels and Apple. A separate probe retained a writable shared mapping across truncation and regrowth. Apple returned a zero at the previously written byte and reflected a subsequent mapped write through the descriptor. Both Solo5 kernels returned the old byte after regrowth and the descriptor did not see the subsequent mapped write. The candidate remains experimental. [VFS change](truncate-zero.patch) and [per-launch results](truncate-zero-launches.csv).

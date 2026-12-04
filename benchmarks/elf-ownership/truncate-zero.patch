@@ -1,0 +1,16 @@
+--- a/vfs_content.soma
++++ b/vfs_content.soma
+@@ -120,3 +120,4 @@
+ Definition truncate_after {N F M B C:Type}(node:N)count:sync N F M B C unit:=Kind node(fun kind=>match kind with
+- |Memory_file _ memory=>capacity memory count(fun _=>Size memory(fun size=>
++ |Memory_file _ memory=>
++ let resize:=fun _ : unit=>capacity memory count(fun _=>Size memory(fun size=>
+  let finish:=fun _=>Set_size memory count(fun _=>modified node tt)in
+@@ -124,2 +125,7 @@
+  Fill buffer offset(PrimInt63.sub count size)(ascii_of_nat 0)finish)))else finish tt))
++ in
++ if PrimInt63.eqb count zero then Buffer memory(fun current=>Length current(fun cap=>
++ if PrimInt63.ltsb cap 32768%uint63 then resize tt else
++ Make_bytes zero (ascii_of_nat 0)(fun empty=>Set_buffer memory empty(fun _=>
++ Set_size memory zero(fun _=>modified node tt))))) else resize tt
+  |_=>Raise 21%uint63 end).
