@@ -51,6 +51,19 @@ int main(void) {
     CHECK(pread(fd, buf, 1, 32768) == 1 && buf[0] == initial);
     CHECK(munmap((void *)page, 4096) == 0);
     CHECK(mmap((void *)page, 4096, PROT_READ, MAP_PRIVATE | MAP_FIXED, fd, 32768) == page && *page == initial);
+    /* Clear whole host pages and both partial edges of a private file map. */
+    size_t clear_offset = 65536 + 4096;
+    size_t clear_size = 1048576 + 8192;
+    CHECK(clear_offset + clear_size + 4096 < size);
+    unsigned char *clear = base + clear_offset;
+    CHECK(mmap(clear, clear_size, PROT_READ | PROT_WRITE,
+               MAP_PRIVATE | MAP_FIXED | MAP_ANONYMOUS, -1, 0) == clear);
+    for (size_t i = 0; i < clear_size; ++i)
+        CHECK(clear[i] == 0);
+    CHECK(pread(fd, buf, sizeof buf, clear_offset - sizeof buf) == (ssize_t)sizeof buf);
+    CHECK(memcmp(clear - sizeof buf, buf, sizeof buf) == 0);
+    CHECK(pread(fd, buf, sizeof buf, clear_offset + clear_size) == (ssize_t)sizeof buf);
+    CHECK(memcmp(clear + clear_size, buf, sizeof buf) == 0);
     CHECK(munmap(arena, rounded + 16384) == 0);
     CHECK(close(pipefd[0]) == 0 && close(pipefd[1]) == 0 && close(fd) == 0);
     puts("private ELF read, pipe, write, fork and replacement passed");
