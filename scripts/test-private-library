@@ -1,0 +1,30 @@
+#!/bin/sh
+# Exercise the same private ELF mapping operations used by the dynamic loader.
+set -eu
+cd "$(dirname "$0")/.."
+stage=$(mktemp -d "$PWD/_build/private-library.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+zig cc -target aarch64-linux-musl -static -O2 tests/private-library.c -o "$stage/probe"
+python3 - "$stage" <<'PY'
+import io
+import sys
+import tarfile
+from pathlib import Path
+
+stage = Path(sys.argv[1])
+disk = stage / "rootfs.tar"
+with tarfile.open("_build/rootfs.tar", "r:") as source, tarfile.open(disk, "w", format=tarfile.USTAR_FORMAT) as out:
+    libc = source.getmember("./lib/aarch64-linux-gnu/libc.so.6")
+    # Two 512-byte headers precede the library's first data byte.
+    pad = tarfile.TarInfo("padding")
+    pad.size = 16384 - 1024
+    out.addfile(pad, io.BytesIO(bytes(pad.size)))
+    library = tarfile.TarInfo("library.so")
+    library.size = libc.size
+    out.addfile(library, source.extractfile(libc))
+    out.add(stage / "probe", arcname="probe")
+with disk.open("ab") as stream:
+    stream.write(bytes(-stream.tell() % 16384))
+PY
+SOLO5_HVT_READONLY_BLOCK=rootfs KYKEON_IMAGE="${KYKEON_IMAGE:-$PWD/_build/browser.hvt}" \
+  scripts/run-hvt "$stage/rootfs.tar" --ipv4-only=true --cmd=/probe --console=raw --stdin-null --timeout=20
