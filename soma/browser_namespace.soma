@@ -638,5 +638,5 @@ Definition serve_member ops m ns th nr (fallback : thread -> word -> result) nor
 Definition main := (map_permitted, capset_permitted, field, open_path, mapping_line, run_capability, descriptor_delegates, delegates_entry, delegates_member, entry_route, member_route, route_member, with_paths, serve_entry, serve_member).
 
 Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
-  Invariants "rooted_exec_denied; unknown_prctl_denied"
+  Invariants "rooted_exec_denied; unknown_prctl_denied; gettid_entry_uses_membership; gettid_ignores_descriptors; member_gettid_reads_local_tid"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

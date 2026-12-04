@@ -37,3 +37,17 @@ Proof. reflexivity. Qed.
 Theorem unknown_prctl_denied : forall a,
   a 0%uint63 = 0%uint63 -> member_prctl a = member_error 1%uint63.
 Proof. intros. unfold member_prctl. now rewrite H. Qed.
+
+Theorem gettid_entry_uses_membership : forall a member rooted limit raw normalized path parent held cow exe clone,
+  entry_route 178%uint63 a member rooted limit raw normalized path parent held cow exe clone =
+    if member then MemberCall else BaseCall.
+Proof. intros. destruct member, rooted; reflexivity. Qed.
+
+Theorem gettid_ignores_descriptors : forall a kind dir readable,
+  delegates 178%uint63 a kind dir readable = false.
+Proof. reflexivity. Qed.
+
+Theorem member_gettid_reads_local_tid : forall ops, base_allowed ops tt = false ->
+  member_route ops 178%uint63 = GetTid.
+Proof. intros ops H. change ((if base_allowed ops tt then MemberBase else GetTid) = GetTid).
+  now rewrite H. Qed.

@@ -32,6 +32,11 @@ Definition handle (fallback : thread -> word -> result) := Native.Export (
   proc_fd <- get proc_fd_path tt ;; paths <- get paths tt ;; cb1 <- get (borrow (unit -> string) _) tt ;;
   cb2 <- get (borrow (unit -> string) _) tt ;; cb3 <- get (borrow (unit -> option string) result) tt ;;
   Native.New_callback2 (fun _ (th : thread) (nr : word) =>
+  if PrimInt63.eqb nr 178 then
+    p <- get process_of th ;; member_ns <- Native.Invoke (fun _ => find p) Native.Return ;;
+    match member_ns with Some _ => Native.Promise_return (tid th)
+    | None => Native.tail_invoke (fun _ => fallback th nr) end
+  else
   let dispatch := fun raw normalized proc_path =>
   let a := args th in p <- get process_of th ;;
   member_ns <- Native.Invoke (fun _ => find p) Native.Return ;; rooted <- rooted member_ns ;;

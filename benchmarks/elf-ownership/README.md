@@ -534,4 +534,16 @@ Redirecting Chromium's stderr to a separate guest file on every launch made litt
 
 Two instrumented indexed guests each completed 64 JavaScript launches. The search for a namespace's init process ran twice per launch and averaged 51 microseconds in total per launch. The reparenting scan averaged another 5 microseconds and the namespace init exit scans averaged 105 microseconds. The table grew from 7 to as many as 304 entries. Even over the final eight launches per VM, the three operations together averaged 0.30 ms per launch. Timing surrounded each synchronous table traversal, with diagnostic output written afterward. [Scan counts, table sizes and elapsed time](namespace-exit-scans.csv)
 
+### A smaller OCaml minor heap
+
 Reducing the indexed guest's OCaml minor heap from 16 to 4 MiB shortened mean JavaScript startup over launches 2–64 from 356.79 to 353.92 ms and from 358.61 to 350.96 ms. Peak VM footprint increased from 986.83 to 996.72 MiB and from 993.17 to 999.22 MiB. The smaller minor heap improved elapsed time at a cost in measured peak footprint. The shipping setting remains 16 MiB. Each configuration ran 64 verified launches in two VMs. Apple averaged 208.9 ms and peaked at 782 MiB. [Individual measurements](small-nursery.csv)
+
+### Returning the namespace thread ID
+
+The browser entry handler now answers gettid for a namespace member using the existing local thread-ID lookup. Other threads reach the existing fallback. Three checked properties cover the original membership decision, descriptor independence, and the namespace's local-TID operation. The runtime probe also exercised nested PID namespaces and a worker thread with a TID distinct from its namespace leader.
+
+A static arm64 probe checked the result of every gettid call, first as the initial program and then as PID 1 in a new user and PID namespace. Over 65,536 calls in each scope and three fresh VMs per build, the median cost per call fell from 803 to 693 ns in the initial program and from 854 to 559 ns in the namespace. Apple took 118 ns in both. [Probe source](gettid.c) and [raw elapsed times](gettid-cost.csv)
+
+In 90 fresh VMs the verified headless medians were 381.60 ms on the control, 381.65 ms on the updated guest and 320.55 ms on preloaded Apple. Headful medians were 417.40, 382.65 and 318.90 ms. Individual Solo5 frame times ranged from 352 to 577 ms, so the headful difference needs replication. Host VM lifetime peaks were 568.7, 569.5 and 962.1 MiB headless, and 656.0, 661.3 and 990.5 MiB headful. [Fresh-VM timings and footprints](gettid-startup.csv)
+
+On the indexed experimental kernel, mean time for launches 2–64 shifted from 359.33 to 360.91 ms in one pair and from 356.75 to 354.88 ms in the other. The respective lifetime peaks changed from 981.77 to 989.17 MiB and from 997.71 to 959.60 MiB. Apple averaged 209–210 ms and peaked at 782–783 MiB. All 384 Chromium launches verified 42 and a successful exit. [Per-launch timings and footprints](tid-direct.csv)
