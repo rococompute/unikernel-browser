@@ -51,7 +51,7 @@ The batching experiment reused the existing leaf-copy routine when the child alr
 
 The [best-fit Soma allocator experiment](best-fit.patch) chooses the shortest contiguous free run satisfying the requested size and alignment. It allocates at the same aligned upper edge within the run and breaks ties toward the higher address. The allocator’s existing checks for reservations, zeroing and coalescing still apply. Three checked examples cover preserving a larger run, rejecting a smaller run that fails alignment, and ties.
 
-Build the variant with `python3 benchmarks/elf-ownership/build-experiment.py --best-fit`. Its output is `_build/elf-ownership/best-fit.hvt`. The published build command reproduced the timed kernel byte for byte. Its SHA-256 was `ef0151a99bde2adcd9371923cf67b7859c14b747c651621059e19e68dca0ae4f`. The fork control and failed-exec rollback probe both passed.
+Build the variant with `python3 benchmarks/elf-ownership/build-experiment.py --best-fit`. Its output is `_build/elf-ownership/best-fit.hvt`. The build command reproduced the timed kernel byte for byte. Its SHA-256 was `ef0151a99bde2adcd9371923cf67b7859c14b747c651621059e19e68dca0ae4f`. The fork control and failed-exec rollback probe both passed. The variant completed 64 replacements in one process and 64 separate child processes. The runtime and executable checks passed in direct and forced-extent modes, along with all eight browser compatibility cases.
 
 | 16 launches per VM | Launch 16 (ms) | Lifetime peak (MiB) |
 |---|---:|---:|
@@ -64,3 +64,19 @@ Best fit reduced peak footprint by 13.6% across six VMs per platform. In a separ
 Eight more best-fit VMs sampled the guest program counter from the third calculator’s completion through the fourth calculator’s completion. Of 3,901 samples, 2,375 resolved to kernel symbols. The OCaml two-argument application routine accounted for 170, the native copy wrapper for 117, guest memory fill for 80, snapshot range traversal for 63, and the allocator’s free-range merge function for 42. These are sample counts from an interrupting host runner. [Per-VM counts](fourth-launch-samples.csv).
 
 A fresh-VM comparison found a headful regression. Best fit took 574.35 ms to the verified Xvfb frame, versus 373.05 ms with the original allocator and 355.40 ms on preloaded Apple. Peak footprints were 642.4, 599.0 and 990.8 MiB. Headless JavaScript took 406.45, 409.90 and 356.65 ms, with respective peaks of 572.7, 571.1 and 962.8 MiB. Each case used twelve timings and three separate footprint trials. [Single-launch results](best-fit-single-launch.csv).
+
+The fourth-launch profile prompted two further experiments. Fusing the allocator’s insertion and coalescing passes produced exactly the original free list under a checked proof for arbitrary input lists. In six VMs per platform, launch 16 took 412.00 ms with the fused pass, 404.47 ms with ordinary best fit, and 215.96 ms on Apple. Peak footprints were 940.25, 938.43 and 720.65 MiB. A separate experiment split two-argument applications in Soma’s effect worker into a callback and an opaque thunk application. Launch four took 363.52 ms, versus 372.20 ms with ordinary best fit and 227.66 ms on Apple. Its peak increased from 684.46 to 686.40 MiB. [Fourth-launch callback results](callback-dispatch.csv).
+
+#### Timing the verified headful frame
+
+The calculator encoded its navigation time origin, response start and script timestamp as grayscale pixels below the digits. An X11 client required both the digit pattern and the timing markers in the same screenshot. The guest recorded wall time at launch and readback, and independently measured elapsed monotonic time. All 36 runs passed. The instrumented page added twelve small rectangles to the canvas.
+
+| Median of 12 VMs (ms) | Launch to navigation | Navigation to response | Response to script | Script to verified frame | Total |
+|---|---:|---:|---:|---:|---:|
+| Ownership kernel, original allocator | 211.1 | 2.8 | 126.4 | 37.2 | 379.2 |
+| Ownership kernel, best fit | 207.6 | 2.8 | 133.9 | 40.1 | 411.1 |
+| Preloaded Apple | 133.8 | 4.4 | 77.7 | 56.5 | 271.4 |
+
+Each column is a separate median. Three best-fit trials exceeded 500 ms. Their median response-to-script interval was 321.5 ms, versus 130.7 ms in the other nine. Individual slow frames also had delays before navigation or after script execution. The measurements narrow the headful gap to particular intervals without identifying a single event responsible for all slow frames. [Per-frame timings](verified-frame-stages.csv).
+
+Splitting the placement policy at 2 MiB localized the memory benefit. Applying best fit only below 2 MiB reduced the 16-launch peak from 1,087.16 to 945.25 MiB. Launch 16 took 405.80 ms versus 404.46 ms on the control. Applying it only at or above 2 MiB increased the peak from 1,084.72 to 1,182.19 MiB, with launch times of 405.59 and 406.20 ms. In separate fresh-VM screenshot trials, small-only best fit took 520.35 ms versus 379.50 ms for its control. Large-only best fit took 399.35 ms versus 389.00 ms for its control. [Repeated launches](browser-runs.csv) and [screenshot time and memory](allocator-size-screen.csv).
