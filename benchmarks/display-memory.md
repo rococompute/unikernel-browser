@@ -1633,3 +1633,16 @@ A fresh-VM recheck applied `GLIBC_TUNABLES=glibc.malloc.arena_max=1` to both pla
 | Verified screenshot | 353.95 / 634.7 | 412.90 / 649.7 | 321.75 / 991.4 | 314.70 / 991.6 |
 
 The single-arena configuration failed to improve either Solo5 workload. Headful timings varied widely, and the two peak samples per cell provide only a coarse footprint comparison. [Individual arena trials](readiness-malloc-arena.csv)
+
+### Time to observe the empty DOM and time to exit
+
+The shipping readiness kernel and preloaded Apple Container ran an identical static pipe observer. It timestamps the child immediately before exec, the first parent read containing the expected DOM marker, and the return from waiting for the primary browser to exit. The blank fixture required the complete empty HTML document. The calculator required its result element containing 42. Observing output includes any delay in scheduling the reader. It measures headless DOM delivery, which can occur at a different time from a visible frame.
+
+| Page and raster setting | Solo5 to output / output to exit (ms) | Apple to output / output to exit (ms) | Solo5 / Apple total (ms) |
+|---|---:|---:|---:|
+| Blank, default | 342.39 / 15.68 | 267.13 / 38.08 | 358.09 / 307.26 |
+| Calculator, default | 347.18 / 16.33 | 274.76 / 37.23 | 362.99 / 316.58 |
+| Blank, one raster thread | 340.06 / 16.31 | 266.67 / 40.22 | 355.92 / 308.82 |
+| Calculator, one raster thread | 351.20 / 16.35 | 275.95 / 34.85 | 367.55 / 313.40 |
+
+Each interval is a separate median of eight timings. Two additional trials per case measured lifetime peak footprint. Both platforms had one vCPU, 4 GiB, a fresh VM and a fresh profile. The default blank page appeared 75.26 ms later on Solo5, while the remaining shutdown interval was 22.40 ms shorter. Explicitly setting `--num-raster-threads=1` did not consistently reduce startup. All 80 launches passed. [Pipe observer](dom-exit-timer.c) and [individual intervals and footprints](readiness-dom-output.csv).
