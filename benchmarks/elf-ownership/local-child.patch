@@ -1,0 +1,17 @@
+diff --git a/soma/browser_pid.soma b/soma/browser_pid.soma
+index eca277d..c5f01cc 100644
+--- a/soma/browser_pid.soma
++++ b/soma/browser_pid.soma
+@@ -29,9 +29,10 @@ Definition threads p := Native.Export (
+ Variable table : Native.table word proc.
+ Variable visible : proc -> pid -> word.
+ Definition local_child parent local := Native.Export (
++  id <-! identify parent ;; parent_id <- get global_id id ;;
+   visit <- Native.lexical_callback3 (fun global child found =>
+-    st <- get process_view child ;; ppid <- get ppid st ;; id <-! identify parent ;; n <- get global_id id ;;
+-    if eq ppid n && eq (visible parent (identify child)) local then Native.Return (Some global) else Native.Return found) ;;
++    st <- get process_view child ;; ppid <- get ppid st ;;
++    if eq ppid parent_id && eq (visible parent (identify child)) local then Native.Return (Some global) else Native.Return found) ;;
+   fold <- get fold_id tt ;; Native.tail_invoke (fun _ => fold visit table None)).
+ Definition inherit_child pending (lookup : proc -> option namespace) (attach : proc -> namespace -> unit)
+     (record : proc -> pid -> unit) (create : option proc -> proc) parent := Native.Export (
