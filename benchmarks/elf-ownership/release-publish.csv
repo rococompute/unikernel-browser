@@ -1,0 +1,91 @@
+workload,platform,trial,metric,value
+head,Solo5 page publication experiment,0,guest_ms,397.7
+head,Solo5,0,guest_ms,399.0
+head,Apple preloaded,0,guest_ms,337.6
+head,Solo5 page publication experiment,1,guest_ms,410.7
+head,Apple preloaded,1,guest_ms,350.6
+head,Solo5,1,guest_ms,404.9
+head,Solo5,2,guest_ms,415.3
+head,Apple preloaded,2,guest_ms,332.5
+head,Solo5 page publication experiment,2,guest_ms,409.2
+head,Solo5,3,guest_ms,407.9
+head,Solo5 page publication experiment,3,guest_ms,400.3
+head,Apple preloaded,3,guest_ms,344.2
+head,Apple preloaded,4,guest_ms,341.2
+head,Solo5 page publication experiment,4,guest_ms,404.1
+head,Solo5,4,guest_ms,405.0
+head,Apple preloaded,5,guest_ms,340.8
+head,Solo5,5,guest_ms,405.5
+head,Solo5 page publication experiment,5,guest_ms,407.2
+head,Solo5 page publication experiment,6,guest_ms,405.0
+head,Solo5,6,guest_ms,400.2
+head,Apple preloaded,6,guest_ms,335.8
+head,Solo5 page publication experiment,7,guest_ms,404.2
+head,Apple preloaded,7,guest_ms,362.8
+head,Solo5,7,guest_ms,405.0
+head,Solo5,8,guest_ms,410.9
+head,Apple preloaded,8,guest_ms,249.2
+head,Solo5 page publication experiment,8,guest_ms,398.8
+head,Solo5,9,guest_ms,399.8
+head,Solo5 page publication experiment,9,guest_ms,393.4
+head,Apple preloaded,9,guest_ms,349.5
+head,Apple preloaded,10,guest_ms,353.6
+head,Solo5 page publication experiment,10,guest_ms,398.6
+head,Solo5,10,guest_ms,398.3
+head,Apple preloaded,11,guest_ms,337.1
+head,Solo5,11,guest_ms,401.3
+head,Solo5 page publication experiment,11,guest_ms,405.0
+head,Solo5 page publication experiment,12,vm_peak_mib,573.9
+head,Solo5,12,vm_peak_mib,573.4
+head,Apple preloaded,12,vm_peak_mib,962.4
+head,Solo5 page publication experiment,13,vm_peak_mib,572.5
+head,Apple preloaded,13,vm_peak_mib,964.1
+head,Solo5,13,vm_peak_mib,574.0
+head,Solo5,14,vm_peak_mib,572.9
+head,Apple preloaded,14,vm_peak_mib,962.6
+head,Solo5 page publication experiment,14,vm_peak_mib,572.7
+screen,Solo5 page publication experiment,0,guest_ms,580.2
+screen,Solo5,0,guest_ms,579.6
+screen,Apple preloaded,0,guest_ms,332.0
+screen,Solo5 page publication experiment,1,guest_ms,366.8
+screen,Apple preloaded,1,guest_ms,347.4
+screen,Solo5,1,guest_ms,367.0
+screen,Solo5,2,guest_ms,374.1
+screen,Apple preloaded,2,guest_ms,346.9
+screen,Solo5 page publication experiment,2,guest_ms,366.6
+screen,Solo5,3,guest_ms,568.0
+screen,Solo5 page publication experiment,3,guest_ms,432.9
+screen,Apple preloaded,3,guest_ms,354.5
+screen,Apple preloaded,4,guest_ms,261.0
+screen,Solo5 page publication experiment,4,guest_ms,409.5
+screen,Solo5,4,guest_ms,372.6
+screen,Apple preloaded,5,guest_ms,343.2
+screen,Solo5,5,guest_ms,370.3
+screen,Solo5 page publication experiment,5,guest_ms,371.2
+screen,Solo5 page publication experiment,6,guest_ms,367.3
+screen,Solo5,6,guest_ms,381.2
+screen,Apple preloaded,6,guest_ms,362.0
+screen,Solo5 page publication experiment,7,guest_ms,368.9
+screen,Apple preloaded,7,guest_ms,342.5
+screen,Solo5,7,guest_ms,368.7
+screen,Solo5,8,guest_ms,489.5
+screen,Apple preloaded,8,guest_ms,337.8
+screen,Solo5 page publication experiment,8,guest_ms,358.9
+screen,Solo5,9,guest_ms,365.3
+screen,Solo5 page publication experiment,9,guest_ms,358.6
+screen,Apple preloaded,9,guest_ms,337.1
+screen,Apple preloaded,10,guest_ms,256.3
+screen,Solo5 page publication experiment,10,guest_ms,417.7
+screen,Solo5,10,guest_ms,361.7
+screen,Apple preloaded,11,guest_ms,244.1
+screen,Solo5,11,guest_ms,383.3
+screen,Solo5 page publication experiment,11,guest_ms,361.7
+screen,Solo5 page publication experiment,12,vm_peak_mib,614.7
+screen,Solo5,12,vm_peak_mib,630.1
+screen,Apple preloaded,12,vm_peak_mib,990.8
+screen,Solo5 page publication experiment,13,vm_peak_mib,613.3
+screen,Apple preloaded,13,vm_peak_mib,991.0
+screen,Solo5,13,vm_peak_mib,613.4
+screen,Solo5,14,vm_peak_mib,624.6
+screen,Apple preloaded,14,vm_peak_mib,990.3
+screen,Solo5 page publication experiment,14,vm_peak_mib,619.8

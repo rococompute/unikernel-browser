@@ -1,0 +1,40 @@
+--- a/kernel_ready.soma
++++ b/kernel_ready.soma
+@@ -124,3 +124,3 @@
+
+-Definition advance {A} (current : request A) : request A :=
++Definition reference_advance {A} (current : request A) : request A :=
+   match current with
+@@ -153,2 +153,11 @@
+
++Definition advance {A} (current : request A) : request A :=
++  match current with
++  | Poll object next => poll_kind (kind_of ops object) next
++  | Generation object next => generation_kind (kind_of ops object) next
++  | Ready object mask next => poll_kind (kind_of ops object)
++      (fun result => let '((r,w),h) := result in next (kernel_policy.ready_mask r w h mask))
++  | _ => reference_advance current
++  end.
++
+ Definition loop_step {A} (current : request A) :=
+@@ -208,3 +217,3 @@
+
+-Verification Properties "always_uses_existing_poll_policy; completed_action_yields_the_same_value; epoll_fold_short_circuits_only_callback_body; fold_boundary_carries_original_owner_and_callback; generation_rereads_kind; pipe_reader_reads_writers_before_size; poll_observes_kind_first; ready_uses_existing_mask_policy; report_reads_initial_mask_before_object; report_rereads_mask_after_generation; socketpair_reads_tx_before_rx_writers_and_size; timer_captures_ticks_then_deadline; writer_generation_is_zero"
++Verification Properties "always_uses_existing_poll_policy; fused_poll_steps; fused_generation_steps; fused_ready_steps; completed_action_yields_the_same_value; epoll_fold_short_circuits_only_callback_body; fold_boundary_carries_original_owner_and_callback; generation_rereads_kind; pipe_reader_reads_writers_before_size; poll_observes_kind_first; ready_uses_existing_mask_policy; report_reads_initial_mask_before_object; report_rereads_mask_after_generation; socketpair_reads_tx_before_rx_writers_and_size; timer_captures_ticks_then_deadline; writer_generation_is_zero"
+   Invariants ""
+--- a/kernel_ready.exp
++++ b/kernel_ready.exp
+@@ -47 +47,13 @@
+ Proof. reflexivity. Qed.
++
++Theorem fused_poll_steps : forall O T P H S E A (ops : @operations O T P H S E) object next,
++  advance ops (@Poll O T P H S E A object next) = (reference_advance ops (reference_advance ops (@Poll O T P H S E A object next))).
++Proof. reflexivity. Qed.
++
++Theorem fused_generation_steps : forall O T P H S E A (ops : @operations O T P H S E) object next,
++  advance ops (@Generation O T P H S E A object next) = (reference_advance ops (reference_advance ops (@Generation O T P H S E A object next))).
++Proof. reflexivity. Qed.
++
++Theorem fused_ready_steps : forall O T P H S E A (ops : @operations O T P H S E) object mask next,
++  advance ops (@Ready O T P H S E A object mask next) = (reference_advance ops (reference_advance ops (reference_advance ops (@Ready O T P H S E A object mask next)))).
++Proof. reflexivity. Qed.
