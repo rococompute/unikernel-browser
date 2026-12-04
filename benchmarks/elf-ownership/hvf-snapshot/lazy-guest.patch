@@ -1,0 +1,136 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -30,6 +30,7 @@
+ };
+
+ struct snap_root {
++    unsigned view, views;
+     struct snap_root *next;
+     uintptr_t root;
+     struct snap_batch *holds;
+@@ -249,11 +250,18 @@
+     return *band ? &(*band)[n % 512] : NULL;
+ }
+
++#define HOST_PAGE (1ULL << 57)
++static uintptr_t materialize_host_page(uintptr_t, uintptr_t, uintptr_t *);
+ static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page, uintptr_t *record);
+
+ value browser_low_snapshot(value root, value address)
+ {
+     uintptr_t *slot = low_slot(Long_val(root), Long_val(address), 0);
++    if (slot && ((*slot & 3) == 2)) {
++        uintptr_t frame = materialize_host_page(Long_val(root), Long_val(address), slot);
++        if (!frame) caml_raise_constant(*caml_named_value("lx_fault"));
++        return Val_long(frame);
++    }
+     if (slot && (*slot & 1)) {
+         uintptr_t frame = materialize_disk_page(Long_val(root), Long_val(address), slot);
+         if (!frame) caml_raise_constant(*caml_named_value("lx_fault"));
+@@ -319,12 +327,50 @@
+     return r->holds;
+ }
+
++static unsigned view_holds[8];
++static uint64_t lazy_req(unsigned op,unsigned id,uintptr_t page,uintptr_t frame) {
++    struct { uint64_t op,id,base,len,off,frame,result,ns; } req =
++        {op,id,lx_lo,lx_hi-lx_lo,page-lx_lo,frame,0,0};
++    hvt_do_hypercall(12,&req);
++    return req.result;
++}
++static void hold_view(struct snap_root *r,unsigned id) {
++    unsigned bit=1U<<(id-1);
++    if (!(r->views & bit)) { r->views |= bit; ++view_holds[id-1]; }
++}
++static unsigned capture_view(struct snap_root *r) {
++    if (!r->view) {
++        const struct hvt_boot_info *boot=(const void *)HVT_AARCH64_BOOT_INFO;
++        unsigned id=(boot->host_features & (1U<<30)) ? lazy_req(1,0,lx_lo,0) : 0;
++        r->view=id?id:9;
++        if(id) hold_view(r,id);
++    }
++    return r->view<=8?r->view:0;
++}
++static uintptr_t materialize_host_page(uintptr_t root,uintptr_t page,uintptr_t *record) {
++    static uintptr_t scratch;
++    if (!scratch) scratch=claim_frame_chunk();
++    struct snap_batch *holds=snap_hold_space(root);
++    if (!scratch || !holds || !lazy_req(4,*record>>2,page,scratch)) return 0;
++    const uint64_t *bytes=(const uint64_t *)scratch;
++    struct snap_page *p=snap_intern(bytes,snap_sample(bytes));
++    if (!p) return 0;
++    ++p->refs;
++    holds->pages[holds->count++]=p;
++    uintptr_t frame=snap_address(p);
++    *record=frame;
++    uint64_t *slot=pgt_slot((uint64_t *)root,page,0);
++    if (slot && (*slot & HOST_PAGE)) *slot=(*slot & ~(PG_ADDR_MASK|HOST_PAGE|3)) | frame | PG_PAGE;
++    return frame;
++}
+ static void browser_drop_snapshot(uintptr_t root)
+ {
+     struct snap_root **entry = &snap_roots;
+     while (*entry && (*entry)->root != root) entry = &(*entry)->next;
+     if (!*entry) return;
+     struct snap_root *r = *entry;
++    for(unsigned i=0;i<8;i++) if((r->views & (1U<<i)) && !--view_holds[i])
++        lazy_req(3,i+1,lx_lo,0);
+     *entry = r->next;
+     while (r->holds) {
+         struct snap_batch *b = r->holds;
+@@ -669,6 +715,10 @@
+     if ((ec != 0x20 && ec != 0x24) || (ctx->esr & 63) != 7) return 0;
+     uintptr_t page = ctx->far & ~(uintptr_t)4095;
+     uintptr_t *record = low_slot(root, page, 0);
++    if(record && (*record & 3)==2) {
++        uint64_t *slot=pgt_slot((uint64_t *)root,page,0);
++        return slot && (*slot & HOST_PAGE) && !(*slot & 3) && materialize_host_page(root,page,record);
++    }
+     if (!record || !(*record & 1)) return 0;
+     uint64_t *slot = pgt_slot((uint64_t *)root, page, 0);
+     if (!slot || !(*slot & FILE_PAGE) || (*slot & 3)) return 0;
+@@ -689,9 +739,18 @@
+     if (page >= lx_lo && page < lx_hi) {
+         record = low_slot(Long_val(child), page, 1);
+         if (!record) return Val_long(-1);
+-        if (*record) return Val_long((*record & 1) ? 1 : *record);
++        if (*record) return Val_long((*record & 3) ? 1 : *record);
+     }
+     uint64_t *src = pgt_slot((uint64_t *)Long_val(parent), page, 1);
++    if(record && src && (*src & HOST_PAGE)) {
++        uintptr_t *old=low_slot(Long_val(parent),page,0);
++        uint64_t *dst=pgt_slot((uint64_t *)Long_val(child),page,1);
++        if(!dst || !old || (*old & 3)!=2) return Val_long(-1);
++        struct snap_root *r=snap_root_for(Long_val(child),0);
++        hold_view(r,*old>>2);
++        *record=*old; *dst=*src; ++r->low_count;
++        return Val_long(1);
++    }
+     if (record && src && (*src & FILE_PAGE)) {
+         uintptr_t *old = low_slot(Long_val(parent), page, 0);
+         uint64_t *dst = pgt_slot((uint64_t *)Long_val(child), page, 1);
+@@ -714,7 +773,7 @@
+     if (!deferred && record && (*src & PG_RO)) prior = browser_low_snapshot(parent, address);
+     else if (record && (*src & PG_RO)) {
+         uintptr_t *old = low_slot(Long_val(parent), page, 0);
+-        prior = Val_long(old && !(*old & 1) ? *old : 0);
++        prior = Val_long(old && !(*old & 3) ? *old : 0);
+     }
+     if (deferred && (phys < lx_lo || phys >= frame_end || (*src & (7UL << 2)) != PG_NORMAL))
+         return Val_long(-1);
+@@ -760,6 +819,15 @@
+         is_zero = 0;
+         if (!hash) {
+             is_zero = snapshot_is_zero(data);
++        }
++    }
++    if (!is_zero && !p && record && phys==page && (*src & (7UL<<2))==PG_NORMAL) {
++        struct snap_root *r=snap_root_for(Long_val(child),0);
++        unsigned id=capture_view(r);
++        if(id) {
++            *record=(id<<2)|2; *dst=(*src & ~(PG_ADDR_MASK|3)) | PG_RO | HOST_PAGE;
++            ++r->low_count;
++            return Val_long(1);
+         }
+     }
+     uintptr_t frame;

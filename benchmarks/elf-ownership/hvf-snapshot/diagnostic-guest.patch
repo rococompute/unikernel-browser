@@ -1,0 +1,71 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -30,6 +30,8 @@
+ };
+
+ struct snap_root {
++    unsigned diag_id,diag_seen,diag_count;
++    struct {uintptr_t source,frame;} diag_samples[128];
+     struct snap_root *next;
+     uintptr_t root;
+     struct snap_batch *holds;
+@@ -319,12 +321,51 @@
+     return r->holds;
+ }
+
++
++struct fork_diag_req { uint64_t op,id,base,len,offset,frame,result,ns; };
++static uint64_t fork_diag_totals[10];
++value fork_diag_stat(value i) {return Val_long(fork_diag_totals[Long_val(i)]);}
++static uint64_t fork_diag_request(uint64_t op,uint64_t id,uintptr_t source,uintptr_t frame) {
++    struct fork_diag_req r={.op=op,.id=id,.base=lx_lo,.len=lx_hi-lx_lo,
++        .offset=source>=lx_lo?source-lx_lo:0,.frame=frame};
++    hvt_do_hypercall(12,&r);
++    if(op==1) fork_diag_totals[6]+=r.ns;
++    if(op==3) fork_diag_totals[7]+=r.ns;
++    return r.result;
++}
++static void fork_diag_sample(uintptr_t child,uintptr_t page,uintptr_t frame) {
++    const struct hvt_boot_info *boot=(const void *)HVT_AARCH64_BOOT_INFO;
++    if(!(boot->host_features & (1U<<30))) return;
++    struct snap_root *r=snap_root_for(child,0);
++    if(!r) return;
++    if(!r->diag_seen) {
++        r->diag_id=fork_diag_request(1,0,0,0);
++        fork_diag_totals[r->diag_id?0:1]++;
++        if(r->diag_id) {
++            ++fork_diag_totals[8];
++            if(fork_diag_totals[8]>fork_diag_totals[9]) fork_diag_totals[9]=fork_diag_totals[8];
++        }
++    }
++    unsigned seq=r->diag_seen++;
++    if(r->diag_id && seq%64==((seq/64*37+13)%64) && r->diag_count<128) {
++        unsigned n=r->diag_count++;r->diag_samples[n].source=page;r->diag_samples[n].frame=frame;
++    }
++}
++static void fork_diag_finish(struct snap_root *r) {
++    if(!r->diag_id) return;
++    for(unsigned i=0;i<r->diag_count;i++) {
++        uint64_t result=fork_diag_request(2,r->diag_id,r->diag_samples[i].source,r->diag_samples[i].frame);
++        fork_diag_totals[result==1?2:result==2?3:4]++;
++    }
++    if(fork_diag_request(3,r->diag_id,0,0)) { ++fork_diag_totals[5];--fork_diag_totals[8]; }
++}
+ static void browser_drop_snapshot(uintptr_t root)
+ {
+     struct snap_root **entry = &snap_roots;
+     while (*entry && (*entry)->root != root) entry = &(*entry)->next;
+     if (!*entry) return;
+     struct snap_root *r = *entry;
++    fork_diag_finish(r);
+     *entry = r->next;
+     while (r->holds) {
+         struct snap_batch *b = r->holds;
+@@ -779,6 +820,7 @@
+         ++p->refs;
+         batch->pages[batch->count++] = p;
+         frame = snap_address(p);
++        if (record && phys==page) fork_diag_sample(Long_val(child),page,frame);
+     }
+     if (record) {
+         *record = frame;

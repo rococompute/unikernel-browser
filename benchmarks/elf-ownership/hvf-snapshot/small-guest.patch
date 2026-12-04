@@ -1,0 +1,56 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -30,7 +30,7 @@
+ };
+
+ struct snap_root {
+-    unsigned view, views;
++    unsigned view, views; uintptr_t view_base;
+     struct snap_root *next;
+     uintptr_t root;
+     struct snap_batch *holds;
+@@ -328,9 +328,11 @@
+ }
+
+ static unsigned view_holds[8];
++static uintptr_t view_base[8];
++#define VIEW_SIZE (64UL<<20)
+ static uint64_t lazy_req(unsigned op,unsigned id,uintptr_t page,uintptr_t frame) {
+     struct { uint64_t op,id,base,len,off,frame,result,ns; } req =
+-        {op,id,lx_lo,lx_hi-lx_lo,page-lx_lo,frame,0,0};
++        {op,id,page,VIEW_SIZE,id?page-view_base[id-1]:0,frame,0,0};
+     hvt_do_hypercall(12,&req);
+     return req.result;
+ }
+@@ -338,14 +340,17 @@
+     unsigned bit=1U<<(id-1);
+     if (!(r->views & bit)) { r->views |= bit; ++view_holds[id-1]; }
+ }
+-static unsigned capture_view(struct snap_root *r) {
++static unsigned capture_view(struct snap_root *r,uintptr_t page) {
+     if (!r->view) {
+         const struct hvt_boot_info *boot=(const void *)HVT_AARCH64_BOOT_INFO;
+-        unsigned id=(boot->host_features & (1U<<30)) ? lazy_req(1,0,lx_lo,0) : 0;
++        uintptr_t base=page & ~(VIEW_SIZE-1);
++        if(base<lx_lo || base+VIEW_SIZE>lx_hi) return 0;
++        r->view_base=base;
++        unsigned id=(boot->host_features & (1U<<30)) ? lazy_req(1,0,base,0) : 0;
+         r->view=id?id:9;
+-        if(id) hold_view(r,id);
+-    }
+-    return r->view<=8?r->view:0;
++        if(id) { view_base[id-1]=base;hold_view(r,id); }
++    }
++    return r->view<=8 && page-r->view_base<VIEW_SIZE?r->view:0;
+ }
+ static uintptr_t materialize_host_page(uintptr_t root,uintptr_t page,uintptr_t *record) {
+     static uintptr_t scratch;
+@@ -823,7 +828,7 @@
+     }
+     if (!is_zero && !p && record && phys==page && (*src & (7UL<<2))==PG_NORMAL) {
+         struct snap_root *r=snap_root_for(Long_val(child),0);
+-        unsigned id=capture_view(r);
++        unsigned id=capture_view(r,page);
+         if(id) {
+             *record=(id<<2)|2; *dst=(*src & ~(PG_ADDR_MASK|3)) | PG_RO | HOST_PAGE;
+             ++r->low_count;
