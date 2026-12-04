@@ -613,3 +613,11 @@ The direct-readiness experimental guest and Apple Container each launched Chromi
 | Apple, pthread stack cache disabled | 212.80 / 705.17 | 212.92 / 705.05 |
 
 Setting `GLIBC_TUNABLES=glibc.pthread.stack_cache_size=0` moved Solo5 time and memory in opposite directions across repeats. It did not consistently recover either resource on this workload. All 128 launches passed. [Individual launch times and VM peaks](pthread-stack-cache.csv)
+
+### Routing unrelated calls past the Unix socket handlers
+
+A Soma prototype forwards syscall numbers below 57 and from 67 through 197 directly to the existing kernel handler once they have passed namespace dispatch and argument validation. The packet and pathname socket handlers delegate every syscall in these ranges. The four runtime and executable probes passed. [Prototype change](inner-socket-routing.patch) and [direct clock syscall measurements](inner-socket-clock.csv).
+
+On the shipping guest, median headless startup changed from 366.40 to 364.20 ms and verified frame time from 365.50 to 387.70 ms. Preloaded Apple measured 321.80 and 314.60 ms. Peak VM footprints for the control and candidate were 568.6 and 567.9 MiB headless and 629.6 and 624.6 MiB headful. All 72 launches passed, with nine timings and three separate peak measurements per cell. [Fresh-VM trials](../inner-socket-routing.csv)
+
+On the persistent experimental guest, the mean over launches 2–16 changed from 343.08 to 337.87 ms in the first pair and 340.05 to 338.62 ms in the second. Candidate peaks were 801.80 and 796.63 MiB versus 789.08 and 792.52 MiB for their controls. Apple averaged 218.02 and 217.34 ms at 705.41 and 704.91 MiB. Each of the 96 launches verified the calculator output and exit. The mixed startup and footprint results do not justify adding the extra routing condition to the release. [Repeated-launch trials](inner-socket-persistent.csv)

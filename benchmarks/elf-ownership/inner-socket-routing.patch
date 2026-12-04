@@ -1,0 +1,14 @@
+--- a/soma/browser_syscall.soma
++++ b/soma/browser_syscall.soma
+@@ -62,8 +62,10 @@
+   endpoints <- Native.New_reference (@nil socket) ;;
+   unix <- stream_handler endpoints ;;
+   thread_fn <- get (borrow thread _) tt ;; call <- get (borrow word result) tt ;;
+-  packet <- get packets tt ;; reg <- get regs tt ;; clone <- get allowed_clone tt ;;
++  kernel <- get kernel tt ;; packet <- get packets tt ;; reg <- get regs tt ;; clone <- get allowed_clone tt ;;
+   inner <- Native.New_callback2 (fun _ th nr => if rejected nr (reg th) clone then Native.Promise_return (PrimInt63.sub 0 22)
++    else if PrimInt63.ltb nr 57 || (PrimInt63.ltb 66 nr && PrimInt63.ltb nr 198) then
++      Native.tail_invoke (fun _ => kernel th nr)
+     else Native.tail_invoke (fun _ => packet (fun t n => call (thread_fn unix t) n) th nr)) ;;
+   data <- get data_calls tt ;; namespaces <- get namespace_calls tt ;;
+   let dispatch := data (namespaces (fun t n => call (thread_fn inner t) n)) in
