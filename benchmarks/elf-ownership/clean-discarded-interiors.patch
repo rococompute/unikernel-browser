@@ -1,0 +1,35 @@
+--- a/lx/kernel.ml
++++ b/lx/kernel.ml
+@@ -7,13 +7,17 @@
+ let discard_free_interiors () =
+   let started = Mirage_mtime.elapsed_ns () in
+   let released = ref 0 and ranges = ref 0 in
+-  List.iter (fun (r : Mem.range) ->
+-    let lo = (r.start + 16383) land (-16384) in
+-    let hi = (r.start + r.len) land (-16384) in
++  let split r =
++    let first = r.Mem.start and stop = r.Mem.start + r.Mem.len in
++    let lo = (first + 16383) land (-16384) and hi = stop land (-16384) in
+     if r.dirty && hi - lo >= 262144 && discard_free_pages lo (hi - lo) then begin
+-      released := !released + hi - lo;
+-      incr ranges
+-    end) !(Mem.free);
++      released := !released + hi - lo; incr ranges;
++      let tail = if hi = stop then [] else [{Mem.start=hi; len=stop-hi; dirty=true}] in
++      let middle = {Mem.start=lo; len=hi-lo; dirty=false} :: tail in
++      if first = lo then middle else {Mem.start=first; len=lo-first; dirty=true} :: middle
++    end else [r]
++  in
++  Mem.free := Allocator_policy.merge0 (List.concat_map split !(Mem.free));
+   Printf.printf "DISCARD %d %d %d %Ld\n%!" !completed_init_waits !ranges !released
+     (Int64.sub (Mirage_mtime.elapsed_ns ()) started)
+ 
+@@ -24,7 +28,7 @@
+     Lwt.map (fun result ->
+       if result > 0 then begin
+         incr completed_init_waits;
+-        if !completed_init_waits mod 16 = 0 then discard_free_interiors ()
++        discard_free_interiors ()
+       end;
+       result) (before_idle_reclaim th nr)
+   else before_idle_reclaim th nr
