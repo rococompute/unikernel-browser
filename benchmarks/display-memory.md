@@ -1,5 +1,21 @@
 # Chromium time and memory on Apple M4 Pro
 
+## December 4 release remeasurement
+
+The M4 Pro ran the same arm64 ungoogled Chromium 156.0.8078.79 binary on the Soma-based Kykeon release and on Linux in Apple Container. Each trial used a fresh VM, one vCPU, 4 GiB of configured RAM and a new browser profile. The local JavaScript fixture had to return 42 and exit successfully. The headful fixture had to display both digits on Xvfb and pass pixel readback.
+
+| Platform | JavaScript to exit (ms) | Peak VM footprint (MiB) | Startup to verified screenshot (ms) | Peak VM footprint (MiB) |
+|---|---:|---:|---:|---:|
+| Kykeon / Solo5 | 396.15 | 569.7 | 392.20 | 613.9 |
+| Apple Container, fresh | 812.35 | 672.9 | 760.85 | 686.4 |
+| Apple Container, preloaded | 359.55 | 962.7 | 359.40 | 990.1 |
+
+The medians cover 12 timings and three separate macOS VM-process peak physical footprint measurements per workload and platform. All 90 launches passed. The fresh Apple VM used the cached local image. The preloaded VM additionally read the browser and libraries, plus Xvfb and its keyboard data for the screenshot, before starting the guest timer. Host filesystem caches were available to all three configurations. The browser image SHA-256 was `a070185fecf1bc76ff422537c5bddaee5357ac8658bd3fbf39076243804b92ec`.
+
+Measured from the host, including VM startup, optional preloading and teardown, JavaScript took 667.05 ms on Solo5, 1,624.25 ms on fresh Apple and 1,714.25 ms on preloaded Apple. For the screenshot the complete commands took 661.55, 1,594.65 and 1,726.30 ms respectively. All 72 launches passed, with all six platform orders run twice per workload.
+
+A separate paired test limited glibc to one malloc arena in the guest. Across ten timings per configuration, JavaScript startup moved from 398.30 to 396.95 ms and screenshot startup from 382.85 to 379.15 ms. In three footprint measurements per configuration the screenshot peak rose from 612.4 to 638.8 MiB. The release keeps the default allocator settings. [Individual timing and footprint measurements](soma-guest-platform-repeat.csv).
+
 ## Current Soma guest and the private library backing experiment
 
 The December 4 repeat used the same ungoogled Chromium 156.0.8078.79 arm64 binary in all four configurations on an M4 Pro. Each trial started a new one-vCPU, 4 GiB VM and a new browser profile. The release kernel was built from browser `89eeae5` and Kykeon `22cf224`. The HVF experiment at `c5de9d0` used its matching tender and aligned read-only archive. It can back large, suitably aligned guest reads directly with private host file mappings. The experiment passed the private mapping/write-isolation tests, runtime and exec tests in both archive modes, and the browser compatibility suite.
