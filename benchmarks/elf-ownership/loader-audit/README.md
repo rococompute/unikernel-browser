@@ -67,3 +67,23 @@ For GIO, the medians below are in microseconds. The first group uses the first m
 | Apple | Repeated | Every page | 0.79 | 31.33 | 15.65 |
 
 The read loop cost Kykeon under 3 microseconds even on the first mapping. Apple deferred work until access and also incurred a higher unmap cost after touching pages. Including all three operations, eagerly touching each page narrowed the gap while leaving Kykeon slower for this file. [Probe](fixed-map.c) and [individual timings](fixed-map.csv).
+
+## Startup on the shipping Soma guest
+
+Six fresh VMs per platform and workload ran all six platform orders on the Apple M4 Pro. Each VM had one vCPU and a 4 GiB ceiling. The headless timer covers launching Chromium through DOM output and exit, with a check for the calculator result of 42. The headful timer ends at the Xvfb frame. Neither timer includes VM boot or the explicit Apple preload. Peak physical footprint covers the VM process lifetime, including preload. File caches on the Mac were allowed to remain warm.
+
+| Platform | Headless median ms | Headless peak MiB | Headful median ms | Headful peak MiB |
+|---|---:|---:|---:|---:|
+| Shipping Kykeon | 367.3 | 568.1 | 366.1 | 626.8 |
+| Apple Container, fresh guest file cache | 732.7 | 672.0 | 707.4 | 687.1 |
+| Apple Container, preloaded guest files | 337.4 | 961.9 | 333.3 | 990.3 |
+
+Each footprint entry is the median of the six VM lifetime peaks. These are first launches in each VM. [Individual shipping measurements](shipping-startup.csv)
+
+## Reserving an untouched free list
+
+A Soma candidate returns the original list when it is ordered and every interval lies outside the reservation. Its general equivalence lemma proves the same result as cutting the list. Across twelve fresh VMs per workload and implementation, headless median startup went from 416.9 to 419.5 ms and headful from 389.5 to 382.3 ms. Four additional instrumented trials per configuration found the same median number of calls returning a physically identical nonempty list before and after. The headless median time spent in the reservation function was under 2 ms in both. The release retains its existing policy. [Policy and proof](reserve-fast.patch), [browser measurements](reserve-fresh.csv), [instrumented trials](reserve-meter.csv).
+
+## Deferring ELF archive copying on the host
+
+A diagnostic tender protected the aligned interior of eligible private ELF copies. It materialized each 16 KiB page on a guest CPU fault or a checked host buffer access. Six fresh VMs per mode and workload compared ordinary guest copying, eager host copying and deferred host copying with the same ownership guest image. All 36 launches passed. Headless left 1,755 of 8,888 registered pages pending at exit, and headful left a median of 3,671 of 10,694. Despite the unused pages, deferred copying raised median headless startup from 369.0 to 380.2 ms and peak physical footprint from 568.7 to 653.5 MiB. Headful moved from 367.8 to 384.2 ms and from 608.2 to 658.8 MiB. The diagnostic used offline fixtures. Direct host access through the network ring was outside the test. [Per-trial timings, footprints and fault counts](elf-demand.csv).

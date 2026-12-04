@@ -1,0 +1,17 @@
+workload,mode,trial,browser_ms,vm_peak_footprint_mib,calls,aliases,ns,allocated_bytes
+headless,before-meter,0,1197.2,,1977,716,1651630,2161352
+headless,after-meter,0,373.8,,1980,716,1886991,2246784
+headless,after-meter,1,374.0,,1980,716,1884186,2246440
+headless,before-meter,1,374.7,,1981,716,1843026,2209264
+headless,after-meter,2,389.1,,1986,716,1902316,2277480
+headless,before-meter,2,380.6,,1980,716,1842475,2178432
+headless,before-meter,3,377.3,,1980,716,1838549,2178176
+headless,after-meter,3,387.1,,1976,716,1890294,2229400
+headful,before-meter,0,350.0,,2306,810,2659107,4241584
+headful,after-meter,0,513.8,,2363,810,2878556,4072920
+headful,after-meter,1,560.2,,2366,810,2832341,4057888
+headful,before-meter,1,561.7,,2364,810,2652068,4294280
+headful,after-meter,2,553.5,,2368,810,2828392,4074408
+headful,before-meter,2,362.7,,2308,810,2658809,4260168
+headful,before-meter,3,363.1,,2305,810,2574623,4240536
+headful,after-meter,3,550.5,,2365,810,3174462,4072616

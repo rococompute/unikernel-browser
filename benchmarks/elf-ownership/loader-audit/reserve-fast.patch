@@ -1,0 +1,75 @@
+--- a/allocator.soma
++++ b/allocator.soma
+@@ -95,4 +95,9 @@
+   le (add addr size) (round_up (add addr size)) &&
+   within lo hi (round_down addr) (round_up (add addr size)).
++Definition outside lo hi r := le (ending r) lo || le hi (start r).
++Definition ordered xs :=
++  match xs with [] => true | r::rest => increasing_after r rest end.
++Definition reservation_cut lo hi xs :=
++  if forallb (outside lo hi) xs && ordered xs then (xs, []) else cut lo hi xs.
+ Definition reserve_at lo hi addr size xs :=
+   let stop := round_up (add addr size) in
+@@ -100,5 +105,5 @@
+   let addr := round_down addr in
+   if valid then
+-    let '(out, taken) := cut addr stop xs in Some (out, zero_plan taken)
++    let '(out, taken) := reservation_cut addr stop xs in Some (out, zero_plan taken)
+   else None.
+
+@@ -131,5 +136,5 @@
+
+ (** Compiler-enforced proof obligations; trace requirements remain separate. *)
+-Verification Properties "coalescing_preserves_memory_class; cut_keeps_ranges_sorted; native_zero_has_dirty_source; nonpositive_release_unchanged; outside_reservation_rejected; reserve_only_zeroes_dirty; rounding_overflow_rejected; wrapped_reservation_rejected; zero_plan_only_dirty"
++Verification Properties "reservation_cut_equivalent; coalescing_preserves_memory_class; cut_keeps_ranges_sorted; native_zero_has_dirty_source; nonpositive_release_unchanged; outside_reservation_rejected; reserve_only_zeroes_dirty; rounding_overflow_rejected; wrapped_reservation_rejected; zero_plan_only_dirty"
+   Invariants "invalid_reservation_has_no_plan; reservation_arithmetic_monotone; reservation_checks_request; reservation_inside_bounds; reservation_nonnegative_size; reservation_signed_bounds"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec".
+--- a/allocator.exp
++++ b/allocator.exp
+@@ -1,2 +1,25 @@
++
++Lemma untouched_fold : forall lo hi xs acc taken,
++  forallb (outside lo hi) xs = true ->
++  fold_left (cut_one lo hi) xs (acc,taken) = (rev_append xs acc,taken).
++Proof.
++  intros lo hi xs; induction xs as [|r rest IH]; intros acc taken H; simpl in *.
++  - reflexivity.
++  - apply Bool.andb_true_iff in H as [Hr Hrest].
++    unfold outside in Hr. unfold cut_one at 1. rewrite Hr.
++    apply IH. exact Hrest.
++Qed.
++
++Theorem reservation_cut_equivalent : forall lo hi xs,
++  reservation_cut lo hi xs = cut lo hi xs.
++Proof.
++  intros lo hi xs. unfold reservation_cut.
++  destruct (forallb (outside lo hi) xs && ordered xs) eqn:H; [|reflexivity].
++  apply Bool.andb_true_iff in H as [Hout Horder].
++  unfold cut. rewrite untouched_fold by exact Hout. unfold order_remnants.
++  repeat rewrite rev_append_rev. repeat rewrite app_nil_r.
++  rewrite rev_involutive. destruct xs; [reflexivity|].
++  simpl in Horder. rewrite Horder. reflexivity.
++Qed.
+ (** These are general policy properties, not finite test expectations.
+     Native integer primitives and their specified laws remain trusted. *)
+@@ -13,5 +36,5 @@
+   Forall (fun r => dirty r = true) zeros.
+ Proof.
+-  intros lo hi addr size xs out zeros H. unfold reserve_at in H.
++  intros lo hi addr size xs out zeros H. unfold reserve_at in H; rewrite reservation_cut_equivalent in H.
+   destruct (reservation_valid lo hi addr size); [|discriminate].
+   destruct (cut (round_down addr) (round_up (add addr size)) xs) as [remaining taken].
+@@ -97,5 +120,5 @@
+ Proof.
+   intros lo hi addr size xs out zeros piece Reserved Member.
+-  unfold reserve_at in Reserved.
++  unfold reserve_at in Reserved; rewrite reservation_cut_equivalent in Reserved.
+   destruct (reservation_valid lo hi addr size); [|discriminate].
+   unfold cut in Reserved.
+@@ -118,5 +141,5 @@
+   reservation_valid lo hi addr size = true.
+ Proof.
+-  intros lo hi addr size xs out zeros H. unfold reserve_at in H.
++  intros lo hi addr size xs out zeros H. unfold reserve_at in H; rewrite reservation_cut_equivalent in H.
+   destruct (reservation_valid lo hi addr size); [reflexivity|discriminate].
+ Qed.
