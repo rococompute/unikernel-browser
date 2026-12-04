@@ -17,6 +17,12 @@ The three-way batch cycled through every launch order, collecting 24 timings and
 
 An independent two-way batch at the same sample sizes measured 362.4 versus 329.1 ms for headless JavaScript and 370.0 versus 320.7 ms for the screenshot (Solo5 versus preloaded Apple). The corresponding footprints were 532.2 versus 960.2 MiB and 617.7 versus 989.6 MiB. All 300 launches passed. The CSV identifies the three-way batch as `cache` and the two-way batch as `repeat`. [Raw measurements](soma-dec4-startup.csv).
 
+### Private-page snapshot and copy-loop experiment
+
+Three instrumented launches per workload measured time inside the guest fork routines up to the JavaScript result or verified frame. Summed within each launch, the median time preserving private pages was 27.7 ms for JavaScript and 21.7 ms for the screenshot. The address-space copy routine took 2.7 and 2.2 ms, respectively. These measurements cover guest work inside fork. They do not establish how much of the difference from Linux comes from fork.
+
+An experimental 128-byte AArch64 copy loop passed byte-for-byte checks at 23 sizes with all 32 tested source and destination offsets. In 12 interleaved startup timings per case it shortened JavaScript by 3.7 ms and the screenshot by 6.7 ms against the release’s 64-byte loop. In the independent 24-timing comparison, JavaScript improved by 2.2 ms, but screenshot startup rose from 370.0 to 385.5 ms. Screenshot peak footprints were 624.2 MiB for the release and 628.7 MiB for the experiment across six separate footprint trials. The release retains the 64-byte copy loop. All 252 browser launches passed. [Copy-loop trials](soma-bulk-copy.csv).
+
 ## Nonblocking epoll on the Soma guest
 
 At `15ce0ab`, a zero-timeout epoll wait removes closed watches and collects readiness immediately. Previously it also built a list of watched objects and consulted their timer deadlines even though the call would return immediately. Blocking waits still use the earliest timer deadline.
