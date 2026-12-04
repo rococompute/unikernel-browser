@@ -156,3 +156,20 @@ A placement experiment remembered the last selected address for allocations of a
 A native prototype inserted the newly freed range and merged its adjacent neighbors while reusing the rest of the existing list. It assumes the input is already coalesced. A diagnostic compared its entire output list with the reference on every release in sixteen successive browser launches and seven shared-file tests. In a separate six-VM timing batch, launch 16 took 362.93 ms versus 365.13 ms on the combined kernel and 211.93 ms on Apple. Lifetime peaks were 884.20, 882.09 and 720.79 MiB. [Individual observations under `neighbor`](browser-runs.csv).
 
 The checked Soma variant `--reuse-merge` scans for adjacent ranges and reuses the existing suffix when it stays unchanged. Its proof establishes equality to the original coalescing function for every input list, including unnormalized lists. To build it on the same guest, use `python3 benchmarks/elf-ownership/build-experiment.py --best-fit --reuse-merge --shared-lookup --shared-lifetime`. [Allocator change and proof](reuse-merge.patch).
+
+Launch 16 on the checked suffix-reuse kernel took 365.52 ms and peaked at 882.42 MiB. Its combined control took 365.57 ms and peaked at 875.71 MiB. Apple took 211.83 ms and peaked at 720.64 MiB. Six VMs per platform ran all 16 launches and the seven lifetime checks also passed on the checked variant. [Per-launch results under `persistent`](browser-runs.csv).
+
+#### Kernel and application time on repeated launches
+
+Three fresh VMs per platform ran the same 16-launch DOM fixture on one vCPU. The Solo5 diagnostic interrupted the vCPU approximately every 0.5 ms and read the saved PSTATE exception level. For each browser launch we multiplied its exec-to-exit time by the observed EL0 and EL1 sample fractions. Linux recorded changes in whole-VM user, system (including IRQ), and idle (including I/O wait) ticks around each launch from `/proc/stat`. The guest clock tick was 10 ms. Each entry below averages launches 2–16 within one VM, reducing Linux tick rounding effects.
+
+| Platform and VM | Wall time (ms) | EL0 estimate or Linux user (ms) | EL1 estimate or Linux system (ms) | Linux idle (ms) |
+|---|---:|---:|---:|---:|
+| Solo5 1 | 376.9 | 141.0 | 235.9 | — |
+| Solo5 2 | 362.0 | 137.4 | 224.6 | — |
+| Solo5 3 | 362.5 | 140.3 | 222.1 | — |
+| Apple 1 | 213.4 | 130.7 | 63.3 | 16.7 |
+| Apple 2 | 211.6 | 129.3 | 62.7 | 18.0 |
+| Apple 3 | 210.5 | 127.3 | 63.3 | 17.3 |
+
+The user-mode estimates are close across platforms. Most of the observed gap lies on the kernel side. Solo5’s estimate apportions elapsed time from interrupt samples and can include idle time, host delays and sampling overhead. Linux reports accounted CPU time across its VM. The two columns therefore help locate the difference but do not directly measure an exact excess kernel CPU cost. [Samples and tick deltas for all 96 launches](cpu-modes.csv).
