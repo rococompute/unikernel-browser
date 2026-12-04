@@ -1,0 +1,115 @@
+--- a/include/hvt_abi.h
++++ b/include/hvt_abi.h
+@@ -213,4 +213,7 @@
+ /* block_view_handle identifies the attachment offering immutable extents. */
+ #define HVT_FEATURE_BLOCK_EXTENTS (1U << 5)
++
++/* Experimental discard of aligned free guest RAM; takes hvt_hc_user_memory_zero. */
++#define HVT_FEATURE_USER_MEMORY_DISCARD (1U << 6)
+ #define HVT_BLOCK_EXTENT_SIZE 65536u
+
+@@ -266,4 +269,5 @@
+     HVT_HYPERCALL_USER_MEMORY_ZERO,
+     HVT_HYPERCALL_BLOCK_EXTENT,
++    HVT_HYPERCALL_USER_MEMORY_DISCARD,
+     HVT_HYPERCALL_MAX
+ };
+--- a/tenders/hvt/hvt_hvf.h
++++ b/tenders/hvt/hvt_hvf.h
+@@ -30,4 +30,5 @@
+
+ struct hvt_b {
++    uint8_t *ram_flags;
+     size_t ipa_granule;
+     uint64_t block_view_handle, block_view_gpa, block_view_size;
+--- a/tenders/hvt/hvt_hvf.c
++++ b/tenders/hvt/hvt_hvf.c
+@@ -108,4 +108,8 @@
+     /* Default every non-code page, including BSS/TLS/heap/stack, to NX.
+      * The ELF loader grants execution only to validated executable LOADs. */
++    size_t pages = mem_size / hvb->ipa_granule;
++    hvb->ram_flags = malloc(pages);
++    if (!hvb->ram_flags) err(1,"guest permission table");
++    memset(hvb->ram_flags, HV_MEMORY_READ | HV_MEMORY_WRITE, pages);
+     ret = hv_vm_map(hvt->mem, 0, mem_size,
+                     HV_MEMORY_READ | HV_MEMORY_WRITE);
+@@ -179,4 +183,5 @@
+     }
+
++    memset(hvt->b->ram_flags + addr_start / granule, flags, size / granule);
+     return 0;
+ }
+--- a/tenders/hvt/hvt_core.c
++++ b/tenders/hvt/hvt_core.c
+@@ -336,6 +336,54 @@
+
+ #if defined(__APPLE__) && defined(MADV_ZERO)
++#include "hvt_hvf.h"
++
++/* Remap only a uniform interior of an attached user-memory span. The vCPU is
++ * stopped for this hypercall. Reinstall precisely the existing guest permissions. */
++static int discard_backing_pages(struct hvt *hvt, uint8_t *dest, size_t size)
++{
++    size_t granule = hvt->b->ipa_granule;
++    uint64_t ipa = dest - (uint8_t *)hvt->mem;
++    if (size < 256 * 1024 || ((ipa | size) & (granule - 1)) ||
++        ipa >= hvt->guest_mem_size || size > hvt->guest_mem_size - ipa)
++        return 0;
++    uint8_t *perms = hvt->b->ram_flags + ipa / granule;
++    for (size_t i = 1; i < size / granule; i++)
++        if (perms[i] != perms[0])
++            return 0;
++    if (hv_vm_unmap(ipa, size) != HV_SUCCESS)
++        return 0;
++    void *result = mmap(dest, size, PROT_READ | PROT_WRITE,
++                        MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
++    if (hv_vm_map(dest, ipa, size, perms[0]) != HV_SUCCESS)
++        errx(1, "could not restore guest mapping after zero request");
++    return result != MAP_FAILED;
++}
+ static const struct mft *user_memory_manifest;
+ static size_t host_page_size;
++
++static void hypercall_user_memory_discard(struct hvt *hvt, hvt_gpa_t gpa)
++{
++    struct hvt_hc_user_memory_zero *r = HVT_CHECKED_GPA_P(hvt, gpa, sizeof(*r));
++    hvt_gpa_t address = r->data;
++    size_t len = r->len;
++
++    for (unsigned i = 0; i < user_memory_manifest->entries; i++) {
++        const struct mft_entry *e = &user_memory_manifest->e[i];
++        if (e->type != MFT_USER_MEMORY || !e->attached)
++            continue;
++        hvt_gpa_t base = e->u.user_memory.address;
++        size_t size = e->u.user_memory.size;
++        if (address < base || address - base > size ||
++            len > size - (address - base))
++            continue;
++
++        if (len && discard_backing_pages(hvt, HVT_CHECKED_GPA_P(hvt, address, len), len))
++            r->ret = SOLO5_R_OK;
++        else
++            r->ret = SOLO5_R_EINVAL;
++        return;
++    }
++    r->ret = SOLO5_R_EINVAL;
++}
+
+ static void hypercall_user_memory_zero(struct hvt *hvt, hvt_gpa_t gpa)
+@@ -379,4 +427,7 @@
+ {
+ #if defined(__APPLE__) && defined(MADV_ZERO)
++    if (!getenv("SOLO5_HVT_DISABLE_DISCARD"))
++        assert(hvt_core_register_hypercall(HVT_HYPERCALL_USER_MEMORY_DISCARD,
++                                           hypercall_user_memory_discard) == 0);
+     user_memory_manifest = mft;
+     host_page_size = (size_t)getpagesize();
+--- a/tenders/hvt/hvt_boot_info.c
++++ b/tenders/hvt/hvt_boot_info.c
+@@ -116,4 +116,6 @@
+     if (hvt_core_hypercalls[HVT_HYPERCALL_USER_MEMORY_ZERO] != NULL)
+         bi->host_features |= HVT_FEATURE_USER_MEMORY_ZERO;
++    if (hvt_core_hypercalls[HVT_HYPERCALL_USER_MEMORY_DISCARD] != NULL)
++        bi->host_features |= HVT_FEATURE_USER_MEMORY_DISCARD;
+     if (hvt_core_hypercalls[HVT_HYPERCALL_RANDOM] != NULL)
+         bi->host_features |= HVT_FEATURE_RANDOM;

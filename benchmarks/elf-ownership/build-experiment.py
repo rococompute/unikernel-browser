@@ -165,7 +165,11 @@ def main():
                         help="collect the managed heap before due backing sweeps above 64 MiB")
     collection.add_argument("--collect-on-heap-growth", action="store_true",
                             help="collect on due sweeps at 192 MiB and each additional 32 MiB of heap")
+    parser.add_argument("--idle-discard", action="store_true",
+                        help="request host reclamation after every 16 successful init waits")
     args = parser.parse_args()
+    if args.idle_discard and not args.shared_lifetime:
+        parser.error("--idle-discard requires --shared-lifetime")
     if args.collect_on_heap_growth and not args.shared_lifetime:
         parser.error("--collect-on-heap-growth requires --shared-lifetime")
     if args.collect_under_pressure and not args.shared_lifetime:
@@ -201,6 +205,12 @@ def main():
                                 HERE / "shared-backing-experiment.patch"], cwd=scratch, check=True)
             if args.collect_under_pressure or args.collect_on_heap_growth:
                 stage_pressure_collection(scratch, args.collect_on_heap_growth)
+            if args.idle_discard:
+                stubs = Path("lx/lx_stubs.c")
+                shutil.copyfile(TREE / stubs, scratch / stubs)
+                paths.append(stubs)
+                subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
+                                HERE / "idle-discard-guest.patch"], cwd=scratch, check=True)
             if args.best_fit or args.recycled_fit:
                 paths.extend(stage_best_fit(scratch, args.recycled_fit))
             if args.reuse_merge:
@@ -230,6 +240,8 @@ def main():
                 variants.append("pressure-collection")
             if args.collect_on_heap_growth:
                 variants.append("heap-growth")
+            if args.idle_discard:
+                variants.append("idle-discard")
             image = ("-".join(variants) or "agent") + ".hvt"
             shutil.copyfile(TREE / "_build/solo5/agent.hvt", OUTPUT / image)
 

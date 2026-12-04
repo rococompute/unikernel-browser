@@ -380,3 +380,24 @@ One instrumented host runner and one guest image ran all three Solo5 configurati
 | Apple Container | 204.17 / 206.46 | — | — |
 
 With replacement enabled throughout, the two VMs performed 41,889 and 41,904 replacements outside maintenance, covering about 111 GiB cumulatively in each VM. The same physical addresses can appear repeatedly in that total. Restricting replacement to idle periods saved 37.46 and 48.22 ms per launch relative to continuous replacement. The lifetime peak increased by about 91–95 MiB relative to continuous replacement, but stayed 83–99 MiB below the unmodified zero-fill control. Apple memory was not sampled in this batch. [Launch times, host operation counts, maintenance costs and footprints](remap-window.csv).
+
+#### Automatic discard after the init process reaps children
+
+Build the experimental host and guest from the browser repository:
+
+```sh
+scripts/build-tender --idle-discard
+python3 benchmarks/elf-ownership/build-experiment.py --best-fit --shared-lookup --shared-lifetime --collect-on-heap-growth --idle-discard
+```
+
+The host runner is `_build/elf-ownership/idle-discard/solo5-hvt`. The guest is `_build/elf-ownership/best-fit-shared-lookup-shared-lifetime-heap-growth-idle-discard.hvt`. The host advertises an experimental discard hypercall. Every sixteenth successful wait4 by the guest init process, the kernel offers aligned interiors of dirty free ranges of at least 256 KiB. The host can replace eligible pages within attached user memory and restores their guest permissions. A rejected request leaves the range available to the allocator. An older runner omits the feature bit and the guest skips the passes. For a matched control set `SOLO5_HVT_DISABLE_DISCARD=1` when starting the experimental runner.
+
+Six VMs ran 64 JavaScript launches each with fresh retained profiles, one vCPU and 4 GiB configured. The driver uses ordinary wait4 and pauses at nine launch boundaries for the host memory sampler. Browser exec-to-exit time includes the parent's successful wait and its reclamation work. The initial runner also emitted diagnostic footprint messages; the host sampler measured all three platforms independently.
+
+| Platform | VM 1 / VM 2, mean launches 2–64 (ms) | VM 1 / VM 2, idle footprint at exit 64 (MiB) | VM 1 / VM 2, lifetime peak through exit 64 (MiB) |
+|---|---:|---:|---:|
+| Solo5, automatic discard | 391.43 / 392.23 | 737.89 / 734.85 | 1,062.19 / 1,057.00 |
+| Solo5, capability disabled | 392.17 / 389.44 | 1,151.05 / 1,161.75 | 1,151.05 / 1,161.75 |
+| Apple Container | 213.48 / 210.88 | 782.33 / 783.11 | 782.33 / 783.11 |
+
+All 384 launches completed. Four passes per enabled VM took 15.40 and 13.82 ms total. Every pass successfully returned free ranges. The byte counts reported by the guest are virtual range lengths and can include pages that already had no resident backing. The runtime, fixed-address executable and PIE executable probes passed with ordinary and forced block extents. The ordinary-mode probes also passed with the new guest on the shipping runner and the older heap-growth guest on the new runner. The build command reproduced the benchmark guest byte for byte. [Per-launch timings and host samples](native-idle-discard.csv).

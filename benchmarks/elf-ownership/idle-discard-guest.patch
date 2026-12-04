@@ -1,0 +1,70 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -696,4 +696,29 @@
+ }
+
++/* Optional experimental ABI extension to the v2 feature word. */
++#ifndef HVT_FEATURE_USER_MEMORY_DISCARD
++#define HVT_FEATURE_USER_MEMORY_DISCARD (1U << 6)
++#define HVT_HYPERCALL_USER_MEMORY_DISCARD 12
++#endif
++
++value browser_discard_available(value unit)
++{
++    const struct hvt_boot_info *boot = (const void *)HVT_AARCH64_BOOT_INFO;
++    (void)unit;
++    return Val_bool((boot->host_features & HVT_FEATURE_USER_MEMORY_DISCARD) != 0);
++}
++
++value browser_discard_free_pages(value addr, value len)
++{
++    CHECK(addr, Long_val(len));
++    if (!Bool_val(browser_discard_available(Val_unit)))
++        return Val_false;
++    volatile struct hvt_hc_user_memory_zero request = {
++        .data = ADDR(addr), .len = Long_val(len), .ret = SOLO5_R_EINVAL
++    };
++    hvt_do_hypercall(HVT_HYPERCALL_USER_MEMORY_DISCARD, &request);
++    return Val_bool(request.ret == SOLO5_R_OK);
++}
++
+ static void host_zero(void *data, size_t len)
+ {
+--- a/lx/kernel.ml
++++ b/lx/kernel.ml
+@@ -35448,4 +35448,35 @@
+   end else dispatch_before_shared_tracking th nr
+
++external discard_available : unit -> bool = "browser_discard_available"
++external discard_free_pages : int -> int -> bool = "browser_discard_free_pages"
++
++let discard_capable = discard_available ()
++let completed_init_waits = ref 0
++
++let discard_free_interiors () =
++  let started = Mirage_mtime.elapsed_ns () in
++  let released = ref 0 and ranges = ref 0 in
++  List.iter (fun (r : Mem.range) ->
++    let lo = (r.start + 16383) land (-16384) in
++    let hi = (r.start + r.len) land (-16384) in
++    if r.dirty && hi - lo >= 262144 && discard_free_pages lo (hi - lo) then begin
++      released := !released + hi - lo;
++      incr ranges
++    end) !(Mem.free);
++  Printf.printf "DISCARD %d %d %d %Ld\n%!" !completed_init_waits !ranges !released
++    (Int64.sub (Mirage_mtime.elapsed_ns ()) started)
++
++let before_idle_reclaim = syscall
++let syscall th nr =
++  if discard_capable && nr = 260 &&
++      Shared_backings.pid th.Kernel_proc_layout.Layout.proc = !init_pid then
++    Lwt.map (fun result ->
++      if result > 0 then begin
++        incr completed_init_waits;
++        if !completed_init_waits mod 16 = 0 then discard_free_interiors ()
++      end;
++      result) (before_idle_reclaim th nr)
++  else before_idle_reclaim th nr
++
+ let (runtime_config, (runtime_effects, (run, spawn_thread))) =
+   let module Checked : sig
