@@ -79,6 +79,8 @@ A new experiment separately tracks reservation padding, retains images while des
 
 Across six VMs per platform, Chromium launch 16 took 414.88 ms on the candidate, 408.64 ms on the earlier full-reservation control and 217.74 ms on Apple. Their lifetime VM peaks were 1,088.27, 1,085.07 and 720.66 MiB. [Experiment, reproduction commands and individual results](elf-ownership/README.md).
 
+A follow-up traced the loss of low guest memory between launches 4 and 16 to retained shared-file backing. An experimental collector and allocator brought launch 16 to 356 ms and the lifetime peak to 877 MiB. Fresh Apple in the same batch took 204 ms and peaked at 721 MiB. The combined guest stopped after 38–39 fresh-profile launches in the 64-launch test. [Backing lifetime, controls and longer runs](elf-ownership/README.md#backing-lifetime-prototype).
+
 #### Returning gaps after loading the executable
 
 A second [Soma loader experiment](pie-load-padding.patch) returns whole-page gaps between ordered loadable segments after a successful dynamic image load. It retains the original segment records for fork and file mappings. Overlapping segments advance the covered end to their maximum end. Unordered or wrapping ranges disable gap reclamation for that image. The existing ELF checks and the three new padding examples passed Soma verification. The guest passed all eight browser compatibility cases and the runtime, static exec and PIE exec checks with normal and forced block extents.

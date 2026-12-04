@@ -18,7 +18,7 @@ TOOL = os.environ.get("SOMA", str(ROOT.parent / "soma/_build/install/default/bin
 OPAM = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
 
 
-def stage_best_fit(scratch):
+def stage_best_fit(scratch, recycled):
     kykeon = Path(os.environ.get("KYKEON", ROOT.parent / "kykeon"))
     for name in ("allocator.soma", "allocator.exp"):
         shutil.copyfile(kykeon / "soma" / name, scratch / name)
@@ -37,10 +37,32 @@ def stage_best_fit(scratch):
     end = "(** val is_free :"
     if any(body.count(key) != 1 for body in (text, extracted) for key in (start, end)):
         raise ValueError("Cannot locate the allocator selection function")
-    (scratch / module).write_text(text[:text.index(start)] +
-                                  extracted[extracted.index(start):extracted.index(end)] +
-                                  text[text.index(end):])
-    return module
+    fit = extracted[extracted.index(start):extracted.index(end)]
+    paths = [module]
+    if recycled:
+        original = text[text.index(start):text.index(end)]
+        fit = (original.replace("let allocation ", "let original_allocation ", 1) +
+               fit.replace("let allocation ", "let best_fit_allocation ", 1) +
+               """let reuse_reclaimed_ranges = ref false
+let enable_reclaimed_fit () = reuse_reclaimed_ranges := true
+let allocation align size xs =
+  if !reuse_reclaimed_ranges then best_fit_allocation align size xs
+  else original_allocation align size xs
+
+""")
+        interface = Path("lx/allocator_policy.mli")
+        (scratch / interface).write_text((TREE / interface).read_text() +
+                                         "\nval enable_reclaimed_fit : unit -> unit\n")
+        paths.append(interface)
+        kernel = scratch / "lx/kernel.ml"
+        content = kernel.read_text()
+        marker = "previous_size := Hashtbl.length files;"
+        if content.count(marker) != 1:
+            raise ValueError("Cannot locate the shared backing sweep")
+        kernel.write_text(content.replace(marker,
+                          "if !bytes > 0 then Allocator_policy.enable_reclaimed_fit ();\n    " + marker))
+    (scratch / module).write_text(text[:text.index(start)] + fit + text[text.index(end):])
+    return paths
 
 
 def stage_shared_lookup(scratch):
@@ -69,13 +91,18 @@ def stage_shared_lookup(scratch):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--best-fit", action="store_true",
+    placement = parser.add_mutually_exclusive_group()
+    placement.add_argument("--best-fit", action="store_true",
                         help="select the smallest fitting free run in the Soma allocator")
+    placement.add_argument("--recycled-fit", action="store_true",
+                           help="enable best fit after the first successful backing reclamation")
     parser.add_argument("--shared-lookup", action="store_true",
                         help="look up a matching shared backing during unmap")
     parser.add_argument("--shared-lifetime", action="store_true",
                         help="experimentally reclaim expired shared-file backing")
     args = parser.parse_args()
+    if args.recycled_fit and not args.shared_lifetime:
+        parser.error("--recycled-fit requires --shared-lifetime")
     OUTPUT.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUTPUT) as tmp:
         scratch = Path(tmp)
@@ -103,8 +130,8 @@ def main():
             if args.shared_lifetime:
                 subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
                                 HERE / "shared-backing-experiment.patch"], cwd=scratch, check=True)
-            if args.best_fit:
-                paths.append(stage_best_fit(scratch))
+            if args.best_fit or args.recycled_fit:
+                paths.extend(stage_best_fit(scratch, args.recycled_fit))
             if args.shared_lookup:
                 paths.append(stage_shared_lookup(scratch))
             for path in paths:
@@ -116,6 +143,8 @@ def main():
             variants = []
             if args.best_fit:
                 variants.append("best-fit")
+            if args.recycled_fit:
+                variants.append("recycled-fit")
             if args.shared_lookup:
                 variants.append("shared-lookup")
             if args.shared_lifetime:
