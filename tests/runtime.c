@@ -88,26 +88,26 @@ static void check_fd_directory(void) {
     CHECK(closedir(dir) == 0 && close(live) == 0);
 }
 
-static void check_guest_clock(void) {
+static void check_guest_clock(clockid_t clock) {
     CHECK(getauxval(AT_SYSINFO_EHDR) != 0);
     struct timespec before, now, after;
     for (int i = 0; i < 1000; ++i) {
-        CHECK(syscall(SYS_clock_gettime, CLOCK_MONOTONIC, &before) == 0);
-        CHECK(clock_gettime(CLOCK_MONOTONIC, &now) == 0);
-        CHECK(syscall(SYS_clock_gettime, CLOCK_MONOTONIC, &after) == 0);
+        CHECK(syscall(SYS_clock_gettime, clock, &before) == 0);
+        CHECK(clock_gettime(clock, &now) == 0);
+        CHECK(syscall(SYS_clock_gettime, clock, &after) == 0);
         CHECK(nanoseconds(before) <= nanoseconds(now) && nanoseconds(now) <= nanoseconds(after));
     }
     CHECK(clock_gettime(CLOCK_REALTIME, &now) == 0 && now.tv_sec > 0);
 }
 
-static void check_runnable_timer(void) {
+static void check_runnable_timer(clockid_t clock) {
     struct timespec before, now;
     atomic_int awake = 0;
     pthread_t timer;
     CHECK(pthread_create(&timer, NULL, wake_clock_reader, &awake) == 0);
-    CHECK(clock_gettime(CLOCK_MONOTONIC, &before) == 0);
+    CHECK(clock_gettime(clock, &before) == 0);
     while (!atomic_load(&awake)) {
-        CHECK(clock_gettime(CLOCK_MONOTONIC, &now) == 0);
+        CHECK(clock_gettime(clock, &now) == 0);
         CHECK(nanoseconds(now) - nanoseconds(before) < 2000000000LL);
     }
     CHECK(pthread_join(timer, NULL) == 0);
@@ -848,8 +848,10 @@ int main(int argc, char **argv) {
     __asm__ volatile ("mrs %0, ctr_el0" : "=r"(cache_type));
     CHECK((4UL << (cache_type & 15)) >= 4);
     __builtin___clear_cache((char *)main, (char *)main + 64);
-    check_runnable_timer();
-    check_guest_clock();
+    check_runnable_timer(CLOCK_MONOTONIC);
+    check_runnable_timer(CLOCK_MONOTONIC_COARSE);
+    check_guest_clock(CLOCK_MONOTONIC);
+    check_guest_clock(CLOCK_MONOTONIC_COARSE);
     check_guest_mode();
     puts("Guest signal frame records AArch64 EL0");
     char *zero = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -942,8 +944,10 @@ int main(int argc, char **argv) {
     __asm__ volatile ("mrs %0, ctr_el0" : "=r"(cache_type));
     CHECK((4UL << (cache_type & 15)) >= 4);
     __builtin___clear_cache((char *)main, (char *)main + 64);
-    check_runnable_timer();
-    check_guest_clock();
+    check_runnable_timer(CLOCK_MONOTONIC);
+    check_runnable_timer(CLOCK_MONOTONIC_COARSE);
+    check_guest_clock(CLOCK_MONOTONIC);
+    check_guest_clock(CLOCK_MONOTONIC_COARSE);
     check_guest_mode();
         close(server);
         int client = socket(AF_UNIX, SOCK_STREAM, 0);

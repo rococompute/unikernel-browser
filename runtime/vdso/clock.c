@@ -1,6 +1,7 @@
 #include "counter.h"
 
 #define CLOCK_MONOTONIC 1
+#define CLOCK_MONOTONIC_COARSE 6
 #define SYS_CLOCK_GETTIME 113
 
 struct timespec { long seconds, nanoseconds; };
@@ -8,7 +9,7 @@ extern const volatile unsigned long browser_clock_deadline __attribute__((visibi
 
 long __kernel_clock_gettime(long id, struct timespec *out)
 {
-    if (id == CLOCK_MONOTONIC) {
+    if (id == CLOCK_MONOTONIC || id == CLOCK_MONOTONIC_COARSE) {
         unsigned long ticks = browser_ticks();
         if (ticks < browser_clock_deadline) {
             unsigned long ns = browser_nanoseconds(ticks, browser_frequency());
