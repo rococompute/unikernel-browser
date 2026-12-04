@@ -501,3 +501,15 @@ On a fresh VM with the ordinary ELF loader, indexed waits took 395.40 ms headles
 When both builds discarded after every successful init wait, a prototype marked the successfully replaced aligned interior clean in the guest allocator. It retained dirty edge fragments and left rejected ranges alone. It reduced cumulative submitted lengths only from 87.1–87.3 GiB to 85.8 GiB across 64 launches. These lengths count repeated submissions of the same physical range. Mean startup rose from 382–385 ms to 397–403 ms. Lifetime peaks fell from 944–946 MiB to 930–941 MiB. Apple measured 211–212 ms and 783 MiB. A separate probe verified all bytes in twelve successive 16 MiB anonymous mappings, filled each with nonzero data, then exited the child. It passed with host discard enabled and disabled. The build retains its existing free-range accounting. [Prototype change](clean-discarded-interiors.patch) and [matched measurements](clean-interiors.csv).
 
 The standard and indexed kernel build commands reproduced their measured binaries byte for byte, as did the persistent experimental build command above. The standard and indexed kernels both passed the guest runtime, PID selector, fixed-address exec and PIE exec probes.
+
+### Loader work on repeated launches
+
+The indexed-wait guest and Apple Container each ran three workloads in separate persistent VMs with one vCPU and 4 GiB. The same executable listed its library dependencies with `LD_TRACE_LOADED_OBJECTS=1`, printed its version, or calculated 42 with a fresh profile. The driver checked output and exit status. Each range below covers two independent VMs and gives mean guest time over launches 2–32. The second batch reversed the run order. All 384 launches passed.
+
+| Workload | Solo5 (ms) | Apple (ms) |
+|---|---:|---:|
+| List dynamic dependencies | 5.64–6.49 | 0.81–0.85 |
+| Print Chromium version | 9.58–9.64 | 7.28–7.41 |
+| Render JavaScript and exit | 335.60–339.96 | 204.04–209.88 |
+
+The full version invocation differed by about 2.3 ms per launch, while the browser workload differed by about 130 ms. The workloads execute different paths. Dependency listing includes writing the resolved library list and bypasses ordinary initialization, so subtracting it from the version time does not isolate relocation cost. [Individual launch timings](persistent-loader-stages.csv)
