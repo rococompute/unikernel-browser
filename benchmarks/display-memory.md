@@ -1,5 +1,17 @@
 # Chromium time and memory on Apple M4 Pro
 
+## Shipping build with direct namespace gettid
+
+The Soma kernel at `432dbfb` reproduced the independently measured image byte for byte (SHA-256 `32951b740158292cefdc2fd956c6ca99e1b8c7f54ec9b767585785b9448000c9`). The four runtime and executable probes passed. All 54 fresh-VM trials below used the same arm64 ungoogled Chromium 156.0.8078.79 executable on an Apple M4 Pro, one vCPU and 4 GiB configured per VM.
+
+| Platform | JavaScript to exit (ms) | Peak footprint (MiB) | Xvfb to verified frame (ms) | Peak footprint (MiB) |
+|---|---:|---:|---:|---:|
+| Solo5 | 378.35 | 567.3 | 408.75 | 614.0 |
+| Apple fresh | 723.90 | 672.2 | 691.25 | 685.9 |
+| Apple preloaded | 321.20 | 961.4 | 319.00 | 991.4 |
+
+Times are medians of six runs and exclude boot and preloading. Footprints are medians of three separate macOS VM-process lifetime peak measurements and include preloading. Headless Chromium computed 42 and exited. Headful timing includes Xvfb startup through pixel readback of both calculator digits. Preloaded Apple read Chromium and its libraries before timing, plus Xvfb and keyboard data in the headful case. [Individual trials](soma-gettid-release.csv) and [matched control, syscall and repeated-launch measurements](elf-ownership/README.md#returning-the-namespace-thread-id).
+
 ## Shipping build after deferring data syscall callbacks
 
 The Apple M4 Pro ran identical arm64 ungoogled Chromium 156.0.8078.79 executables with a fresh profile and a new one-vCPU, 4 GiB VM for each trial. The release includes the Soma change at `1beebef`. Its kernel SHA-256 is `33118315cc54a3aaeabfb185532c9f91bd580c6b0be7fc1e2d4f43d458730e5a`. All 54 release trials and all 54 preceding control trials passed. The release also passed the four guest runtime and executable probes.
