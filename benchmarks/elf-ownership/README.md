@@ -785,3 +785,15 @@ A second prototype kept each record array at exactly 4 KiB and allocated a separ
 A [PIE guest probe](fork-archive-depth.c) contains 64 MiB of file-backed read-only data. Each child checks the inherited byte, replaces a page with a private anonymous mapping and writes a distinct value. The parent checks its own bytes after waiting. The guest argument selects two, three or four generations. Build with `zig cc -target aarch64-linux-musl -O2 -fPIE -pie`. Place the ELF payload at offset 4096 or 4608 of a tar disk and pad the disk length to a multiple of 16 KiB.
 
 The two-generation check passed with both payload offsets and with both full-device and forced-extent backing, on the release and both experimental kernels. The instrumented first variant confirmed detachments. The three- and four-generation versions exited with status 3 on the release and both candidates in every disk configuration. Apple Container passed all three depths with the same binary. This establishes a functional limitation in this workload on the shipping guest. The independent cause of the interrupted Chromium run remains unknown. The original candidate passed all four existing runtime probes, the rendering compatibility suite and the private-library checks with both backing modes. [Per-run verification and counters](fork-archive-depth.csv).
+
+### Matched profile lifetimes over 32 launches
+
+Each persistent VM started 32 Chromium processes. In the retain case, each process got a new profile. In the delete case the driver removed that profile after Chromium exited. In the reuse case all processes used the same profile. Both platforms used the same Chromium flags, verified the calculator DOM and exited successfully. A file walk after every browser exit counted regular files and logical bytes. The driver also removed each captured DOM file. Timings span browser exec through exit, excluding the subsequent walk and cleanup. The peak covers the VM lifetime, including cleanup. [Guest driver](profile-lifetime.c) and [all 384 measurements](profile-lifetime.csv).
+
+| Profile lifecycle | Solo5 time / peak MiB | Apple Container time / peak MiB |
+| --- | --- | --- |
+| Retain each new profile | 338.7–355.4 ms / 862.7–870.0 | 215.0–218.1 ms / 731.1–731.7 |
+| Delete each new profile | 345.2–346.8 ms / 800.5–808.3 | 212.6–220.1 ms / 682.9–684.1 |
+| Reuse one profile | 331.1–331.9 ms / 788.9–793.1 | 195.3–195.7 ms / 683.1–683.4 |
+
+The ranges cover two independent VMs. Times are means over launches 2–32. Retaining the profiles increased the Solo5 peak by 54.4–69.6 MiB compared with deleting them, versus 47.6–48.2 MiB on Apple. With one reused profile, the Solo5 VM still consumed 105–110 MiB more peak memory.
