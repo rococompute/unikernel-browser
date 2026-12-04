@@ -16,6 +16,19 @@ Measured from the host, including VM startup, optional preloading and teardown, 
 
 A separate paired test limited glibc to one malloc arena in the guest. Across ten timings per configuration, JavaScript startup moved from 398.30 to 396.95 ms and screenshot startup from 382.85 to 379.15 ms. In three footprint measurements per configuration the screenshot peak rose from 612.4 to 638.8 MiB. The release keeps the default allocator settings. [Individual timing and footprint measurements](soma-guest-platform-repeat.csv).
 
+### Starting another process in the same guest
+
+Each VM ran four launches of the same workload, using the same static [arm64 timing wrapper](repeated-launch.c) on both platforms. The wrapper times exec through child exit, checks the output and uses a new output file and browser profile for each launch. To build it, run `zig cc -target aarch64-linux-musl -static -O2 benchmarks/repeated-launch.c -o repeated-launch`. Run the wrapper as the browser user with `libraries`, `version` or `dom` as its argument in a fresh browser guest.
+
+| Workload, median ms | Solo5 first → fourth | Fresh Apple first → fourth | Preloaded Apple first → fourth |
+|---|---:|---:|---:|
+| Dynamic loader dependency listing | 19.85 → 7.69 | 39.21 → 0.86 | 1.63 → 0.88 |
+| Chromium version and exit | 26.91 → 11.80 | 120.44 → 7.93 | 12.18 → 8.05 |
+
+Each of these cases completed four launches in six independent VMs. Reusing the guest reduced costs on both platforms. On the fourth dependency listing Solo5 still spent about 6.8 ms longer than Apple in a path that runs before any Chromium child processes start. This measures the complete dependency-listing command, including its output and exit.
+
+For full JavaScript runs, fresh Apple went from 792.08 to 211.60 ms and preloaded Apple from 354.22 to 210.08 ms. In three separate Solo5 VMs, launch one returned 42 and launch two failed. The guest logged `execve /opt/chromium/chrome: out of memory for ET_DYN image` and Chromium reported that its zygote exited prematurely. Kykeon's ELF loader requests a single aligned address range for the position-independent executable. These runs establish that the allocation failed. They do not establish whether insufficient free space, fragmentation or retained allocations caused it. [Individual launches, including failures](repeated-browser-launch.csv).
+
 ## Current Soma guest and the private library backing experiment
 
 The December 4 repeat used the same ungoogled Chromium 156.0.8078.79 arm64 binary in all four configurations on an M4 Pro. Each trial started a new one-vCPU, 4 GiB VM and a new browser profile. The release kernel was built from browser `89eeae5` and Kykeon `22cf224`. The HVF experiment at `c5de9d0` used its matching tender and aligned read-only archive. It can back large, suitably aligned guest reads directly with private host file mappings. The experiment passed the private mapping/write-isolation tests, runtime and exec tests in both archive modes, and the browser compatibility suite.
