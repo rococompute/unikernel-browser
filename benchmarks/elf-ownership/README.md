@@ -277,3 +277,13 @@ Two VMs per platform ran 64 headless JavaScript launches each with the shader di
 The table averages the two VMs per platform. Solo5's initial memory advantage had reversed by launch eight. From the first exit to the last, the idle footprint grew by 582.0 MiB on Solo5 and 108.7 MiB on Apple. The samples include retained profiles and kernel caches. They do not distinguish live allocations from previously touched guest pages that the host continues to back. [Per-VM samples and launch timings](heap-growth-idle.csv) and [guest driver changes for this measurement](idle-checkpoints.patch).
 
 A separate four-VM experiment tested clearing the 16 KiB-aligned interiors of dirty free ranges after a growth-triggered full collection and backing sweep. It skipped interiors smaller than 4 MiB and limited each pass to 64 MiB. Both arms used the same [experimental zero-remapping tender](../host-zero-remap.patch). All four VMs completed 64 launches. Across the four collections in each candidate VM, the passes found a total of 10.78 and 27.39 MiB to clear. The candidate peaked at 1,105.81 and 1,101.85 MiB, versus 1,099.64 and 1,107.36 MiB in the controls. Mean time for launches 2–64 was 395.98 and 396.58 ms with trimming versus 393.16 and 395.76 ms without. This policy yielded no repeatable memory saving. [All 256 timings and four VM peaks](heap-growth-trim.csv).
+
+A six-VM comparison isolated the host page-remapping change. Both Solo5 configurations ran the same heap-growth guest image with ordinary backing sweeps. All three configurations ran the same 64 verified launches and retained all profiles. The second set reversed the platform order.
+
+| Platform | VM 1, mean launches 2–64 (ms) | VM 2, mean launches 2–64 (ms) | VM 1 lifetime peak (MiB) | VM 2 lifetime peak (MiB) |
+|---|---:|---:|---:|---:|
+| Solo5, standard tender | 420.97 | 420.15 | 1,167.06 | 1,166.41 |
+| Solo5, zero-remapping tender | 433.65 | 433.30 | 1,068.46 | 1,102.24 |
+| Apple Container | 223.66 | 224.52 | 782.83 | 782.55 |
+
+[All 384 per-launch timings and six VM peaks](heap-growth-zero-remap.csv).
