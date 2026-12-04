@@ -1,0 +1,3 @@
+vm,exited_processes,live_processes,exited_graph_words,live_graph_words,joined_graph_words,first_live_words,before_live_words,after_live_words,remaining_processes,word_bits
+0,281,3,253043,11511596,11512442,15002538,15002538,14674104,3,64
+1,288,3,254702,11543655,11544522,15001958,15001958,14674294,3,64
