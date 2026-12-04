@@ -1,0 +1,46 @@
+--- a/kernel_memory.soma
++++ b/kernel_memory.soma
+@@ -37,2 +37,3 @@
+ | Memory_parent_lookup (high : H) (page : PrimInt63.int) (continue : option PrimInt63.int -> memory_action H A)
++| Memory_publish (high : H) (space page frame : PrimInt63.int) (result : A)
+ | Memory_store_page (high : H) (page frame : PrimInt63.int) (continue : memory_action H A)
+@@ -60,2 +61,3 @@
+ Arguments Memory_parent_lookup {H A} high page continue.
++Arguments Memory_publish {H A} high space page frame result.
+ Arguments Memory_store_page {H A} high page frame continue.
+@@ -87,3 +89,3 @@
+ Definition map_frame {H} (high : H) space page frame :=
+-  Memory_map space page frame (fun mapped => if mapped then Memory_store_page high page frame (Memory_done frame) else Memory_fault).
++  Memory_publish high space page frame frame.
+ Definition resolve_page {H} (high : H) state space page inherited :=
+@@ -156,2 +158,8 @@
+
++Definition finish_publish {A} (ops : effects) (high : H) page frame (result : A) (mapped : bool)
++ : Native.program (Native.progress (memory_action H A) A) :=
++  if mapped then Native.Invoke (fun _ => store_page ops high page frame)
++    (fun _ => Native.Return (Native.Finish result))
++  else Native.Throw (fault ops).
++
+ Definition perform_step {A} (ops : effects) plan
+@@ -174,2 +182,4 @@
+   | Memory_parent_lookup high page next => invoke (fun _ => parent_lookup ops high page) next
++  | Memory_publish high space page frame result => Native.Invoke (fun _ => space_map ops space page frame)
++      (finish_publish ops high page frame result)
+   | Memory_store_page high page frame next => continue (fun _ => store_page ops high page frame) next
+@@ -212,3 +222,3 @@
+
+-Verification Properties "drop_unmaps_before_recycling; empty_drop_finishes; empty_scan_finishes; failed_map_does_not_record_frame; memory_view_preserves_cursor; memory_view_preserves_reservations; missing_high_page_faults; native_memory_done_returns_the_same_payload; native_memory_fault_is_the_supplied_fault; recycled_frame_removed_before_zero; released_entries_in_range"
++Verification Properties "drop_unmaps_before_recycling; empty_drop_finishes; empty_scan_finishes; failed_map_does_not_record_frame; failed_publish_throws; successful_publish_records_before_return; memory_view_preserves_cursor; memory_view_preserves_reservations; missing_high_page_faults; native_memory_done_returns_the_same_payload; native_memory_fault_is_the_supplied_fault; recycled_frame_removed_before_zero; released_entries_in_range"
+   Invariants ""
+--- a/kernel_memory.exp
++++ b/kernel_memory.exp
+@@ -43 +43,9 @@
+ Proof. reflexivity. Qed.
++
++Theorem failed_publish_throws : forall H A (ops : @effects H) high page frame (result : A),
++  finish_publish ops high page frame result false = Native.Throw (fault ops).
++Proof. reflexivity. Qed.
++Theorem successful_publish_records_before_return : forall H A (ops : @effects H) high page frame (result : A),
++  finish_publish ops high page frame result true = Native.Invoke (fun _ => store_page ops high page frame)
++    (fun _ => Native.Return (Native.Finish result)).
++Proof. reflexivity. Qed.
