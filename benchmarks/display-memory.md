@@ -1622,3 +1622,14 @@ Both platforms launched the same arm64 Chromium under the static exec timer with
 | Same calculator with first-run and default-browser checks suppressed | 365.75 | 312.70 | 571.0 / 964.5 |
 
 The empty page already showed 46.90 ms of the 53.15 ms calculator gap. Printing the version alone showed a 15.50 ms gap. These are differences between independent workload medians. They include Chromium shutdown and do not time individual browser phases. Adding `--no-first-run --no-default-browser-check` did not reduce median startup on either platform. All 80 launches passed, including the first Solo5 version and first-run-check trials at 199 and 976 ms respectively. [Per-launch data](headless-startup-workloads.csv)
+
+### Single glibc malloc arena on the readiness release
+
+A fresh-VM recheck applied `GLIBC_TUNABLES=glibc.malloc.arena_max=1` to both platforms. All 64 launches passed the usual headless DOM or headful digit check. For each cell, six trials measured startup and two separate trials measured peak host VM footprint. Both guests had one vCPU and 4 GiB. Apple preloaded the browser and libraries, and the headful case also preloaded Xvfb and keyboard data.
+
+| Workload | Default Solo5 (ms / MiB) | Single arena Solo5 | Default Apple | Single arena Apple |
+|---|---:|---:|---:|---:|
+| Headless JavaScript | 364.60 / 568.2 | 366.60 / 568.6 | 318.70 / 962.2 | 276.75 / 961.9 |
+| Verified screenshot | 353.95 / 634.7 | 412.90 / 649.7 | 321.75 / 991.4 | 314.70 / 991.6 |
+
+The single-arena configuration failed to improve either Solo5 workload. Headful timings varied widely, and the two peak samples per cell provide only a coarse footprint comparison. [Individual arena trials](readiness-malloc-arena.csv)
