@@ -89,6 +89,25 @@ Six syscall-context traces matched 316 archive copies per workload to synchronou
 
 A further six diagnostics examined the aligned source and the current guest page-table entries during the 316 original ELF reads. In every launch, 30,272 complete 4 KiB pages (118.25 MiB) lay inside nonwritable ELF load segments; all had aligned archive backing, accessible normal-memory identity mappings matching the actual copy destination, and empty low snapshot records. The diagnostic read existing page tables without changing mappings. These checks establish initial eligibility. A direct mapping also needs coherent guest-kernel reads, protection changes, private writes, fixed replacements, unmap and fork. All 24 diagnostic launches passed, including the fork counters. [Per-launch eligibility](library-mmap-eligibility.csv).
 
+### Private file backing for guest RAM on HVF
+
+Local branch `experiment/hvf-private-library-backing`, commit `2636dce`, uses a private macOS file mapping for eligible large reads from an immutable root archive. While the vCPU is stopped for the read, the tender unmaps the affected guest physical range from HVF, replaces the host backing and re-registers the range with its previous guest access flags. Unaligned edges use an ordinary copy. The guest keeps its virtual addresses and private-write behavior. Large archive members are aligned to the host’s 16 KiB pages.
+
+The final comparison used the branch’s standard kernel and tender builds, an aligned root disk, the release with its original disk layout, and preloaded Apple Container. Each median covers 24 timings or six separate host VM-process lifetime peak footprints per workload and platform. All 180 launches passed.
+
+| Workload and metric | Solo5 release | Private file backing | Preloaded Apple |
+|---|---:|---:|---:|
+| JavaScript, ms | 400.6 | 393.4 | 361.6 |
+| JavaScript, MiB | 531.1 | 402.6 | 959.8 |
+| Verified screenshot, ms | 400.5 | 389.8 | 354.7 |
+| Verified screenshot, MiB | 624.4 | 502.4 | 990.1 |
+
+Private backing reduced release startup times by 1.8% and 2.7% in this batch. Against preloaded Apple it took 8.8% and 9.9% longer, with 58.1% and 49.3% lower measured footprints. The footprint is for the host VM process; system-wide filesystem cache residency is outside this metric. In three diagnostics per workload the branch rebound 183.77 MiB in 231 operations for JavaScript and 210.84 MiB in 270 operations for screenshots. Across those runs, median summed host times for unmapping from HVF, replacing the host mapping, and registering it with HVF were 0.37 / 0.78 / 0.30 ms and 0.44 / 0.87 / 0.35 ms. Subsequent page access costs fall outside those intervals.
+
+Earlier aligned-archive comparisons measured a more consistent memory benefit than speed benefit. Across two batches, general private backing used 396.5–399.5 MiB for JavaScript and 489.1–499.3 MiB for screenshots. Relative to the aligned guest-copy control the headless medians improved by 1.9–4.2 ms; screenshot medians ranged from 6.0 ms faster to 1.5 ms slower. Limiting the change to ELF headers (`private-file`), requiring matching alignment in the guest (`congruent`), touching every host page (`prefault`) and requesting OS read-ahead (`advise`) yielded no consistent speed improvement over the general path. The CSV’s `private-all` is the general prototype; `branch-rebind` is the branch build. The 816 preliminary benchmark launches passed. [All comparison trials](hvf-private-backing.csv).
+
+A host-only mapping replacement initially failed a full byte comparison and Chromium exited with status 132 before making a system call. Refreshing the HVF mapping fixed both failures. The [private-library probe](../scripts/test-private-library) compares all mapped libc bytes with file reads, passes bytes through a pipe, changes protection, checks parent and child private writes, and unmaps and replaces a page. The release and branch passed, including the branch’s forced block-extent fallback. An instrumented run observed 1,703,936 bytes rebound in the probe. The branch also passed all three runtime tests in each of the two block modes and all eight Linux/Solo5 display and headless compatibility cases.
+
 ## Nonblocking epoll on the Soma guest
 
 At `15ce0ab`, a zero-timeout epoll wait removes closed watches and collects readiness immediately. Previously it also built a list of watched objects and consulted their timer deadlines even though the call would return immediately. Blocking waits still use the earliest timer deadline.
