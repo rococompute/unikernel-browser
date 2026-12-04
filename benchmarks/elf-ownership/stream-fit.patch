@@ -1,0 +1,110 @@
+--- a/allocator.soma
++++ b/allocator.soma
+@@ -117,14 +117,25 @@
+ Definition allocation align size xs :=
+   let rounded := round_up size in
+-  let choose := fun (found : option (PrimInt63.int * PrimInt63.int)) (run : PrimInt63.int * PrimInt63.int) =>
+-    let (_, length) := run in
+-    match fits align rounded run with
+-    | None => found
+-    | Some addr => match found with
++  let choose := fun found base length =>
++    let addr := PrimInt63.land (sub (add base length) rounded) (mask align) in
++    if le base addr then
++      match found with
+       | Some (_, best) => if le length best then Some (addr, length) else found
+       | None => Some (addr, length)
+       end
++    else found in
++  let fix scan ranges base length found :=
++    match ranges with
++    | [] => choose found base length
++    | r :: rest =>
++      if eq (add base length) (start r)
++      then scan rest base (add length (len r)) found
++      else scan rest (start r) (len r) (choose found base length)
+     end in
+-  match fold_left choose (runs xs) None with Some (addr, _) => Some addr | None => None end.
++  match xs with
++  | [] => None
++  | r :: rest => match scan rest (start r) (len r) None with
++                 | Some (addr, _) => Some addr | None => None end
++  end.
+ Definition is_free addr size xs :=
+   existsb (fun run => let '(s, n) := run in le s addr && le (add addr size) (add s n)) (runs xs).
+@@ -139,5 +150,5 @@
+
+ (** Compiler-enforced proof obligations; trace requirements remain separate. *)
+-Verification Properties "coalescing_preserves_memory_class; cut_keeps_ranges_sorted; native_zero_has_dirty_source; nonpositive_release_unchanged; outside_reservation_rejected; reserve_only_zeroes_dirty; rounding_overflow_rejected; wrapped_reservation_rejected; zero_plan_only_dirty"
++Verification Properties "streaming_best_fit_matches_reference; coalescing_preserves_memory_class; cut_keeps_ranges_sorted; native_zero_has_dirty_source; nonpositive_release_unchanged; outside_reservation_rejected; reserve_only_zeroes_dirty; rounding_overflow_rejected; wrapped_reservation_rejected; zero_plan_only_dirty"
+   Invariants "invalid_reservation_has_no_plan; reservation_arithmetic_monotone; reservation_checks_request; reservation_inside_bounds; reservation_nonnegative_size; reservation_signed_bounds"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec".
+--- a/allocator.exp
++++ b/allocator.exp
+@@ -186,2 +186,66 @@
+   allocation 4096 4096 [Range 4096 8192 true; Range 32768 8192 false] = Some 36864%uint63.
+ Proof. reflexivity. Qed.
++
++Definition allocation_reference align size xs :=
++  let rounded := round_up size in
++  let choose := fun (found : option (PrimInt63.int * PrimInt63.int)) (run : PrimInt63.int * PrimInt63.int) =>
++    let (_, length) := run in
++    match fits align rounded run with
++    | None => found
++    | Some addr => match found with
++      | Some (_, best) => if le length best then Some (addr, length) else found
++      | None => Some (addr, length)
++      end
++    end in
++  match fold_left choose (runs xs) None with Some (addr, _) => Some addr | None => None end.
++
++Section StreamFitProof.
++Variable alignment rounded : PrimInt63.int.
++Definition fit_step (found : option (PrimInt63.int * PrimInt63.int)) base length :=
++ let addr := PrimInt63.land (sub (add base length) rounded) (mask alignment) in
++ if le base addr then match found with
++ | Some (_, best) => if le length best then Some (addr,length) else found
++ | None => Some (addr,length) end else found.
++Definition pair_step found (run : PrimInt63.int * PrimInt63.int) :=
++ fit_step found (fst run) (snd run).
++Fixpoint scan_ranges ranges base length found :=
++ match ranges with
++ | [] => fit_step found base length
++ | r :: rest => if eq (add base length) (start r)
++   then scan_ranges rest base (add length (len r)) found
++   else scan_ranges rest (start r) (len r) (fit_step found base length)
++ end.
++Lemma scan_ranges_fold : forall xs base length prior,
++ scan_ranges xs base length (fold_left pair_step (rev prior) None) =
++ fold_left pair_step (rev (fold_left run_one xs ((base,length)::prior))) None.
++Proof.
++ induction xs as [|r xs IH]; intros base length prior.
++ - cbn [scan_ranges fold_left rev]. rewrite fold_left_app. reflexivity.
++ - cbn [scan_ranges fold_left run_one]. destruct (eq (add base length) (start r)).
++   + apply IH.
++   + specialize (IH (start r) (len r) ((base,length)::prior)).
++     cbn [rev] in IH. rewrite fold_left_app in IH. exact IH.
++Qed.
++End StreamFitProof.
++
++Theorem streaming_best_fit_matches_reference : forall align size xs,
++ allocation align size xs = allocation_reference align size xs.
++Proof.
++ intros align size xs.
++ unfold allocation_reference.
++ set (rounded := round_up size).
++ match goal with |- _ = match fold_left ?step _ _ with _ => _ end =>
++   assert (eqfold: forall rs acc, fold_left step rs acc =
++                              fold_left (pair_step align rounded) rs acc) end.
++ { induction rs as [|[base length] rs IH]; intros acc; cbn [fold_left].
++   - reflexivity.
++   - rewrite IH. unfold pair_step, fit_step, fits; cbn [fst snd].
++     destruct (le base (PrimInt63.land (sub (add base length) rounded) (mask align)));
++       reflexivity. }
++ rewrite eqfold. unfold runs, reverse. rewrite <- rev_alt.
++ destruct xs as [|r xs]; [reflexivity|].
++ match goal with |- _ = ?rhs => change (match scan_ranges align rounded xs (start r) (len r) None with
++         | Some (addr,_) => Some addr | None => None end = rhs) end.
++ pose proof (scan_ranges_fold align rounded xs (start r) (len r) []) as E.
++ cbn [rev fold_left] in E. rewrite E. reflexivity.
++Qed.

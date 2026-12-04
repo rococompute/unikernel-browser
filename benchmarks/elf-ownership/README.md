@@ -421,3 +421,7 @@ Three additional automatic-discard guests recorded the arm64 virtual counter imm
 | mmap | 1,640 | 1,646 | 26.41 | 31.65 |
 
 All 192 launches verified the JavaScript result and successful exit. The late window includes the automatic discard at exit 64 and can include a growth-triggered major collection. [Counters by VM and eight-launch window](late-trap-intervals.csv).
+
+A checked single-pass best-fit selector combines adjacent free ranges as it scans them. The preceding selector built and reversed a temporary list of contiguous runs before choosing a placement. The new proof establishes the same chosen address for every range list, size and alignment, including ties. Select it with `--stream-fit` in place of `--best-fit` in the automatic-discard build command above.
+
+With all other guest and host settings matched, the single-pass version averaged 395.83 and 391.57 ms on launches 2–64, versus 398.38 and 394.10 ms for the original selector. Its lifetime peaks were 1,055.89 and 1,044.96 MiB versus 1,061.71 and 1,059.63 MiB. Apple measured 212.90 and 213.11 ms at 782.25 and 782.42 MiB peak. All 384 launches passed. [Selector and equivalence proof](stream-fit.patch) and [timings and footprints](stream-fit-idle-discard.csv).

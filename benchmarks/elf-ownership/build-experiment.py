@@ -18,12 +18,15 @@ TOOL = os.environ.get("SOMA", str(ROOT.parent / "soma/_build/install/default/bin
 OPAM = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
 
 
-def stage_best_fit(scratch, recycled):
+def stage_best_fit(scratch, recycled, streaming):
     kykeon = Path(os.environ.get("KYKEON", ROOT.parent / "kykeon"))
     for name in ("allocator.soma", "allocator.exp"):
         shutil.copyfile(kykeon / "soma" / name, scratch / name)
     subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", HERE / "best-fit.patch"],
                    cwd=scratch, check=True)
+    if streaming:
+        subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", HERE / "stream-fit.patch"],
+                       cwd=scratch, check=True)
     source = scratch / "allocator.soma"
     generated = scratch / "best-fit"
     subprocess.run([*OPAM, TOOL, "verify", source], check=True)
@@ -152,6 +155,8 @@ def main():
     placement = parser.add_mutually_exclusive_group()
     placement.add_argument("--best-fit", action="store_true",
                         help="select the smallest fitting free run in the Soma allocator")
+    placement.add_argument("--stream-fit", action="store_true",
+                           help="choose the same best fit in a single pass over the free ranges")
     placement.add_argument("--recycled-fit", action="store_true",
                            help="enable best fit after the first successful backing reclamation")
     parser.add_argument("--reuse-merge", action="store_true",
@@ -211,8 +216,8 @@ def main():
                 paths.append(stubs)
                 subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
                                 HERE / "idle-discard-guest.patch"], cwd=scratch, check=True)
-            if args.best_fit or args.recycled_fit:
-                paths.extend(stage_best_fit(scratch, args.recycled_fit))
+            if args.best_fit or args.recycled_fit or args.stream_fit:
+                paths.extend(stage_best_fit(scratch, args.recycled_fit, args.stream_fit))
             if args.reuse_merge:
                 allocator = stage_reuse_merge(scratch)
                 if allocator not in paths:
@@ -228,6 +233,8 @@ def main():
             variants = []
             if args.best_fit:
                 variants.append("best-fit")
+            if args.stream_fit:
+                variants.append("stream-fit")
             if args.recycled_fit:
                 variants.append("recycled-fit")
             if args.reuse_merge:
