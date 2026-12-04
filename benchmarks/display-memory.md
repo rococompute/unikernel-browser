@@ -41,6 +41,19 @@ In eight balanced trials per cell, the same statically linked arm64 binary measu
 
 Each duration sums the eight intervals in one VM, then takes the median across VMs. Fork return ends when the calling parent resumes. The longer interval includes parent writes, child verification and writes, synchronization and wait. It ends before the parent's final verification. With the same 256 parent-dirtied pages, spreading them across 16 MiB instead of 1 MiB added 9.53 ms to Solo5 fork return and 0.07 ms to Apple. The larger case also changes address spacing and the costs paid by child accesses across rounds. These results quantify sensitivity to mapping extent without attributing the difference to a single kernel routine. Build the [probe](fork-private.c) with `-DFORK_PAGES=4096 -DDIRTY_STRIDE=16` for the sparse case. [Per-launch measurements](fork-scaling.csv).
 
+#### Grouping consecutive zero pages
+
+Experiment `d80698c` walks adjacent writable identity-mapped pages in one leaf table, retaining the permissions and a separate record for each child page. Before reusing the immutable zero frame it checks every byte. File-origin pages and exceptional mappings keep their existing handling. In six instrumented launches per workload the median number of pages handled in groups was 26,825 before the headless DOM result and 31,228 before pixel verification. The median number handled individually was still 14,340 and 14,347 respectively. The counters measure visits across forks.
+
+| Workload | Release | Grouped zero pages | Preloaded Apple |
+|---|---:|---:|---:|
+| Headless JavaScript (ms) | 390.35 | 390.10 | 351.70 |
+| Headless peak VM footprint (MiB) | 569.6 | 570.8 | 962.5 |
+| Verified screenshot (ms) | 380.70 | 421.40 | 364.50 |
+| Screenshot peak VM footprint (MiB) | 624.8 | 657.1 | 989.9 |
+
+All 90 browser launches passed. Each timing uses 12 fresh VMs and each peak uses three additional VMs. In the separate 16 MiB fork probe (eight VMs per cell), grouping changed the eight-fork return interval from 16.22 to 16.08 ms for fully dirtied pages and from 11.05 to 11.13 ms for the sparse case. This change reduces repeated metadata lookups but still requires inspecting untracked writable page contents. It remains experimental. Runtime and exec tests passed in both archive modes. The complete eight-case compatibility suite also passed on repeat. [Browser medians' source data and page counts](zero-band-startup.csv) and [paired fork trials](fork-zero-band.csv).
+
 ### Fork snapshot metadata and timer arithmetic
 
 A matched fork probe populated 4,096 private pages (16 MiB) in a user/PID namespace. For each of eight forks it timed the call through return in the parent. Outside that interval, a pipe ordered parent and child writes, and both checked every page. Over 12 fresh VMs per platform, the sum of the eight intervals was **16.89 ms on the Solo5 release, 15.34 ms with inline snapshot records, and 0.55 ms on Apple Container**. The parent can pay for some child scheduling before it resumes. The measurement excludes the subsequent page writes and waiting for child exit. An earlier build of the probe measured 17.30, 15.36 and 0.56 ms. Compiling the [probe](fork-private.c) with `zig cc -target aarch64-linux-musl -O2 -static` produces the same executable for both guests.
