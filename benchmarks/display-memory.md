@@ -28,6 +28,25 @@ A separate static probe mapped five libraries totaling 9,971,840 bytes using fix
 
 All six platform orders ran twice. The release paid most of the first-pass cost during mapping, while private backing moved much of that work to first access. The sparse pass always ran second and benefited from earlier accesses. This isolates a real cost difference, but five libraries account for only a small part of Chromium startup. [Browser, whole-command and library mapping trials](coarse-private-comparison.csv).
 
+### Fork snapshot metadata and timer arithmetic
+
+A matched fork probe populated 4,096 private pages (16 MiB) in a user/PID namespace. For each of eight forks it timed the call through return in the parent. Outside that interval, a pipe ordered parent and child writes, and both checked every page. Over 12 fresh VMs per platform, the sum of the eight intervals was **16.89 ms on the Solo5 release, 15.34 ms with inline snapshot records, and 0.55 ms on Apple Container**. The parent can pay for some child scheduling before it resumes. The measurement excludes the subsequent page writes and waiting for child exit. An earlier build of the probe measured 17.30, 15.36 and 0.56 ms. Compiling the [probe](fork-private.c) with `zig cc -target aarch64-linux-musl -O2 -static` produces the same executable for both guests.
+
+Experimental commit `ca53f2c` stores 512 page records alongside each 2 MiB snapshot slab. The occupied bitmap tracks live records, and releasing the slab frees its storage. This removes a malloc/free pair per new immutable page. The runtime, fixed and PIE exec probes and the two-generation snapshot check passed with both archive modes. All eight browser compatibility cases passed.
+
+| Repeat comparison | Solo5 release | Inline records | Preloaded Apple |
+|---|---:|---:|---:|
+| Headless JavaScript (ms) | 402.75 | 401.85 | 355.05 |
+| Headless peak footprint (MiB) | 572.35 | 572.15 | 962.60 |
+| Verified screenshot (ms) | 371.70 | 385.95 | 352.75 |
+| Screenshot peak footprint (MiB) | 655.95 | 639.75 | 990.75 |
+
+The first batch used 12 timings and three separate memory runs per case. Screenshots took 386.50 ms on the release and 367.10 ms with inline records. In the repeat above (24 timings and six memory runs), the screenshot timing changed direction. Both batches used one vCPU, 4 GiB, and verified the DOM result or frame pixels on every launch. Inline records remain experimental. The consistent fork saving was roughly 0.2 ms per fork in this workload. Closing the startup gap requires addressing more than record allocation.
+
+A separate change specialized tick conversion for the observed 24 MHz counter. The formula gives the same nanoseconds as the general conversion, including after unsigned result wrap. Across 16 launches per build, 100,000 validated coarse-clock reads took 5.219 ms on the release and 5.244 ms with specialization. The browser pilot likewise showed no speed gain. The release retains the general conversion. [All 480 timing and footprint observations](clock-and-snapshot-allocation.csv).
+
+**Fork compatibility finding.** An additional probe launched directly from the initial guest process failed its private-memory check after an ordinary musl fork. The namespace probe above passed. A trial routing change also failed the existing high-address replacement-mapping regression. The trial was discarded. The namespace timings characterize the browser's snapshot path. The initial process still has a separate fork correctness issue.
+
 ## Coarse monotonic reads through the vDSO
 
 Release `89eeae5` lets applications read CLOCK_MONOTONIC_COARSE from the same virtual counter that Kykeon uses for its monotonic clock. The existing scheduling deadline still returns control to the kernel during a tight polling loop. The runtime suite brackets each clock read with direct system calls and checks that a second thread wakes while the first polls either clock. It passed with both archive modes, as did the static and PIE exec checks. All eight browser compatibility cases passed.

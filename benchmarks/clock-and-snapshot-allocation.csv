@@ -1,0 +1,481 @@
+experiment,platform,workload,trial,metric,value,unit
+tick-scale,coarse-release,100000 coarse clock reads,0,elapsed,4834625,ns
+tick-scale,tick-scale,100000 coarse clock reads,0,elapsed,5160625,ns
+tick-scale,tick-scale,100000 coarse clock reads,1,elapsed,5219459,ns
+tick-scale,coarse-release,100000 coarse clock reads,1,elapsed,5240250,ns
+tick-scale,coarse-release,100000 coarse clock reads,2,elapsed,5156292,ns
+tick-scale,tick-scale,100000 coarse clock reads,2,elapsed,5166500,ns
+tick-scale,tick-scale,100000 coarse clock reads,3,elapsed,5641875,ns
+tick-scale,coarse-release,100000 coarse clock reads,3,elapsed,5363917,ns
+tick-scale,coarse-release,100000 coarse clock reads,4,elapsed,5256500,ns
+tick-scale,tick-scale,100000 coarse clock reads,4,elapsed,5442375,ns
+tick-scale,tick-scale,100000 coarse clock reads,5,elapsed,5056417,ns
+tick-scale,coarse-release,100000 coarse clock reads,5,elapsed,5256416,ns
+tick-scale,coarse-release,100000 coarse clock reads,6,elapsed,4949708,ns
+tick-scale,tick-scale,100000 coarse clock reads,6,elapsed,5844958,ns
+tick-scale,tick-scale,100000 coarse clock reads,7,elapsed,5141959,ns
+tick-scale,coarse-release,100000 coarse clock reads,7,elapsed,5631958,ns
+tick-scale,coarse-release,100000 coarse clock reads,8,elapsed,3990875,ns
+tick-scale,tick-scale,100000 coarse clock reads,8,elapsed,5251500,ns
+tick-scale,tick-scale,100000 coarse clock reads,9,elapsed,5443250,ns
+tick-scale,coarse-release,100000 coarse clock reads,9,elapsed,5251625,ns
+tick-scale,coarse-release,100000 coarse clock reads,10,elapsed,4940500,ns
+tick-scale,tick-scale,100000 coarse clock reads,10,elapsed,5366458,ns
+tick-scale,tick-scale,100000 coarse clock reads,11,elapsed,5231708,ns
+tick-scale,coarse-release,100000 coarse clock reads,11,elapsed,5197875,ns
+tick-scale,coarse-release,100000 coarse clock reads,12,elapsed,5098708,ns
+tick-scale,tick-scale,100000 coarse clock reads,12,elapsed,5119917,ns
+tick-scale,tick-scale,100000 coarse clock reads,13,elapsed,5238000,ns
+tick-scale,coarse-release,100000 coarse clock reads,13,elapsed,5363625,ns
+tick-scale,coarse-release,100000 coarse clock reads,14,elapsed,5456875,ns
+tick-scale,tick-scale,100000 coarse clock reads,14,elapsed,5249208,ns
+tick-scale,tick-scale,100000 coarse clock reads,15,elapsed,5503708,ns
+tick-scale,coarse-release,100000 coarse clock reads,15,elapsed,5070125,ns
+tick-scale,tick-scale,head,0,elapsed,378.0,ms
+tick-scale,coarse-release,head,0,elapsed,379.6,ms
+tick-scale,apple,head,0,elapsed,329.0,ms
+tick-scale,tick-scale,head,1,elapsed,388.3,ms
+tick-scale,apple,head,1,elapsed,328.9,ms
+tick-scale,coarse-release,head,1,elapsed,383.8,ms
+tick-scale,coarse-release,head,2,elapsed,380.4,ms
+tick-scale,apple,head,2,elapsed,340.3,ms
+tick-scale,tick-scale,head,2,elapsed,383.4,ms
+tick-scale,apple,head,3,elapsed,338.8,ms
+tick-scale,tick-scale,head,3,elapsed,390.1,ms
+tick-scale,coarse-release,head,3,elapsed,383.0,ms
+tick-scale,coarse-release,head,4,elapsed,381.7,ms
+tick-scale,tick-scale,head,4,elapsed,385.3,ms
+tick-scale,apple,head,4,elapsed,340.8,ms
+tick-scale,apple,head,5,elapsed,250.2,ms
+tick-scale,coarse-release,head,5,elapsed,391.3,ms
+tick-scale,tick-scale,head,5,elapsed,395.4,ms
+tick-scale,tick-scale,head,6,elapsed,389.3,ms
+tick-scale,coarse-release,head,6,elapsed,389.9,ms
+tick-scale,apple,head,6,elapsed,341.0,ms
+tick-scale,tick-scale,head,7,elapsed,394.7,ms
+tick-scale,apple,head,7,elapsed,341.5,ms
+tick-scale,coarse-release,head,7,elapsed,396.9,ms
+tick-scale,coarse-release,head,8,elapsed,391.7,ms
+tick-scale,apple,head,8,elapsed,337.4,ms
+tick-scale,tick-scale,head,8,elapsed,391.8,ms
+tick-scale,apple,head,9,elapsed,335.4,ms
+tick-scale,tick-scale,head,9,elapsed,392.3,ms
+tick-scale,coarse-release,head,9,elapsed,385.1,ms
+tick-scale,coarse-release,head,10,elapsed,387.2,ms
+tick-scale,tick-scale,head,10,elapsed,383.1,ms
+tick-scale,apple,head,10,elapsed,339.8,ms
+tick-scale,apple,head,11,elapsed,251.0,ms
+tick-scale,coarse-release,head,11,elapsed,392.0,ms
+tick-scale,tick-scale,head,11,elapsed,392.7,ms
+tick-scale,tick-scale,head,12,vm_peak,563.3,MiB
+tick-scale,coarse-release,head,12,vm_peak,571.7,MiB
+tick-scale,apple,head,12,vm_peak,962.9,MiB
+tick-scale,tick-scale,head,13,vm_peak,571.4,MiB
+tick-scale,apple,head,13,vm_peak,962.8,MiB
+tick-scale,coarse-release,head,13,vm_peak,570.3,MiB
+tick-scale,coarse-release,head,14,vm_peak,572.7,MiB
+tick-scale,apple,head,14,vm_peak,963.0,MiB
+tick-scale,tick-scale,head,14,vm_peak,571.3,MiB
+tick-scale,tick-scale,screen,0,elapsed,342.7,ms
+tick-scale,coarse-release,screen,0,elapsed,382.8,ms
+tick-scale,apple,screen,0,elapsed,329.9,ms
+tick-scale,tick-scale,screen,1,elapsed,365.4,ms
+tick-scale,apple,screen,1,elapsed,325.9,ms
+tick-scale,coarse-release,screen,1,elapsed,362.7,ms
+tick-scale,coarse-release,screen,2,elapsed,358.7,ms
+tick-scale,apple,screen,2,elapsed,332.4,ms
+tick-scale,tick-scale,screen,2,elapsed,390.4,ms
+tick-scale,apple,screen,3,elapsed,342.6,ms
+tick-scale,tick-scale,screen,3,elapsed,368.4,ms
+tick-scale,coarse-release,screen,3,elapsed,558.0,ms
+tick-scale,coarse-release,screen,4,elapsed,390.3,ms
+tick-scale,tick-scale,screen,4,elapsed,536.5,ms
+tick-scale,apple,screen,4,elapsed,325.0,ms
+tick-scale,apple,screen,5,elapsed,346.5,ms
+tick-scale,coarse-release,screen,5,elapsed,355.5,ms
+tick-scale,tick-scale,screen,5,elapsed,455.2,ms
+tick-scale,tick-scale,screen,6,elapsed,351.6,ms
+tick-scale,coarse-release,screen,6,elapsed,353.3,ms
+tick-scale,apple,screen,6,elapsed,345.9,ms
+tick-scale,tick-scale,screen,7,elapsed,398.3,ms
+tick-scale,apple,screen,7,elapsed,346.9,ms
+tick-scale,coarse-release,screen,7,elapsed,349.5,ms
+tick-scale,coarse-release,screen,8,elapsed,520.8,ms
+tick-scale,apple,screen,8,elapsed,331.7,ms
+tick-scale,tick-scale,screen,8,elapsed,374.8,ms
+tick-scale,apple,screen,9,elapsed,334.7,ms
+tick-scale,tick-scale,screen,9,elapsed,555.7,ms
+tick-scale,coarse-release,screen,9,elapsed,370.7,ms
+tick-scale,coarse-release,screen,10,elapsed,362.2,ms
+tick-scale,tick-scale,screen,10,elapsed,543.1,ms
+tick-scale,apple,screen,10,elapsed,329.7,ms
+tick-scale,apple,screen,11,elapsed,254.4,ms
+tick-scale,coarse-release,screen,11,elapsed,404.5,ms
+tick-scale,tick-scale,screen,11,elapsed,370.0,ms
+tick-scale,tick-scale,screen,12,vm_peak,612.7,MiB
+tick-scale,coarse-release,screen,12,vm_peak,634.9,MiB
+tick-scale,apple,screen,12,vm_peak,990.2,MiB
+tick-scale,tick-scale,screen,13,vm_peak,610.0,MiB
+tick-scale,apple,screen,13,vm_peak,989.7,MiB
+tick-scale,coarse-release,screen,13,vm_peak,644.8,MiB
+tick-scale,coarse-release,screen,14,vm_peak,642.0,MiB
+tick-scale,apple,screen,14,vm_peak,990.5,MiB
+tick-scale,tick-scale,screen,14,vm_peak,657.5,MiB
+slab-records,apple,head,0,elapsed,342.1,ms
+slab-records,slab-records,head,0,elapsed,388.4,ms
+slab-records,coarse-release,head,0,elapsed,393.7,ms
+slab-records,slab-records,head,1,elapsed,388.8,ms
+slab-records,coarse-release,head,1,elapsed,415.1,ms
+slab-records,apple,head,1,elapsed,340.8,ms
+slab-records,apple,head,2,elapsed,339.0,ms
+slab-records,coarse-release,head,2,elapsed,400.6,ms
+slab-records,slab-records,head,2,elapsed,395.6,ms
+slab-records,coarse-release,head,3,elapsed,391.3,ms
+slab-records,apple,head,3,elapsed,339.2,ms
+slab-records,slab-records,head,3,elapsed,399.5,ms
+slab-records,slab-records,head,4,elapsed,390.8,ms
+slab-records,apple,head,4,elapsed,252.0,ms
+slab-records,coarse-release,head,4,elapsed,398.8,ms
+slab-records,coarse-release,head,5,elapsed,391.2,ms
+slab-records,slab-records,head,5,elapsed,402.2,ms
+slab-records,apple,head,5,elapsed,340.0,ms
+slab-records,apple,head,6,elapsed,333.1,ms
+slab-records,slab-records,head,6,elapsed,394.3,ms
+slab-records,coarse-release,head,6,elapsed,393.5,ms
+slab-records,slab-records,head,7,elapsed,399.2,ms
+slab-records,coarse-release,head,7,elapsed,393.5,ms
+slab-records,apple,head,7,elapsed,345.8,ms
+slab-records,apple,head,8,elapsed,336.7,ms
+slab-records,coarse-release,head,8,elapsed,398.5,ms
+slab-records,slab-records,head,8,elapsed,386.8,ms
+slab-records,coarse-release,head,9,elapsed,391.0,ms
+slab-records,apple,head,9,elapsed,338.7,ms
+slab-records,slab-records,head,9,elapsed,397.5,ms
+slab-records,slab-records,head,10,elapsed,391.6,ms
+slab-records,apple,head,10,elapsed,251.2,ms
+slab-records,coarse-release,head,10,elapsed,388.8,ms
+slab-records,coarse-release,head,11,elapsed,392.8,ms
+slab-records,slab-records,head,11,elapsed,396.0,ms
+slab-records,apple,head,11,elapsed,339.6,ms
+slab-records,apple,head,12,vm_peak,963.4,MiB
+slab-records,slab-records,head,12,vm_peak,573.1,MiB
+slab-records,coarse-release,head,12,vm_peak,571.0,MiB
+slab-records,slab-records,head,13,vm_peak,570.6,MiB
+slab-records,coarse-release,head,13,vm_peak,571.0,MiB
+slab-records,apple,head,13,vm_peak,962.8,MiB
+slab-records,apple,head,14,vm_peak,962.7,MiB
+slab-records,coarse-release,head,14,vm_peak,572.4,MiB
+slab-records,slab-records,head,14,vm_peak,572.8,MiB
+slab-records,apple,screen,0,elapsed,333.5,ms
+slab-records,slab-records,screen,0,elapsed,364.1,ms
+slab-records,coarse-release,screen,0,elapsed,368.2,ms
+slab-records,slab-records,screen,1,elapsed,357.7,ms
+slab-records,coarse-release,screen,1,elapsed,376.1,ms
+slab-records,apple,screen,1,elapsed,344.1,ms
+slab-records,apple,screen,2,elapsed,253.2,ms
+slab-records,coarse-release,screen,2,elapsed,477.0,ms
+slab-records,slab-records,screen,2,elapsed,368.2,ms
+slab-records,coarse-release,screen,3,elapsed,396.9,ms
+slab-records,apple,screen,3,elapsed,326.6,ms
+slab-records,slab-records,screen,3,elapsed,393.8,ms
+slab-records,slab-records,screen,4,elapsed,366.0,ms
+slab-records,apple,screen,4,elapsed,256.6,ms
+slab-records,coarse-release,screen,4,elapsed,358.7,ms
+slab-records,coarse-release,screen,5,elapsed,422.3,ms
+slab-records,slab-records,screen,5,elapsed,358.7,ms
+slab-records,apple,screen,5,elapsed,338.2,ms
+slab-records,apple,screen,6,elapsed,243.9,ms
+slab-records,slab-records,screen,6,elapsed,413.5,ms
+slab-records,coarse-release,screen,6,elapsed,361.3,ms
+slab-records,slab-records,screen,7,elapsed,364.9,ms
+slab-records,coarse-release,screen,7,elapsed,363.5,ms
+slab-records,apple,screen,7,elapsed,336.2,ms
+slab-records,apple,screen,8,elapsed,329.9,ms
+slab-records,coarse-release,screen,8,elapsed,584.5,ms
+slab-records,slab-records,screen,8,elapsed,600.5,ms
+slab-records,coarse-release,screen,9,elapsed,400.3,ms
+slab-records,apple,screen,9,elapsed,331.0,ms
+slab-records,slab-records,screen,9,elapsed,352.5,ms
+slab-records,slab-records,screen,10,elapsed,474.6,ms
+slab-records,apple,screen,10,elapsed,333.8,ms
+slab-records,coarse-release,screen,10,elapsed,364.3,ms
+slab-records,coarse-release,screen,11,elapsed,549.3,ms
+slab-records,slab-records,screen,11,elapsed,448.7,ms
+slab-records,apple,screen,11,elapsed,338.1,ms
+slab-records,apple,screen,12,vm_peak,990.6,MiB
+slab-records,slab-records,screen,12,vm_peak,610.5,MiB
+slab-records,coarse-release,screen,12,vm_peak,620.9,MiB
+slab-records,slab-records,screen,13,vm_peak,610.4,MiB
+slab-records,coarse-release,screen,13,vm_peak,645.7,MiB
+slab-records,apple,screen,13,vm_peak,987.9,MiB
+slab-records,apple,screen,14,vm_peak,988.1,MiB
+slab-records,coarse-release,screen,14,vm_peak,647.5,MiB
+slab-records,slab-records,screen,14,vm_peak,625.4,MiB
+slab-records,slab-records,8 private forks,0,elapsed,15176336,ns
+slab-records,coarse-release,8 private forks,0,elapsed,16967208,ns
+slab-records,coarse-release,8 private forks,1,elapsed,17035541,ns
+slab-records,slab-records,8 private forks,1,elapsed,15019124,ns
+slab-records,slab-records,8 private forks,2,elapsed,15496958,ns
+slab-records,coarse-release,8 private forks,2,elapsed,17232415,ns
+slab-records,coarse-release,8 private forks,3,elapsed,17104291,ns
+slab-records,slab-records,8 private forks,3,elapsed,15078249,ns
+slab-records,slab-records,8 private forks,4,elapsed,15335542,ns
+slab-records,coarse-release,8 private forks,4,elapsed,17061165,ns
+slab-records,coarse-release,8 private forks,5,elapsed,17019791,ns
+slab-records,slab-records,8 private forks,5,elapsed,15047459,ns
+slab-records,slab-records,8 private forks,6,elapsed,15136416,ns
+slab-records,coarse-release,8 private forks,6,elapsed,17000332,ns
+slab-records,coarse-release,8 private forks,7,elapsed,17444917,ns
+slab-records,slab-records,8 private forks,7,elapsed,14742877,ns
+namespace-fork-repeat,apple,8 private forks,0,elapsed,527000,ns
+namespace-fork-repeat,slab-records,8 private forks,0,elapsed,15336625,ns
+namespace-fork-repeat,coarse-release,8 private forks,0,elapsed,16010665,ns
+namespace-fork-repeat,apple,8 private forks,1,elapsed,568332,ns
+namespace-fork-repeat,coarse-release,8 private forks,1,elapsed,16687752,ns
+namespace-fork-repeat,slab-records,8 private forks,1,elapsed,14950834,ns
+namespace-fork-repeat,slab-records,8 private forks,2,elapsed,14777083,ns
+namespace-fork-repeat,apple,8 private forks,2,elapsed,547584,ns
+namespace-fork-repeat,coarse-release,8 private forks,2,elapsed,17309500,ns
+namespace-fork-repeat,slab-records,8 private forks,3,elapsed,15065250,ns
+namespace-fork-repeat,coarse-release,8 private forks,3,elapsed,17325041,ns
+namespace-fork-repeat,apple,8 private forks,3,elapsed,559124,ns
+namespace-fork-repeat,coarse-release,8 private forks,4,elapsed,17489376,ns
+namespace-fork-repeat,apple,8 private forks,4,elapsed,580460,ns
+namespace-fork-repeat,slab-records,8 private forks,4,elapsed,15624750,ns
+namespace-fork-repeat,coarse-release,8 private forks,5,elapsed,17272168,ns
+namespace-fork-repeat,slab-records,8 private forks,5,elapsed,15426209,ns
+namespace-fork-repeat,apple,8 private forks,5,elapsed,545666,ns
+namespace-fork-repeat,apple,8 private forks,6,elapsed,567499,ns
+namespace-fork-repeat,slab-records,8 private forks,6,elapsed,15834960,ns
+namespace-fork-repeat,coarse-release,8 private forks,6,elapsed,17527750,ns
+namespace-fork-repeat,apple,8 private forks,7,elapsed,542584,ns
+namespace-fork-repeat,coarse-release,8 private forks,7,elapsed,17362709,ns
+namespace-fork-repeat,slab-records,8 private forks,7,elapsed,15312419,ns
+namespace-fork-repeat,slab-records,8 private forks,8,elapsed,15405707,ns
+namespace-fork-repeat,apple,8 private forks,8,elapsed,567876,ns
+namespace-fork-repeat,coarse-release,8 private forks,8,elapsed,17185916,ns
+namespace-fork-repeat,slab-records,8 private forks,9,elapsed,15089876,ns
+namespace-fork-repeat,coarse-release,8 private forks,9,elapsed,17064499,ns
+namespace-fork-repeat,apple,8 private forks,9,elapsed,582000,ns
+namespace-fork-repeat,coarse-release,8 private forks,10,elapsed,17291791,ns
+namespace-fork-repeat,apple,8 private forks,10,elapsed,522376,ns
+namespace-fork-repeat,slab-records,8 private forks,10,elapsed,15701085,ns
+namespace-fork-repeat,coarse-release,8 private forks,11,elapsed,17305332,ns
+namespace-fork-repeat,slab-records,8 private forks,11,elapsed,15386249,ns
+namespace-fork-repeat,apple,8 private forks,11,elapsed,651167,ns
+published-fork-probe,apple,8 private forks,0,elapsed,557626,ns
+published-fork-probe,slab-records,8 private forks,0,elapsed,15859124,ns
+published-fork-probe,coarse-release,8 private forks,0,elapsed,17741335,ns
+published-fork-probe,apple,8 private forks,1,elapsed,564375,ns
+published-fork-probe,coarse-release,8 private forks,1,elapsed,17349459,ns
+published-fork-probe,slab-records,8 private forks,1,elapsed,15672624,ns
+published-fork-probe,slab-records,8 private forks,2,elapsed,15645833,ns
+published-fork-probe,apple,8 private forks,2,elapsed,561959,ns
+published-fork-probe,coarse-release,8 private forks,2,elapsed,17457458,ns
+published-fork-probe,slab-records,8 private forks,3,elapsed,15835626,ns
+published-fork-probe,coarse-release,8 private forks,3,elapsed,17556584,ns
+published-fork-probe,apple,8 private forks,3,elapsed,529958,ns
+published-fork-probe,coarse-release,8 private forks,4,elapsed,17756498,ns
+published-fork-probe,apple,8 private forks,4,elapsed,548542,ns
+published-fork-probe,slab-records,8 private forks,4,elapsed,15615418,ns
+published-fork-probe,coarse-release,8 private forks,5,elapsed,16586416,ns
+published-fork-probe,slab-records,8 private forks,5,elapsed,14920583,ns
+published-fork-probe,apple,8 private forks,5,elapsed,544751,ns
+published-fork-probe,apple,8 private forks,6,elapsed,530542,ns
+published-fork-probe,slab-records,8 private forks,6,elapsed,15242958,ns
+published-fork-probe,coarse-release,8 private forks,6,elapsed,16358209,ns
+published-fork-probe,apple,8 private forks,7,elapsed,543292,ns
+published-fork-probe,coarse-release,8 private forks,7,elapsed,16684873,ns
+published-fork-probe,slab-records,8 private forks,7,elapsed,15099415,ns
+published-fork-probe,slab-records,8 private forks,8,elapsed,15249210,ns
+published-fork-probe,apple,8 private forks,8,elapsed,572375,ns
+published-fork-probe,coarse-release,8 private forks,8,elapsed,16388209,ns
+published-fork-probe,slab-records,8 private forks,9,elapsed,15114166,ns
+published-fork-probe,coarse-release,8 private forks,9,elapsed,16889958,ns
+published-fork-probe,apple,8 private forks,9,elapsed,637749,ns
+published-fork-probe,coarse-release,8 private forks,10,elapsed,16769125,ns
+published-fork-probe,apple,8 private forks,10,elapsed,498750,ns
+published-fork-probe,slab-records,8 private forks,10,elapsed,14903750,ns
+published-fork-probe,coarse-release,8 private forks,11,elapsed,16891042,ns
+published-fork-probe,slab-records,8 private forks,11,elapsed,15433207,ns
+published-fork-probe,apple,8 private forks,11,elapsed,539750,ns
+slab-repeat,slab-records,screen,0,elapsed,1118.6,ms
+slab-repeat,coarse-release,screen,0,elapsed,370.4,ms
+slab-repeat,apple,screen,0,elapsed,373.1,ms
+slab-repeat,coarse-release,screen,1,elapsed,427.2,ms
+slab-repeat,apple,screen,1,elapsed,357.2,ms
+slab-repeat,slab-records,screen,1,elapsed,360.9,ms
+slab-repeat,coarse-release,screen,2,elapsed,362.9,ms
+slab-repeat,slab-records,screen,2,elapsed,589.2,ms
+slab-repeat,apple,screen,2,elapsed,362.0,ms
+slab-repeat,slab-records,screen,3,elapsed,362.8,ms
+slab-repeat,apple,screen,3,elapsed,346.4,ms
+slab-repeat,coarse-release,screen,3,elapsed,364.3,ms
+slab-repeat,apple,screen,4,elapsed,351.4,ms
+slab-repeat,coarse-release,screen,4,elapsed,395.3,ms
+slab-repeat,slab-records,screen,4,elapsed,360.0,ms
+slab-repeat,apple,screen,5,elapsed,348.3,ms
+slab-repeat,slab-records,screen,5,elapsed,389.4,ms
+slab-repeat,coarse-release,screen,5,elapsed,406.2,ms
+slab-repeat,slab-records,screen,6,elapsed,368.9,ms
+slab-repeat,coarse-release,screen,6,elapsed,369.3,ms
+slab-repeat,apple,screen,6,elapsed,350.6,ms
+slab-repeat,coarse-release,screen,7,elapsed,369.4,ms
+slab-repeat,apple,screen,7,elapsed,343.6,ms
+slab-repeat,slab-records,screen,7,elapsed,372.2,ms
+slab-repeat,coarse-release,screen,8,elapsed,373.0,ms
+slab-repeat,slab-records,screen,8,elapsed,420.8,ms
+slab-repeat,apple,screen,8,elapsed,358.7,ms
+slab-repeat,slab-records,screen,9,elapsed,379.6,ms
+slab-repeat,apple,screen,9,elapsed,352.5,ms
+slab-repeat,coarse-release,screen,9,elapsed,365.8,ms
+slab-repeat,apple,screen,10,elapsed,357.2,ms
+slab-repeat,coarse-release,screen,10,elapsed,366.5,ms
+slab-repeat,slab-records,screen,10,elapsed,391.3,ms
+slab-repeat,apple,screen,11,elapsed,361.4,ms
+slab-repeat,slab-records,screen,11,elapsed,585.0,ms
+slab-repeat,coarse-release,screen,11,elapsed,369.8,ms
+slab-repeat,slab-records,screen,12,elapsed,562.1,ms
+slab-repeat,coarse-release,screen,12,elapsed,589.1,ms
+slab-repeat,apple,screen,12,elapsed,268.1,ms
+slab-repeat,coarse-release,screen,13,elapsed,374.3,ms
+slab-repeat,apple,screen,13,elapsed,353.0,ms
+slab-repeat,slab-records,screen,13,elapsed,369.9,ms
+slab-repeat,coarse-release,screen,14,elapsed,364.9,ms
+slab-repeat,slab-records,screen,14,elapsed,382.5,ms
+slab-repeat,apple,screen,14,elapsed,357.0,ms
+slab-repeat,slab-records,screen,15,elapsed,359.7,ms
+slab-repeat,apple,screen,15,elapsed,358.2,ms
+slab-repeat,coarse-release,screen,15,elapsed,370.3,ms
+slab-repeat,apple,screen,16,elapsed,360.6,ms
+slab-repeat,coarse-release,screen,16,elapsed,357.4,ms
+slab-repeat,slab-records,screen,16,elapsed,549.9,ms
+slab-repeat,apple,screen,17,elapsed,374.3,ms
+slab-repeat,slab-records,screen,17,elapsed,355.8,ms
+slab-repeat,coarse-release,screen,17,elapsed,432.8,ms
+slab-repeat,slab-records,screen,18,elapsed,566.6,ms
+slab-repeat,coarse-release,screen,18,elapsed,529.3,ms
+slab-repeat,apple,screen,18,elapsed,349.5,ms
+slab-repeat,coarse-release,screen,19,elapsed,549.8,ms
+slab-repeat,apple,screen,19,elapsed,261.3,ms
+slab-repeat,slab-records,screen,19,elapsed,371.1,ms
+slab-repeat,coarse-release,screen,20,elapsed,362.4,ms
+slab-repeat,slab-records,screen,20,elapsed,579.8,ms
+slab-repeat,apple,screen,20,elapsed,361.7,ms
+slab-repeat,slab-records,screen,21,elapsed,566.5,ms
+slab-repeat,apple,screen,21,elapsed,335.2,ms
+slab-repeat,coarse-release,screen,21,elapsed,585.8,ms
+slab-repeat,apple,screen,22,elapsed,257.8,ms
+slab-repeat,coarse-release,screen,22,elapsed,560.6,ms
+slab-repeat,slab-records,screen,22,elapsed,571.7,ms
+slab-repeat,apple,screen,23,elapsed,347.2,ms
+slab-repeat,slab-records,screen,23,elapsed,376.5,ms
+slab-repeat,coarse-release,screen,23,elapsed,547.9,ms
+slab-repeat,slab-records,screen,24,vm_peak,657.1,MiB
+slab-repeat,coarse-release,screen,24,vm_peak,616.3,MiB
+slab-repeat,apple,screen,24,vm_peak,989.3,MiB
+slab-repeat,coarse-release,screen,25,vm_peak,656.0,MiB
+slab-repeat,apple,screen,25,vm_peak,990.6,MiB
+slab-repeat,slab-records,screen,25,vm_peak,615.4,MiB
+slab-repeat,coarse-release,screen,26,vm_peak,619.4,MiB
+slab-repeat,slab-records,screen,26,vm_peak,627.2,MiB
+slab-repeat,apple,screen,26,vm_peak,991.0,MiB
+slab-repeat,slab-records,screen,27,vm_peak,616.9,MiB
+slab-repeat,apple,screen,27,vm_peak,990.9,MiB
+slab-repeat,coarse-release,screen,27,vm_peak,662.4,MiB
+slab-repeat,apple,screen,28,vm_peak,989.3,MiB
+slab-repeat,coarse-release,screen,28,vm_peak,655.9,MiB
+slab-repeat,slab-records,screen,28,vm_peak,656.3,MiB
+slab-repeat,apple,screen,29,vm_peak,992.6,MiB
+slab-repeat,slab-records,screen,29,vm_peak,652.3,MiB
+slab-repeat,coarse-release,screen,29,vm_peak,656.8,MiB
+slab-repeat,slab-records,head,0,elapsed,1269.1,ms
+slab-repeat,coarse-release,head,0,elapsed,397.5,ms
+slab-repeat,apple,head,0,elapsed,352.7,ms
+slab-repeat,coarse-release,head,1,elapsed,409.1,ms
+slab-repeat,apple,head,1,elapsed,359.3,ms
+slab-repeat,slab-records,head,1,elapsed,405.3,ms
+slab-repeat,coarse-release,head,2,elapsed,395.0,ms
+slab-repeat,slab-records,head,2,elapsed,400.9,ms
+slab-repeat,apple,head,2,elapsed,344.8,ms
+slab-repeat,slab-records,head,3,elapsed,428.9,ms
+slab-repeat,apple,head,3,elapsed,350.3,ms
+slab-repeat,coarse-release,head,3,elapsed,398.8,ms
+slab-repeat,apple,head,4,elapsed,265.1,ms
+slab-repeat,coarse-release,head,4,elapsed,409.0,ms
+slab-repeat,slab-records,head,4,elapsed,391.2,ms
+slab-repeat,apple,head,5,elapsed,339.7,ms
+slab-repeat,slab-records,head,5,elapsed,374.7,ms
+slab-repeat,coarse-release,head,5,elapsed,391.8,ms
+slab-repeat,slab-records,head,6,elapsed,397.6,ms
+slab-repeat,coarse-release,head,6,elapsed,404.0,ms
+slab-repeat,apple,head,6,elapsed,359.2,ms
+slab-repeat,coarse-release,head,7,elapsed,393.8,ms
+slab-repeat,apple,head,7,elapsed,361.3,ms
+slab-repeat,slab-records,head,7,elapsed,419.4,ms
+slab-repeat,coarse-release,head,8,elapsed,407.1,ms
+slab-repeat,slab-records,head,8,elapsed,419.5,ms
+slab-repeat,apple,head,8,elapsed,370.4,ms
+slab-repeat,slab-records,head,9,elapsed,401.0,ms
+slab-repeat,apple,head,9,elapsed,358.0,ms
+slab-repeat,coarse-release,head,9,elapsed,403.6,ms
+slab-repeat,apple,head,10,elapsed,376.2,ms
+slab-repeat,coarse-release,head,10,elapsed,403.2,ms
+slab-repeat,slab-records,head,10,elapsed,394.5,ms
+slab-repeat,apple,head,11,elapsed,364.2,ms
+slab-repeat,slab-records,head,11,elapsed,401.7,ms
+slab-repeat,coarse-release,head,11,elapsed,404.3,ms
+slab-repeat,slab-records,head,12,elapsed,390.5,ms
+slab-repeat,coarse-release,head,12,elapsed,397.0,ms
+slab-repeat,apple,head,12,elapsed,357.4,ms
+slab-repeat,coarse-release,head,13,elapsed,402.3,ms
+slab-repeat,apple,head,13,elapsed,272.1,ms
+slab-repeat,slab-records,head,13,elapsed,404.8,ms
+slab-repeat,coarse-release,head,14,elapsed,410.4,ms
+slab-repeat,slab-records,head,14,elapsed,404.8,ms
+slab-repeat,apple,head,14,elapsed,360.2,ms
+slab-repeat,slab-records,head,15,elapsed,402.0,ms
+slab-repeat,apple,head,15,elapsed,357.6,ms
+slab-repeat,coarse-release,head,15,elapsed,397.9,ms
+slab-repeat,apple,head,16,elapsed,350.8,ms
+slab-repeat,coarse-release,head,16,elapsed,425.2,ms
+slab-repeat,slab-records,head,16,elapsed,403.6,ms
+slab-repeat,apple,head,17,elapsed,364.9,ms
+slab-repeat,slab-records,head,17,elapsed,404.5,ms
+slab-repeat,coarse-release,head,17,elapsed,407.6,ms
+slab-repeat,slab-records,head,18,elapsed,418.2,ms
+slab-repeat,coarse-release,head,18,elapsed,405.9,ms
+slab-repeat,apple,head,18,elapsed,352.2,ms
+slab-repeat,coarse-release,head,19,elapsed,427.8,ms
+slab-repeat,apple,head,19,elapsed,357.9,ms
+slab-repeat,slab-records,head,19,elapsed,405.8,ms
+slab-repeat,coarse-release,head,20,elapsed,401.5,ms
+slab-repeat,slab-records,head,20,elapsed,399.5,ms
+slab-repeat,apple,head,20,elapsed,336.5,ms
+slab-repeat,slab-records,head,21,elapsed,394.8,ms
+slab-repeat,apple,head,21,elapsed,341.2,ms
+slab-repeat,coarse-release,head,21,elapsed,397.4,ms
+slab-repeat,apple,head,22,elapsed,256.3,ms
+slab-repeat,coarse-release,head,22,elapsed,393.2,ms
+slab-repeat,slab-records,head,22,elapsed,393.1,ms
+slab-repeat,apple,head,23,elapsed,338.2,ms
+slab-repeat,slab-records,head,23,elapsed,393.1,ms
+slab-repeat,coarse-release,head,23,elapsed,388.6,ms
+slab-repeat,slab-records,head,24,vm_peak,563.0,MiB
+slab-repeat,coarse-release,head,24,vm_peak,571.0,MiB
+slab-repeat,apple,head,24,vm_peak,962.8,MiB
+slab-repeat,coarse-release,head,25,vm_peak,570.9,MiB
+slab-repeat,apple,head,25,vm_peak,962.4,MiB
+slab-repeat,slab-records,head,25,vm_peak,572.3,MiB
+slab-repeat,coarse-release,head,26,vm_peak,574.1,MiB
+slab-repeat,slab-records,head,26,vm_peak,572.9,MiB
+slab-repeat,apple,head,26,vm_peak,962.2,MiB
+slab-repeat,slab-records,head,27,vm_peak,570.0,MiB
+slab-repeat,apple,head,27,vm_peak,963.5,MiB
+slab-repeat,coarse-release,head,27,vm_peak,570.8,MiB
+slab-repeat,apple,head,28,vm_peak,962.7,MiB
+slab-repeat,coarse-release,head,28,vm_peak,574.8,MiB
+slab-repeat,slab-records,head,28,vm_peak,573.3,MiB
+slab-repeat,apple,head,29,vm_peak,962.5,MiB
+slab-repeat,slab-records,head,29,vm_peak,572.0,MiB
+slab-repeat,coarse-release,head,29,vm_peak,573.7,MiB
