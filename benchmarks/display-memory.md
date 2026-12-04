@@ -28,6 +28,22 @@ A separate static probe mapped five libraries totaling 9,971,840 bytes using fix
 
 All six platform orders ran twice. The release paid most of the first-pass cost during mapping, while private backing moved much of that work to first access. The sparse pass always ran second and benefited from earlier accesses. This isolates a real cost difference, but five libraries account for only a small part of Chromium startup. [Browser, whole-command and library mapping trials](coarse-private-comparison.csv).
 
+### How long Chromium children keep their fork snapshots
+
+Across eight checked runs per workload, the snapshot walker created a median 25,312 new immutable 4 KiB frames before DOM output and 22,229 before screenshot verification. Three headless children and six screenshot children entered exec and subsequently issued another syscall in the installed image. The snapshot walker spent 7.40 and 10.64 ms, respectively, constructing snapshots for these children alone.
+
+| Median per launch | Headless JavaScript | Verified screenshot |
+|---|---:|---:|
+| Snapshotted children | 12 | 14 |
+| Total synchronous snapshot time (ms) | 23.16 | 22.35 |
+| Children that exec'd, or exited within 100 syscalls | 6 | 9 |
+| Snapshot time for those children (ms) | 14.84 | 17.81 |
+| New frames for those children | 18,252 | 18,617 |
+
+The guest diagnostic recorded the parent and child global PIDs and the time immediately around the snapshot walker. For each child it recorded the first successful exec or process exit observed before the workload result. Exec timing stops at syscall entry and is accepted after a successful return or guest context replacement followed by another syscall. An exit observation is an exit-group call or a last-thread exit call. The 100-call cutoff applies only to exits. The counters exclude work outside the walker and do not establish which pages the child read.
+
+A second diagnostic retained a copy of recently created frame contents outside the frame pool. It used 8,192 slots indexed by source address and compared all 4 KiB on an address match. Across eight further runs per workload, a median **9,344 headless copies (36.9%)** and **11,821 screenshot copies (53.2%)** matched the previous copy from that address. The measurement includes only pages for which the release was about to create a new immutable frame after its live-frame lookup. The extra diagnostic copies affect timings, so the table uses the first diagnostic. [Per-child timings, outcomes and content matches](fork-child-lifetime.csv).
+
 ### Fork time by mapping size and dirty-page density
 
 In eight balanced trials per cell, the same statically linked arm64 binary measured eight sequential forks inside a user/PID namespace. It varied the number of 4 KiB pages in one private anonymous mapping and wrote one word per selected page before each fork. Each trial used a fresh one-vCPU, 4 GiB VM. Both guests verified the child's inherited contents, wrote every page in the child, and checked the parent's values after the child exited.
