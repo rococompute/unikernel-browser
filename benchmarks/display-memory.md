@@ -1,5 +1,22 @@
 # Chromium time and memory on Apple M4 Pro
 
+## December 4 remeasurement of the Soma guest
+
+Browser revision `4fb41f7` used the standard guest kernel from the [nonblocking epoll comparison](#nonblocking-epoll-on-the-soma-guest). The guest policy is written in Soma. All platforms ran the same pinned arm64 ungoogled Chromium 156 binary on an M4 Pro with one vCPU and 4 GiB configured per VM.
+
+| Workload | Metric (median) | Kykeon/Solo5 | Fresh Apple Container | Preloaded Apple Container |
+|---|---|---:|---:|---:|
+| Headless JavaScript | Startup (ms) | 368.7 | 730.7 | 329.3 |
+| Headless JavaScript | Peak footprint (MiB) | 527.3 | 657.9 | 960.5 |
+| Verified Xvfb screenshot | Startup (ms) | 364.4 | 697.2 | 323.4 |
+| Verified Xvfb screenshot | Peak footprint (MiB) | 631.4 | 688.0 | 989.9 |
+
+Every launch used a fresh VM and browser profile. The preloaded Apple guest read browser and library files before the timer started. Host file caches remained available to all platforms. The headless check required a successful exit and a DOM containing `<output>42</output>`. Solo5 timed guest process completion and Linux timed the namespace setup and browser command. The screenshot check used the same in-guest timer on both platforms from display launch through X11 readback of the digits 42. Startup excludes VM boot. Footprint is the host VM process’s lifetime peak physical footprint, including boot and any preload. Separate helper processes are outside that metric.
+
+The three-way batch cycled through every launch order, collecting 24 timings and six separate footprint measurements per platform and workload. Against fresh Linux, Solo5 took 49.5% less time for JavaScript and 47.7% less for the screenshot. Against preloaded Linux, Solo5 took 12.0% and 12.7% longer and used 45.1% and 36.2% less peak memory, respectively.
+
+An independent two-way batch at the same sample sizes measured 362.4 versus 329.1 ms for headless JavaScript and 370.0 versus 320.7 ms for the screenshot (Solo5 versus preloaded Apple). The corresponding footprints were 532.2 versus 960.2 MiB and 617.7 versus 989.6 MiB. All 300 launches passed. The CSV identifies the three-way batch as `cache` and the two-way batch as `repeat`. [Raw measurements](soma-dec4-startup.csv).
+
 ## Nonblocking epoll on the Soma guest
 
 At `15ce0ab`, a zero-timeout epoll wait removes closed watches and collects readiness immediately. Previously it also built a list of watched objects and consulted their timer deadlines even though the call would return immediately. Blocking waits still use the earliest timer deadline.
