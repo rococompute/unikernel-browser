@@ -1,5 +1,17 @@
 # Chromium time and memory on Apple M4 Pro
 
+## December 4 release comparison after the Soma changes
+
+The shipping Solo5 image and Apple Container ran the same arm64 ungoogled Chromium 156.0.8078.79 binary on an Apple M4 Pro. Each trial started a fresh VM and browser profile with one vCPU and 4 GiB configured. All 90 trials passed. Each timing is the median of 12 launches, and each footprint is the median of three separate measurements of the macOS VM process's lifetime peak physical footprint.
+
+| Platform | Headless JavaScript to exit (ms) | Peak (MiB) | Headful startup to verified frame (ms) | Peak (MiB) |
+|---|---:|---:|---:|---:|
+| Kykeon/Solo5 release | 404.95 | 571.4 | 441.60 | 627.5 |
+| Apple Container, fresh | 750.55 | 672.1 | 719.40 | 685.9 |
+| Apple Container, files preloaded | 339.45 | 962.3 | 333.15 | 989.2 |
+
+The headless test checked the calculated DOM result (42) and successful process exit. The headful test checked the illuminated segments of both digits using the same Xvfb pixel probe on both platforms. Guest timing excludes VM boot, teardown and deliberate preloading. The Linux headless timer includes namespace setup. Preloading reads Chromium and library files into the guest cache, plus Xvfb and keyboard data for the display fixture. The preloaded footprint includes those cached pages. This measures the current release across platforms. Attributing a change to the Soma rewrite would require a matched pre-rewrite image. [Individual measurements](soma-release-final.csv).
+
 ## December 4 release repeat on the M4 Pro
 
 All 162 runs passed with the same release image, Chromium binary, resource limits and fixtures as the December 4 remeasurement below. Each platform started in a fresh VM for every run. Apple preloading read Chromium and its libraries into the guest file cache, plus Xvfb and keyboard data for the screenshot.
