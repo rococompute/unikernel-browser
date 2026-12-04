@@ -1,6 +1,33 @@
 # Chromium time and memory on Apple M4 Pro
 
-## Current release, private backing and Apple Container
+## Headless startup with the launcher's display environment
+
+The regular Solo5 calculator launcher leaves `DISPLAY` unset. Earlier headless comparisons derived from the Xvfb memory harness passed `DISPLAY=:0` on both platforms without starting an X server. Use this table for headless startup. Screenshots still run against a live Xvfb display. The new four-way batch ran every platform order once for 24 timings and six separate memory measurements per case. Each launch used a fresh VM and browser profile with one vCPU, 4 GiB configured, and the same Chromium binary and headless flags.
+
+| Platform | Verified headless DOM (ms) | Peak host VM process footprint (MiB) |
+|---|---:|---:|
+| Release | 401.00 | 571.75 |
+| Private backing | 394.00 | 441.35 |
+| Fresh Apple | 790.25 | 672.85 |
+| Preloaded Apple | 352.40 | 962.85 |
+
+All 120 launches returned 42, exited successfully and logged zero GPU-process initialization exits. In a separate 120-launch comparison toggling only the display environment, the private-backing guest with `DISPLAY=:0` took 384.15 ms and peaked at 400.80 MiB, versus 399.10 ms and 439.60 MiB unset. Preloaded Apple measured 356.00 ms and 960.60 MiB versus 352.35 ms and 962.60 MiB respectively. Advertising the absent display produced two to four logged GPU initialization exits on Solo5 and three to five on Apple. This was a different execution path, materially affecting Solo5 memory measurements.
+
+With the absent display still configured, passing `--disable-gpu` or selecting ANGLE SwiftShader explicitly failed to remove the initialization exits. Neither flag improved both platforms’ startup time. With the display unset, both platforms returned the expected green pixel in a separate WebGL 2 readback under the default settings. These controls preserve the regular headless launch configuration. [Display controls, per-launch outcomes and GPU exit counts](headless-display-controls.csv).
+
+The same [DOM timing probe](#headless-navigation-dom-output-and-exit) ran another 24 times per platform with the display unset. The clock starts immediately before exec and stops after successful browser exit. Independently computed phase medians follow.
+
+| Median interval (ms) | Solo5 release | Private backing | Preloaded Apple |
+|---|---:|---:|---:|
+| Exec to navigation origin | 346.23 | 342.41 | 280.34 |
+| Navigation origin to local JS result | 11.30 | 11.05 | 9.30 |
+| Local result to observed DOM output | 25.31 | 25.49 | 16.84 |
+| Observed output to exit | 17.95 | 17.67 | 39.54 |
+| Whole run | 404.34 | 397.07 | 347.41 |
+
+The private-backing guest reached navigation 62.07 ms later than preloaded Apple, then exited 21.87 ms sooner after emitting the result. The largest observed difference precedes navigation. All 72 launches passed. [Launch-aligned phase timings](headless-clean-phases.csv).
+
+## Earlier release comparison with an inherited headless display setting
 
 On December 4, a four-way run on an Apple M4 Pro compared the release at `be0bd04` and the private-backing branch at `2636dce` with fresh and preloaded Apple Container guests. Every launch started a new VM and browser profile. Each guest had one vCPU and 4 GiB configured and ran the same arm64 Chromium 156.0.8078.79 binary. Each workload used all 24 platform orders once for timing and six additional rounds for host memory measurements. All 240 launches passed.
 
@@ -177,7 +204,7 @@ The raw data also includes a preliminary control invoking the loader executable 
 
 ### Headless navigation, DOM output and exit
 
-The calculator fixture recorded the navigation time origin and the page clock immediately after computing 42. The primary browser wrote its DOM to a pipe. A static arm64 wrapper in each guest recorded when it observed the result element and when `waitpid` returned successfully. It ran the same executable and arguments on all platforms. Each platform had 24 launches in balanced, randomized order. All 72 returned the expected DOM and exited successfully.
+This initial diagnostic inherited the Xvfb harness’s display environment. The launcher-matched repeat appears above. The calculator fixture recorded the navigation time origin and the page clock immediately after computing 42. The primary browser wrote its DOM to a pipe. A static arm64 wrapper in each guest recorded when it observed the result element and when `waitpid` returned successfully. It ran the same executable and arguments on all platforms. Each platform had 24 launches in balanced, randomized order. All 72 returned the expected DOM and exited successfully.
 
 | Median interval (ms) | Solo5 release | Solo5 private backing | Preloaded Apple |
 |---|---:|---:|---:|
@@ -223,7 +250,7 @@ A four-way comparison ran the timestamp fix on the private-backing guest through
 | Preloaded Apple, generated on launch | 358.20 / 960.35 | 350.20 / 990.00 |
 | Preloaded Apple, staged | 271.60 / 960.90 | 266.55 / 990.65 |
 
-Staging the indexes did not consistently reduce Solo5 startup. The private-backing threshold remains 128 KiB. All 368 launches across the threshold and cache comparisons passed. [Timing and footprint trials](font-cache-and-remap.csv).
+An additional 48-run Apple control mounted the same source directory and copied the same three files before timing in both cases. Copying them to a directory Fontconfig never searches took 265.60 ms headless and 269.55 ms on screenshots, versus 270.10 and 266.75 ms with valid indexes. The earlier four-way batch’s Apple speedup therefore cannot be attributed to the indexes. All eight standard browser compatibility checks passed with the archived font metadata and staged indexes. Kykeon commit `bc4552c` implements the timestamp correction in Soma. Staging the indexes did not consistently reduce Solo5 startup. The private-backing threshold remains 128 KiB. All 368 launches across the threshold and cache comparisons passed. [Timing and footprint trials](font-cache-and-remap.csv).
 
 ## Nonblocking epoll on the Soma guest
 

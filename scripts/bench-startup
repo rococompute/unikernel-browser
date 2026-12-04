@@ -18,7 +18,7 @@ shift
 marker=$1
 shift
 start=$(date +%s%N)
-unshare --net setpriv --reuid=1000 --regid=1000 --clear-groups env HOME=/home/browser LANG=C \\
+unshare --net setpriv --reuid=1000 --regid=1000 --clear-groups env -u DISPLAY HOME=/home/browser LANG=C \\
   timeout -k 2 60 /opt/chromium/chrome "$@" > /tmp/browser-output
 end=$(date +%s%N)
 grep -Fq "$marker" /tmp/browser-output
