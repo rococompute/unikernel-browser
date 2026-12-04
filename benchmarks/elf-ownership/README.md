@@ -711,3 +711,16 @@ On the already-aligned release disks, a separate run compared the updated Solo5 
 | Verified frame | 394.75 ms / 629.5 MiB | 750.05 ms / 685.8 MiB | 327.35 ms / 989.5 MiB |
 
 The updated shipping runner also passed all eight Linux/Solo5 rendering compatibility cases across headless and headful modes and both viewport settings.
+
+### Guest physical placement of the immutable disk
+
+Appending zeros after the tar end marker placed the archive at three guest physical offsets modulo 2 MiB. The release starts at offset 0x130000, the aligned variant at zero, and the half variant at 1 MiB. The Chromium file starts 4 KiB into all three archives. A balanced order rotated these variants and preloaded Apple across 12 workload timings and four independent footprint trials per cell. All 128 launches passed. [Time and footprint measurements](disk-view-placement.csv).
+
+| Placement | Headless DOM time | Headful frame time | Headless / headful peak MiB |
+| --- | ---: | ---: | ---: |
+| Release | 373.15 ms | 422.60 ms | 568.65 / 629.95 |
+| 2 MiB boundary | 375.35 ms | 364.95 ms | 567.30 / 634.85 |
+| 1 MiB past boundary | 371.20 ms | 497.00 ms | 569.10 / 629.70 |
+| Preloaded Apple | 332.60 ms | 336.35 ms | 961.50 / 990.20 |
+
+A diagnostic kernel walked the page tables during address-space destruction, counting userspace read-only 4 KiB leaves backed by the immutable disk. A 64 KiB or 2 MiB group required aligned virtual and physical starts, consecutive frames and identical descriptor attributes. This sums appearances across destroyed roots, including repeated mappings of the same physical bytes. Each of three headless runs per placement showed 1,060,369 archive leaves, eleven eligible 64 KiB groups and zero eligible 2 MiB groups. Each headful run showed 356,239 leaves and no eligible groups. This diagnostic observes teardown and does not count hardware TLB misses. [Per-root counts](archive-page-groups.csv).
