@@ -1,5 +1,17 @@
 # Chromium time and memory on Apple M4 Pro
 
+## Shipping build after deferring data syscall callbacks
+
+The Apple M4 Pro ran identical arm64 ungoogled Chromium 156.0.8078.79 executables with a fresh profile and a new one-vCPU, 4 GiB VM for each trial. The release includes the Soma change at `1beebef`. Its kernel SHA-256 is `33118315cc54a3aaeabfb185532c9f91bd580c6b0be7fc1e2d4f43d458730e5a`. All 54 release trials and all 54 preceding control trials passed. The release also passed the four guest runtime and executable probes.
+
+| Platform | JavaScript to exit (ms) | Peak footprint (MiB) | Xvfb to verified frame (ms) | Peak footprint (MiB) |
+|---|---:|---:|---:|---:|
+| Kykeon/Solo5 | 383.15 | 567.3 | 376.45 | 647.1 |
+| Apple fresh | 727.40 | 671.1 | 685.50 | 686.2 |
+| Apple preloaded | 293.25 | 961.2 | 325.25 | 992.1 |
+
+Each cell reports a median of six guest timings or three separately measured macOS VM-process lifetime peak physical footprints. Timing excludes VM boot and any preloading. The Apple preloaded case read browser and library files before launch, plus Xvfb and keyboard data for the headful workload. Headless verified JavaScript produced 42 and Chromium exited successfully. Headful verified the rendered calculator digits by pixel readback. The host filesystem cache remained available. [Release and control measurements](soma-data-routing-startup.csv) and [64-launch experimental guest measurements](elf-ownership/README.md#allocation-in-the-data-syscall-handler).
+
 ## Shipping build after namespace child collection
 
 All 54 trials passed with one vCPU and 4 GiB per fresh VM on the Apple M4 Pro. The Solo5 image SHA-256 was `5c91889f3501cf94fe8b50d2ca1d2c690c30b247ef891aeb3a3a16aa2e48895d`. Each row gives the median of six guest timings and three separate VM-process lifetime peak measurements per workload. Chromium computed 42 and exited headless, or displayed both digits on Xvfb for pixel readback. Guest timings exclude boot and deliberate preloading. Preloaded Apple footprints include the cached files.
