@@ -1,0 +1,211 @@
+batch,platform,workload,trial,metric,value,unit
+clocks,solo,busy,0,wall,26098541,ns
+clocks,solo,busy,0,process,26100333,ns
+clocks,solo,busy,0,thread,26095500,ns
+clocks,solo,sleep,0,wall,82180667,ns
+clocks,solo,sleep,0,process,70291,ns
+clocks,solo,sleep,0,thread,69375,ns
+lifetime,solo,worker fork exec,0,worker_start,3583,ns
+lifetime,solo,worker fork exec,0,worker_cpu,32522667,ns
+lifetime,solo,worker fork exec,0,joining_thread_cpu,81875,ns
+lifetime,solo,worker fork exec,0,process_cpu,32633249,ns
+clocks,solo,busy,1,wall,27715792,ns
+clocks,solo,busy,1,process,27717500,ns
+clocks,solo,busy,1,thread,27714375,ns
+clocks,solo,sleep,1,wall,82052083,ns
+clocks,solo,sleep,1,process,33625,ns
+clocks,solo,sleep,1,thread,35583,ns
+lifetime,solo,worker fork exec,1,worker_start,3584,ns
+lifetime,solo,worker fork exec,1,worker_cpu,33161833,ns
+lifetime,solo,worker fork exec,1,joining_thread_cpu,81708,ns
+lifetime,solo,worker fork exec,1,process_cpu,33271501,ns
+clocks,solo,busy,2,wall,27390375,ns
+clocks,solo,busy,2,process,27391667,ns
+clocks,solo,busy,2,thread,27388917,ns
+clocks,solo,sleep,2,wall,82053958,ns
+clocks,solo,sleep,2,process,37291,ns
+clocks,solo,sleep,2,thread,35625,ns
+lifetime,solo,worker fork exec,2,worker_start,3333,ns
+lifetime,solo,worker fork exec,2,worker_cpu,32515750,ns
+lifetime,solo,worker fork exec,2,joining_thread_cpu,75458,ns
+lifetime,solo,worker fork exec,2,process_cpu,32618291,ns
+clocks,solo,busy,3,wall,26163042,ns
+clocks,solo,busy,3,process,26165000,ns
+clocks,solo,busy,3,thread,26161875,ns
+clocks,solo,sleep,3,wall,82057916,ns
+clocks,solo,sleep,3,process,34499,ns
+clocks,solo,sleep,3,thread,33125,ns
+lifetime,solo,worker fork exec,3,worker_start,3708,ns
+lifetime,solo,worker fork exec,3,worker_cpu,32797834,ns
+lifetime,solo,worker fork exec,3,joining_thread_cpu,74791,ns
+lifetime,solo,worker fork exec,3,process_cpu,32900958,ns
+clocks,solo,busy,4,wall,23552917,ns
+clocks,solo,busy,4,process,23549667,ns
+clocks,solo,busy,4,thread,23549333,ns
+clocks,solo,sleep,4,wall,82039083,ns
+clocks,solo,sleep,4,process,34834,ns
+clocks,solo,sleep,4,thread,33501,ns
+lifetime,solo,worker fork exec,4,worker_start,3583,ns
+lifetime,solo,worker fork exec,4,worker_cpu,33331292,ns
+lifetime,solo,worker fork exec,4,joining_thread_cpu,74917,ns
+lifetime,solo,worker fork exec,4,process_cpu,33432709,ns
+clocks,solo,busy,5,wall,28091375,ns
+clocks,solo,busy,5,process,28092084,ns
+clocks,solo,busy,5,thread,28089250,ns
+clocks,solo,sleep,5,wall,82066917,ns
+clocks,solo,sleep,5,process,40541,ns
+clocks,solo,sleep,5,thread,38917,ns
+lifetime,solo,worker fork exec,5,worker_start,3417,ns
+lifetime,solo,worker fork exec,5,worker_cpu,33121958,ns
+lifetime,solo,worker fork exec,5,joining_thread_cpu,76542,ns
+lifetime,solo,worker fork exec,5,process_cpu,33225042,ns
+clocks,apple,busy,0,wall,23434208,ns
+clocks,apple,busy,0,process,23406458,ns
+clocks,apple,busy,0,thread,23406709,ns
+clocks,apple,sleep,0,wall,90073292,ns
+clocks,apple,sleep,0,process,3458,ns
+clocks,apple,sleep,0,thread,3459,ns
+lifetime,apple,worker fork exec,0,worker_start,916,ns
+lifetime,apple,worker fork exec,0,worker_cpu,32067459,ns
+lifetime,apple,worker fork exec,0,joining_thread_cpu,26000,ns
+lifetime,apple,worker fork exec,0,process_cpu,32101167,ns
+clocks,apple,busy,1,wall,23767916,ns
+clocks,apple,busy,1,process,23728166,ns
+clocks,apple,busy,1,thread,23728125,ns
+clocks,apple,sleep,1,wall,90139417,ns
+clocks,apple,sleep,1,process,12750,ns
+clocks,apple,sleep,1,thread,13708,ns
+lifetime,apple,worker fork exec,1,worker_start,875,ns
+lifetime,apple,worker fork exec,1,worker_cpu,31468958,ns
+lifetime,apple,worker fork exec,1,joining_thread_cpu,11542,ns
+lifetime,apple,worker fork exec,1,process_cpu,31483500,ns
+clocks,apple,busy,2,wall,21831083,ns
+clocks,apple,busy,2,process,21784542,ns
+clocks,apple,busy,2,thread,21784583,ns
+clocks,apple,sleep,2,wall,80126625,ns
+clocks,apple,sleep,2,process,11000,ns
+clocks,apple,sleep,2,thread,11083,ns
+lifetime,apple,worker fork exec,2,worker_start,1209,ns
+lifetime,apple,worker fork exec,2,worker_cpu,31258915,ns
+lifetime,apple,worker fork exec,2,joining_thread_cpu,14501,ns
+lifetime,apple,worker fork exec,2,process_cpu,31277416,ns
+clocks,apple,busy,3,wall,23351209,ns
+clocks,apple,busy,3,process,23311708,ns
+clocks,apple,busy,3,thread,23311332,ns
+clocks,apple,sleep,3,wall,90100666,ns
+clocks,apple,sleep,3,process,12958,ns
+clocks,apple,sleep,3,thread,14208,ns
+lifetime,apple,worker fork exec,3,worker_start,1000,ns
+lifetime,apple,worker fork exec,3,worker_cpu,31682750,ns
+lifetime,apple,worker fork exec,3,joining_thread_cpu,15417,ns
+lifetime,apple,worker fork exec,3,process_cpu,31702375,ns
+clocks,apple,busy,4,wall,22709417,ns
+clocks,apple,busy,4,process,22685541,ns
+clocks,apple,busy,4,thread,22685166,ns
+clocks,apple,sleep,4,wall,80355209,ns
+clocks,apple,sleep,4,process,10583,ns
+clocks,apple,sleep,4,thread,11251,ns
+lifetime,apple,worker fork exec,4,worker_start,833,ns
+lifetime,apple,worker fork exec,4,worker_cpu,31300415,ns
+lifetime,apple,worker fork exec,4,joining_thread_cpu,10709,ns
+lifetime,apple,worker fork exec,4,process_cpu,31313915,ns
+clocks,apple,busy,5,wall,24075042,ns
+clocks,apple,busy,5,process,24050626,ns
+clocks,apple,busy,5,thread,24050251,ns
+clocks,apple,sleep,5,wall,90100000,ns
+clocks,apple,sleep,5,process,12291,ns
+clocks,apple,sleep,5,thread,13166,ns
+lifetime,apple,worker fork exec,5,worker_start,1417,ns
+lifetime,apple,worker fork exec,5,worker_cpu,31256166,ns
+lifetime,apple,worker fork exec,5,joining_thread_cpu,16000,ns
+lifetime,apple,worker fork exec,5,process_cpu,31275666,ns
+browser,coarse-release,head,0,elapsed,378.8,ms
+browser,apple,head,0,elapsed,251.1,ms
+browser,scoped-cpu,head,0,elapsed,398.1,ms
+browser,apple,head,1,elapsed,349.1,ms
+browser,coarse-release,head,1,elapsed,381.3,ms
+browser,scoped-cpu,head,1,elapsed,379.8,ms
+browser,coarse-release,head,2,elapsed,383.8,ms
+browser,scoped-cpu,head,2,elapsed,378.2,ms
+browser,apple,head,2,elapsed,322.2,ms
+browser,scoped-cpu,head,3,elapsed,389.9,ms
+browser,apple,head,3,elapsed,340.5,ms
+browser,coarse-release,head,3,elapsed,378.5,ms
+browser,apple,head,4,elapsed,350.0,ms
+browser,scoped-cpu,head,4,elapsed,392.3,ms
+browser,coarse-release,head,4,elapsed,386.1,ms
+browser,scoped-cpu,head,5,elapsed,383.0,ms
+browser,coarse-release,head,5,elapsed,383.8,ms
+browser,apple,head,5,elapsed,239.6,ms
+browser,coarse-release,head,6,elapsed,385.7,ms
+browser,apple,head,6,elapsed,344.0,ms
+browser,scoped-cpu,head,6,elapsed,396.2,ms
+browser,apple,head,7,elapsed,336.3,ms
+browser,coarse-release,head,7,elapsed,389.4,ms
+browser,scoped-cpu,head,7,elapsed,393.2,ms
+browser,coarse-release,head,8,elapsed,379.2,ms
+browser,scoped-cpu,head,8,elapsed,385.1,ms
+browser,apple,head,8,elapsed,330.1,ms
+browser,scoped-cpu,head,9,elapsed,380.3,ms
+browser,apple,head,9,elapsed,349.3,ms
+browser,coarse-release,head,9,elapsed,380.9,ms
+browser,apple,head,10,elapsed,330.7,ms
+browser,scoped-cpu,head,10,elapsed,385.6,ms
+browser,coarse-release,head,10,elapsed,386.5,ms
+browser,scoped-cpu,head,11,elapsed,387.9,ms
+browser,coarse-release,head,11,elapsed,378.9,ms
+browser,apple,head,11,elapsed,345.3,ms
+browser,coarse-release,head,12,peak_vm,570.0,MiB
+browser,apple,head,12,peak_vm,963.1,MiB
+browser,scoped-cpu,head,12,peak_vm,570.5,MiB
+browser,apple,head,13,peak_vm,962.5,MiB
+browser,coarse-release,head,13,peak_vm,570.9,MiB
+browser,scoped-cpu,head,13,peak_vm,571.3,MiB
+browser,coarse-release,head,14,peak_vm,571.8,MiB
+browser,scoped-cpu,head,14,peak_vm,574.1,MiB
+browser,apple,head,14,peak_vm,963.7,MiB
+browser,coarse-release,screen,0,elapsed,365.0,ms
+browser,apple,screen,0,elapsed,274.1,ms
+browser,scoped-cpu,screen,0,elapsed,424.5,ms
+browser,apple,screen,1,elapsed,365.1,ms
+browser,coarse-release,screen,1,elapsed,585.5,ms
+browser,scoped-cpu,screen,1,elapsed,373.8,ms
+browser,coarse-release,screen,2,elapsed,572.7,ms
+browser,scoped-cpu,screen,2,elapsed,369.2,ms
+browser,apple,screen,2,elapsed,355.1,ms
+browser,scoped-cpu,screen,3,elapsed,364.6,ms
+browser,apple,screen,3,elapsed,352.4,ms
+browser,coarse-release,screen,3,elapsed,359.3,ms
+browser,apple,screen,4,elapsed,270.8,ms
+browser,scoped-cpu,screen,4,elapsed,355.3,ms
+browser,coarse-release,screen,4,elapsed,358.7,ms
+browser,scoped-cpu,screen,5,elapsed,355.6,ms
+browser,coarse-release,screen,5,elapsed,348.3,ms
+browser,apple,screen,5,elapsed,351.3,ms
+browser,coarse-release,screen,6,elapsed,371.0,ms
+browser,apple,screen,6,elapsed,350.1,ms
+browser,scoped-cpu,screen,6,elapsed,359.4,ms
+browser,apple,screen,7,elapsed,360.7,ms
+browser,coarse-release,screen,7,elapsed,375.0,ms
+browser,scoped-cpu,screen,7,elapsed,364.7,ms
+browser,coarse-release,screen,8,elapsed,558.0,ms
+browser,scoped-cpu,screen,8,elapsed,356.8,ms
+browser,apple,screen,8,elapsed,362.2,ms
+browser,scoped-cpu,screen,9,elapsed,404.4,ms
+browser,apple,screen,9,elapsed,396.5,ms
+browser,coarse-release,screen,9,elapsed,390.1,ms
+browser,apple,screen,10,elapsed,385.9,ms
+browser,scoped-cpu,screen,10,elapsed,552.4,ms
+browser,coarse-release,screen,10,elapsed,592.0,ms
+browser,scoped-cpu,screen,11,elapsed,607.2,ms
+browser,coarse-release,screen,11,elapsed,480.4,ms
+browser,apple,screen,11,elapsed,351.2,ms
+browser,coarse-release,screen,12,peak_vm,631.0,MiB
+browser,apple,screen,12,peak_vm,990.5,MiB
+browser,scoped-cpu,screen,12,peak_vm,656.4,MiB
+browser,apple,screen,13,peak_vm,988.6,MiB
+browser,coarse-release,screen,13,peak_vm,648.1,MiB
+browser,scoped-cpu,screen,13,peak_vm,628.4,MiB
+browser,coarse-release,screen,14,peak_vm,616.3,MiB
+browser,scoped-cpu,screen,14,peak_vm,660.6,MiB
+browser,apple,screen,14,peak_vm,988.3,MiB
