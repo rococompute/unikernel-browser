@@ -3,7 +3,7 @@
 @@ -90,18 +90,26 @@
      return 0;
  }
- 
+
 +static void checkpoint(int n) {
 +    printf("REST %d\n", n); fflush(stdout);
 +    struct timespec delay = {.tv_nsec=250000000};
