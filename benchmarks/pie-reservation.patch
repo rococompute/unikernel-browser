@@ -1,0 +1,26 @@
+--- a/elf_segments.soma
++++ b/elf_segments.soma
+@@ -78,3 +78,4 @@
+       | None => Segment_raise "out of memory for ET_DYN image"
+-      | Some base => Segment_ranges node etype phoff headers loads loads high (sub base low) [] end)
++      | Some base => Segment_load None node true true (sub base low) phoff high
++          headers loads [(base,sub high low)] end)
+      else Segment_ranges node etype phoff headers loads loads high 0%uint63 []
+@@ -195,2 +196,2 @@
+-Verification Properties "empty_claim_ranges; empty_load_selection; empty_map_ranges; explicit_phdr_uses_its_address; final_result_keeps_bias_and_break; fresh_copy_never_zeroes_after_read; missing_phdr_address_is_zero; native_segment_failure_builds_a_failed_promise; native_segment_raise_remains_synchronous; native_skipped_copy_does_not_touch_guest; no_headers_fail_without_effects; shared_readonly_copy_skipped"
++Verification Properties "dynamic_image_owns_allocated_extent; empty_claim_ranges; empty_load_selection; empty_map_ranges; explicit_phdr_uses_its_address; final_result_keeps_bias_and_break; fresh_copy_never_zeroes_after_read; missing_phdr_address_is_zero; native_segment_failure_builds_a_failed_promise; native_segment_raise_remains_synchronous; native_skipped_copy_does_not_touch_guest; no_headers_fail_without_effects; shared_readonly_copy_skipped"
+   Invariants ""
+--- a/elf_segments.exp
++++ b/elf_segments.exp
+@@ -33 +33,11 @@
+ Proof. reflexivity. Qed.
++
++Theorem dynamic_image_owns_allocated_extent : forall N S format_range node phoff headers loads low high,
++  step format_range (@Segment_high N S node 3%uint63 phoff headers loads [] low high) =
++    Segment_allocate 65536%uint63 (sub high low) (fun found =>
++      match found with
++      | Some base => Segment_load None node true true (sub base low) phoff high
++          headers loads [(base,sub high low)]
++      | None => Segment_raise "out of memory for ET_DYN image"
++      end).
++Proof. reflexivity. Qed.

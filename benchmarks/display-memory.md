@@ -35,6 +35,16 @@ A clean build of the Soma release reproduced the shipped kernel byte for byte. A
 
 The loader reserves the full interval from the lowest to highest loadable ELF segment for a position-independent executable, but records only the constituent segment intervals for eventual release. The gaps between segments stay reserved after the process exits. Four consecutive version commands illustrate the effect without launching a renderer. Before each exec, the number of free ranges was 2, 6, 10 and 14. Total free space fell by 324 KiB per launch, while the largest contiguous range fell from 2,280 to 1,499 MiB. [Allocator observations for all six VMs](pie-reservation.csv).
 
+A [Soma experiment](pie-reservation.patch) returns the entire allocated interval as the image's owned range. A checked property covers the success and failure continuations of the ELF allocation. Verifying all 13 properties and extracting the policy with the additional theorem produced the same program as the measured candidate. This changes the ranges that exec publishes as file mappings and that fork scans. A release fix needs to account for reserved gaps at cleanup while preserving the original loadable segments for file reporting and snapshots.
+
+| Four successive calculator launches in one VM | First launch (ms) | Fourth launch (ms) | Lifetime peak VM footprint (MiB) |
+|---|---:|---:|---:|
+| Solo5 reservation experiment | 408.68 | 359.55 | 695.90 |
+| Fresh Apple Container | 785.21 | 211.25 | 687.66 |
+| Preloaded Apple Container | 349.71 | 215.51 | 973.44 |
+
+Each of the six platform orders ran once. Every launch used a new profile, computed 42, and exited successfully. The VM footprint covers all four launches. Timings in this table include the host footprint sampler. Three additional Solo5 VMs completed four consecutive calculator launches without sampling. [Per-launch timings and footprint measurements](pie-reservation-browser.csv).
+
 ## Current Soma guest and the private library backing experiment
 
 The December 4 repeat used the same ungoogled Chromium 156.0.8078.79 arm64 binary in all four configurations on an M4 Pro. Each trial started a new one-vCPU, 4 GiB VM and a new browser profile. The release kernel was built from browser `89eeae5` and Kykeon `22cf224`. The HVF experiment at `c5de9d0` used its matching tender and aligned read-only archive. It can back large, suitably aligned guest reads directly with private host file mappings. The experiment passed the private mapping/write-isolation tests, runtime and exec tests in both archive modes, and the browser compatibility suite.
