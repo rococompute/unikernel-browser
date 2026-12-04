@@ -287,3 +287,15 @@ A six-VM comparison isolated the host page-remapping change. Both Solo5 configur
 | Apple Container | 223.66 | 224.52 | 782.83 | 782.55 |
 
 [All 384 per-launch timings and six VM peaks](heap-growth-zero-remap.csv).
+
+#### Tighter major-heap sizing at startup
+
+Two Solo5 VMs per setting used the heap-growth collection kernel, standard tender and shader-cache-disabled fixture. The candidate changed the initial OCaml GC space-overhead setting in the staged kernel from 300 to 60. The 16 MiB nursery, 192 MiB initial collection threshold and 32 MiB growth interval stayed fixed. The second set reversed the three-platform order. Each VM completed 64 separate browser launches, retained all profiles, verified 42 at every exit and exited successfully.
+
+| Platform | VM 1, mean launches 2–64 (ms) | VM 2, mean launches 2–64 (ms) | VM 1 peak (MiB) | VM 2 peak (MiB) |
+|---|---:|---:|---:|---:|
+| Solo5, overhead 300 | 389.08 | 387.28 | 1,142.77 | 1,147.71 |
+| Solo5, overhead 60 | 392.58 | 392.92 | 1,033.38 | 1,044.81 |
+| Apple Container | 212.73 | 208.11 | 783.30 | 783.20 |
+
+The tighter setting saved 109.39 and 102.90 MiB. It reached the explicit collection trigger twice per VM (123 and 120 ms in total), versus four times under the control (193 and 226 ms). These pause counts omit the runtime's ordinary incremental GC work. Mean startup still rose by 3.50 and 5.64 ms. The shipping policy uses 300. [All 384 timings, peaks and exit statuses](growth-60-launches.csv).
