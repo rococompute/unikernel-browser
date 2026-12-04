@@ -1,0 +1,9 @@
+workload,vm,action,rounded_bytes,elapsed_ns,allocated_bytes
+headless,0,allocate,17211392,4875,28184
+headless,0,add,17211392,250,376
+headless,1,allocate,17211392,4541,28184
+headless,1,add,17211392,250,376
+headless,2,allocate,17211392,4500,28184
+headless,2,add,17211392,250,376
+headless,3,allocate,17211392,4542,28184
+headless,3,add,17211392,292,376
