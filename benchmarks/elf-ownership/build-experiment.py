@@ -43,10 +43,38 @@ def stage_best_fit(scratch):
     return module
 
 
+def stage_shared_lookup(scratch):
+    source = scratch / "shared_witness.soma"
+    shutil.copyfile(HERE / source.name, source)
+    shutil.copyfile(HERE / "shared_witness.exp", source.with_suffix(".exp"))
+    generated = scratch / "shared-lookup"
+    subprocess.run([*OPAM, TOOL, "verify", source], check=True)
+    subprocess.run([*OPAM, TOOL, "extract", source, "-o", generated], check=True)
+    assembly = (generated / "shared_witness.assembly").read_text()
+    module = Path("lx/kernel_syscall_providers.ml")
+    text = (TREE / module).read_text()
+    previous = """(unmap_with (Obj.magic unmap)
+      (flatten_with (Obj.magic flatten) (Obj.magic append) (Obj.magic fold)
+        shared_maps shared_ranges)
+      (Obj.magic map_munmap0) mapping_effects0 (Obj.magic map))"""
+    replacement = """(fun arg process ->
+      unmap_with (Obj.magic unmap)
+        (fun () -> shared_witness (Obj.magic fold) shared_maps (arg 0))
+        (Obj.magic map_munmap0) mapping_effects0 (Obj.magic map) arg process)"""
+    if text.count(previous) != 1:
+        raise ValueError("Cannot locate the shared unmap provider")
+    (scratch / module).write_text(assembly + "\n" + text.replace(previous, replacement))
+    return module
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--best-fit", action="store_true",
                         help="select the smallest fitting free run in the Soma allocator")
+    parser.add_argument("--shared-lookup", action="store_true",
+                        help="look up a matching shared backing during unmap")
+    parser.add_argument("--shared-lifetime", action="store_true",
+                        help="experimentally reclaim expired shared-file backing")
     args = parser.parse_args()
     OUTPUT.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUTPUT) as tmp:
@@ -72,15 +100,27 @@ def main():
             if text.count(marker) != 1:
                 raise ValueError("Missing insertion point for the checked policy")
             module.write_text(text.replace(marker, assembly))
+            if args.shared_lifetime:
+                subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
+                                HERE / "shared-backing-experiment.patch"], cwd=scratch, check=True)
             if args.best_fit:
                 paths.append(stage_best_fit(scratch))
+            if args.shared_lookup:
+                paths.append(stage_shared_lookup(scratch))
             for path in paths:
                 target = TREE / path
                 restore.callback(target.write_bytes, target.read_bytes())
                 shutil.copyfile(scratch / path, target)
             subprocess.run([*OPAM, "dune", "build", "--root", ".", "--profile", "release",
                             "_build/solo5/agent.hvt"], cwd=TREE, check=True)
-            image = "best-fit.hvt" if args.best_fit else "agent.hvt"
+            variants = []
+            if args.best_fit:
+                variants.append("best-fit")
+            if args.shared_lookup:
+                variants.append("shared-lookup")
+            if args.shared_lifetime:
+                variants.append("shared-lifetime")
+            image = ("-".join(variants) or "agent") + ".hvt"
             shutil.copyfile(TREE / "_build/solo5/agent.hvt", OUTPUT / image)
 
 

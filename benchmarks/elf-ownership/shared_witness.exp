@@ -1,0 +1,17 @@
+Definition recorded page (range : (word * word) * word) :=
+  let '((_,size),start) := range in
+  andb (PrimInt63.lesb start page) (PrimInt63.ltsb page (PrimInt63.add start size)).
+Theorem witness_membership : forall page items,
+  existsb (recorded page) (find_backing page items) = existsb (contains page) items.
+Proof.
+  intros page items. induction items as [|[off size start] rest IH]; [reflexivity|].
+  cbn [find_backing]. destruct (contains page (Native.Triple off size start)) eqn:H.
+  - cbn [existsb recorded contains] in *. rewrite H. reflexivity.
+  - cbn [existsb]. rewrite H. exact IH.
+Qed.
+Theorem end_is_exclusive : find_backing 12288 [Native.Triple 0 4096 8192] = [].
+Proof. reflexivity. Qed.
+Theorem later_matching_range : find_backing 12288
+  [Native.Triple 0 4096 8192; Native.Triple 4096 4096 12288] =
+  [((4096,4096),12288)].
+Proof. reflexivity. Qed.
