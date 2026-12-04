@@ -201,6 +201,30 @@ In a separate 12-launch-per-platform series, a preload constructor recorded its 
 
 Private backing reached the utility constructor 38.08 ms earlier than Apple, yet reached navigation 35.69 ms later. That leaves a longer interval between these observed events on Solo5. The trace does not establish that the browser waits on the utility for that entire interval. [Process start observations](dom-process-starts.csv).
 
+### File-backed read size and the font cache
+
+The private-backing guest normally routes archive reads of at least 128 KiB through the host. A four-way test changed only the guest threshold. The host applied the same alignment, boundary and permission checks throughout. Each platform contributed 12 timing runs and four separate memory runs per workload.
+
+| Minimum read | Headless time / peak (ms / MiB) | Screenshot time / peak (ms / MiB) |
+|---|---:|---:|
+| 64 KiB | 389.45 / 394.50 | 424.15 / 481.15 |
+| 128 KiB | 390.10 / 396.40 | 377.90 / 485.60 |
+| 512 KiB | 389.05 / 431.80 | 384.15 / 514.35 |
+| Preloaded Apple | 359.45 / 960.35 | 348.95 / 989.05 |
+
+A separate Fontconfig diagnostic found that all three font directories in the root archive received new modification times when Kykeon booted. Fontconfig therefore rescanned the directories even with the previous boot’s indexes present. The Soma archive-loader change restores the modification time from each directory header. On a subsequent boot, Fontconfig checked each directory's timestamp, accepted all three indexes and issued zero cache writes. Apple Container also accepted all three indexes generated from its own font tree. Both checks required the DOM result of 42.
+
+A four-way comparison ran the timestamp fix on the private-backing guest throughout. The cached Solo5 disk appended the three indexes without moving existing file data. Preloaded Apple copied its three indexes into the system font cache before the timer started. All guests used the same font and a fresh browser profile. Each row shows medians over 24 timings and six separate peak measurements per workload.
+
+| Font cache | Headless time / peak (ms / MiB) | Screenshot time / peak (ms / MiB) |
+|---|---:|---:|
+| Solo5, generated on launch | 385.75 / 399.90 | 403.80 / 499.05 |
+| Solo5, staged | 383.65 / 397.65 | 427.20 / 502.85 |
+| Preloaded Apple, generated on launch | 358.20 / 960.35 | 350.20 / 990.00 |
+| Preloaded Apple, staged | 271.60 / 960.90 | 266.55 / 990.65 |
+
+Staging the indexes did not consistently reduce Solo5 startup. The private-backing threshold remains 128 KiB. All 368 launches across the threshold and cache comparisons passed. [Timing and footprint trials](font-cache-and-remap.csv).
+
 ## Nonblocking epoll on the Soma guest
 
 At `15ce0ab`, a zero-timeout epoll wait removes closed watches and collects readiness immediately. Previously it also built a list of watched objects and consulted their timer deadlines even though the call would return immediately. Blocking waits still use the earliest timer deadline.
