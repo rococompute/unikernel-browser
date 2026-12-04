@@ -1593,3 +1593,19 @@ Two batches compared the fixed kernel at `11ef58e`, the preceding scheduler kern
 A separate offline screenshot comparison drew “Browser text” in 24 px sans-serif and checked for nontransparent glyph pixels before drawing the calculator result. Both platforms used the same fixture and required X11 readback of the completed result. In 24 timings per platform the fixed guest and preloaded Apple took 370.90 / 289.55 ms, respectively. Four separate measurements per platform gave peak footprints of 616.05 / 992.30 MiB. This test measures local font rendering without external website traffic.
 
 All 380 launches passed. The raw CSV prefixes are `textpaint-`, `textreverse-` and `textglyph-`. The `base` case is the previous kernel and `candidate` is the fixed kernel.
+
+### macOS runner priority and wall-clock reads
+
+On the M4 Pro, two modes of the same Solo5 runner executed the shipping guest at `50170c4`. One mode requested `QOS_CLASS_USER_INTERACTIVE` on the thread that creates and runs the vCPU, before VM creation. The other inherited its usual scheduling policy. The first batch used each ordering of the three platforms once per workload for timing, followed by three separate lifetime peak measurements per platform. The repeat used each ordering three times, starting in reverse order. Each run used one vCPU and 4 GiB, with the offline DOM or digit-readback check. All 108 launches passed.
+
+| Median | Default Solo5 | Interactive Solo5 | Preloaded Apple |
+|---|---:|---:|---:|
+| Headless (ms) | 363.85 | 362.40 | 317.20 |
+| Headful (ms) | 427.95 | 381.50 | 314.10 |
+| Headful repeat (ms) | 355.50 | 388.35 | 313.70 |
+| Headless peak (MiB) | 568.4 | 567.9 | 961.5 |
+| Headful peak (MiB) | 658.9 | 649.8 | 991.3 |
+
+The headful difference reversed on repetition. The shipping runner retains its default priority. [Individual startup trials](host-qos-startup.csv)
+
+A separate instrumented runner counted hypercalls and timed their handlers over five full VM lifetimes per workload. Median wall-clock reads numbered 2,266 headless and 2,426 headful. In three more VMs per platform, a static arm64 probe issued 32,768 direct syscalls per clock. Median Solo5 monotonic, realtime and gettimeofday costs were 883, 1,620 and 1,657 ns per call. Linux in Apple Container took 138, 138 and 128 ns. Multiplying the measured per-call difference by the browser count puts the wall-clock syscall gap on the order of 3–4 ms, subject to differences between the probe and the browser. Host poll handlers accumulated about 14 ms per VM including time waiting for events. [Hypercall counts](host-hypercall-counts.csv), [clock probe](host-clock-cost.c) and [per-VM timings](host-clock-cost.csv).
