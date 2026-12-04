@@ -1,0 +1,86 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -680,6 +680,30 @@
+     return materialize_disk_page(root, page, record) != 0;
+ }
+
++static uintptr_t hold_snapshot_frame(uintptr_t child, uintptr_t phys,
++    struct snap_page *p, uint64_t hash, int is_zero)
++{
++    uintptr_t frame;
++    if (is_zero) {
++        if (!snap_zero) {
++            snap_zero = claim_frame_chunk();
++            if (!snap_zero) return 0;
++            memset((void *)snap_zero, 0, 4096);
++            record_snapshot_code(snap_zero);
++        }
++        frame = snap_zero;
++    } else {
++        struct snap_batch *batch = snap_hold_space(child);
++        if (!batch) return 0;
++        if (!p) p = snap_intern((const uint64_t *)phys, hash);
++        if (!p) return 0;
++        ++p->refs;
++        batch->pages[batch->count++] = p;
++        frame = snap_address(p);
++    }
++    return frame;
++}
++
+ /* prior is the immutable backing recorded by the parent. A read-only PTE
+  * qualifies for copy-on-write only if that backing still matches it. */
+ static value snapshot_page(value parent, value child, value address, value prior, int deferred)
+@@ -762,24 +786,8 @@
+             is_zero = snapshot_is_zero(data);
+         }
+     }
+-    uintptr_t frame;
+-    if (is_zero) {
+-        if (!snap_zero) {
+-            snap_zero = claim_frame_chunk();
+-            if (!snap_zero) return Val_long(-1);
+-            memset((void *)snap_zero, 0, 4096);
+-            record_snapshot_code(snap_zero);
+-        }
+-        frame = snap_zero;
+-    } else {
+-        struct snap_batch *batch = snap_hold_space(Long_val(child));
+-        if (!batch) return Val_long(-1);
+-        if (!p) p = snap_intern((const uint64_t *)phys, hash);
+-        if (!p) return Val_long(-1);
+-        ++p->refs;
+-        batch->pages[batch->count++] = p;
+-        frame = snap_address(p);
+-    }
++    uintptr_t frame = hold_snapshot_frame(Long_val(child), phys, p, hash, is_zero);
++    if (!frame) return Val_long(-1);
+     if (record) {
+         *record = frame;
+         ++snap_root_for(Long_val(child), 0)->low_count;
+@@ -868,11 +876,20 @@
+         uintptr_t va = page + i * 4096;
+         const uint8_t *bytes = file + i * 4096;
+         if (origin[i] != offset + i * 4096 + 1 || record[i] ||
+-            (src[i] & mask) != (va | PG_EL0 | PG_PAGE) ||
+-            !snap_equal((const uint64_t *)bytes, (const uint64_t *)va)) break;
+-        uint64_t attrs = (src[i] & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+-        dst[i] = ((uintptr_t)bytes & 4095) ? attrs : attrs | (uintptr_t)bytes | PG_PAGE;
+-        record[i] = ((offset + i * 4096) << 1) | 1;
++            (src[i] & mask) != (va | PG_EL0 | PG_PAGE)) break;
++        if (snap_equal((const uint64_t *)bytes, (const uint64_t *)va)) {
++            uint64_t attrs = (src[i] & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
++            dst[i] = ((uintptr_t)bytes & 4095) ? attrs : attrs | (uintptr_t)bytes | PG_PAGE;
++            record[i] = ((offset + i * 4096) << 1) | 1;
++        } else {
++            const uint64_t *data = (const uint64_t *)va;
++            uint64_t sample = snap_sample(data);
++            uintptr_t frame = hold_snapshot_frame(child, va, NULL, sample,
++                !sample && snapshot_is_zero(data));
++            if (!frame) break;
++            dst[i] = frame | (src[i] & ~PG_ADDR_MASK) | PG_RO;
++            record[i] = frame;
++        }
+         ++i;
+     }
+     snap_root_for(child, 0)->low_count += i;

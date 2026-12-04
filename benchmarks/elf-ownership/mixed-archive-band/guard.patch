@@ -1,0 +1,21 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -853,13 +853,14 @@
+     const uintptr_t *origin = origin_slot(page, 0);
+     if (!origin || !*origin) return 0;
+     size_t count = leaf_run(page, stop);
+-    if (count < 8 || !open_snapshot_disk()) return 0;
++    if (count < 8) return 0;
++    const uint64_t *src = pgt_slot((uint64_t *)parent, page, 1);
++    uint64_t mask = PG_ADDR_MASK | PG_EL0 | PG_RO | PG_UXN | FILE_PAGE | 3;
++    if (!src || (src[0] & mask) != (page | PG_EL0 | PG_PAGE)) return 0;
++    if (!open_snapshot_disk()) return 0;
+     uintptr_t offset = *origin - 1;
+     const uint8_t *file = archive_bytes(disk_handle, offset, count * 4096);
+     if (!file) return 0;
+-    const uint64_t *src = pgt_slot((uint64_t *)parent, page, 1);
+-    if (!src) return 0;
+-    uint64_t mask = PG_ADDR_MASK | PG_EL0 | PG_RO | PG_UXN | FILE_PAGE | 3;
+     uintptr_t *record = low_slot(child, page, 1);
+     uint64_t *dst = pgt_slot((uint64_t *)child, page, 1);
+     if (!record || !dst) return 0;

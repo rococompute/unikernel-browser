@@ -1,0 +1,5 @@
+workload,trial,bands_checked,shared_pages,changed_pages,shared_after_change,changed_after_change
+headless,0,46276,60577,21801,650,21679
+headless,1,46276,60577,21801,650,21679
+headful,0,46257,56532,18836,557,18714
+headful,1,46257,56532,18836,557,18714
