@@ -1,0 +1,26 @@
+--- a/benchmarks/repeated-launch.c
++++ b/benchmarks/repeated-launch.c
+@@ -106,17 +106,13 @@
+     return 0;
+ }
+ 
+-int main(int argc, char **argv)
+-{
+-    if (argc != 2 && argc != 3) return 120;
+-    long launches = 4;
+-    if (argc == 3) {
+-        char *end;
+-        launches = strtol(argv[2], &end, 10);
+-        if (*end || launches < 1 || launches >= INT_MAX) return 120;
+-    }
++int main(int argc, char **argv) {
++    if (argc != 2) return 120;
++    char *end;
++    long launches = strtol(argv[1], &end, 10);
++    if (*end || launches < 1 || launches > 64) return 120;
+     for (int i = 1; i <= launches; ++i) {
+-        int status = measure(argv[1], i);
++        int status = measure("dom-no-shader-cache", i);
+         if (status) return status;
+     }
+     return 0;

@@ -1,0 +1,9 @@
+round,case,batch,launch,browser_ms
+0,shipping,1,1,396.423458
+0,apple,1,1,722.295876
+1,apple,1,1,711.557042
+1,shipping,1,1,379.037375
+2,shipping,1,1,380.062666
+2,apple,1,1,719.598834
+3,apple,1,1,732.119292
+3,shipping,1,1,379.176959
