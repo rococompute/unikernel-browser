@@ -45,6 +45,17 @@ A [Soma experiment](pie-reservation.patch) returns the entire allocated interval
 
 Each of the six platform orders ran once. Every launch used a new profile, computed 42, and exited successfully. The VM footprint covers all four launches. Timings in this table include the host footprint sampler. Three additional Solo5 VMs completed four consecutive calculator launches without sampling. [Per-launch timings and footprint measurements](pie-reservation-browser.csv).
 
+Two independent batches compared single launches on the release, the experiment and preloaded Apple. Each ran 12 timings and three separate footprint measurements per workload and configuration, with all six platform orders. The second batch ran screenshots first.
+
+| Batch and workload | Release / experiment / Apple (ms) | Release / experiment / Apple peak (MiB) |
+|---|---:|---:|
+| First, headless JavaScript | 407.70 / 405.25 / 355.80 | 570.5 / 572.9 / 962.9 |
+| First, verified screenshot | 472.05 / 379.20 / 354.00 | 614.5 / 614.9 / 989.7 |
+| Repeat, headless JavaScript | 402.00 / 404.40 / 357.05 | 571.0 / 573.2 / 963.2 |
+| Repeat, verified screenshot | 369.30 / 397.00 / 354.90 | 621.5 / 618.9 / 991.4 |
+
+All 180 launches passed. The candidate passed all eight browser compatibility cases and the runtime, static exec and PIE exec checks under normal and forced block extents. The screenshot improvement reversed between batches. Full reservation accounting restored repeated launches, while preloaded Apple was faster in the guest on both workloads in both batches.
+
 ## Current Soma guest and the private library backing experiment
 
 The December 4 repeat used the same ungoogled Chromium 156.0.8078.79 arm64 binary in all four configurations on an M4 Pro. Each trial started a new one-vCPU, 4 GiB VM and a new browser profile. The release kernel was built from browser `89eeae5` and Kykeon `22cf224`. The HVF experiment at `c5de9d0` used its matching tender and aligned read-only archive. It can back large, suitably aligned guest reads directly with private host file mappings. The experiment passed the private mapping/write-isolation tests, runtime and exec tests in both archive modes, and the browser compatibility suite.
