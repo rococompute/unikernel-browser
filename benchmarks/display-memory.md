@@ -1,5 +1,33 @@
 # Chromium time and memory on Apple M4 Pro
 
+## Current Soma guest and the private library backing experiment
+
+The December 4 repeat used the same ungoogled Chromium 156.0.8078.79 arm64 binary in all four configurations on an M4 Pro. Each trial started a new one-vCPU, 4 GiB VM and a new browser profile. The release kernel was built from browser `89eeae5` and Kykeon `22cf224`. The HVF experiment at `c5de9d0` used its matching tender and aligned read-only archive. It can back large, suitably aligned guest reads directly with private host file mappings. The experiment passed the private mapping/write-isolation tests, runtime and exec tests in both archive modes, and the browser compatibility suite.
+
+| Platform | JavaScript exit (ms) | Peak VM footprint (MiB) | Verified screenshot (ms) | Peak VM footprint (MiB) |
+|---|---:|---:|---:|---:|
+| Solo5 release | 384.50 | 572.05 | 370.25 | 628.85 |
+| Solo5 experimental private backing | 380.65 | 440.90 | 406.00 | 481.10 |
+| Apple Container, fresh | 735.00 | 673.10 | 704.05 | 685.40 |
+| Apple Container, preloaded | 328.10 | 962.70 | 333.75 | 990.15 |
+
+Each timing is the median over all 24 platform orders. Six additional trials measured the VM process's lifetime peak physical footprint as reported by macOS. The headless workload computed 42 and exited successfully. The screenshot workload timed Xvfb and Chromium startup through pixel verification of both digits. Preloaded Apple read the browser and dependencies before the guest timer started. Host filesystem caches were available to all guests. All 240 launches passed. Private backing reduced peak memory by 23% on both workloads. The screenshot took 9.7% longer on that branch, so the default continues to use the release mapping path.
+
+The complete host command, including VM boot, any guest preloading and teardown, took a median of **623.30 ms** for Solo5 headless JavaScript, **1,533.30 ms** for fresh Apple and **1,636.10 ms** for preloaded Apple. For the verified screenshot those times were **624.55**, **1,546.80** and **1,672.45 ms** respectively. This separate batch ran all six release-platform orders twice per workload. All 72 launches passed.
+
+### How much does mapping the libraries cost?
+
+A separate static probe mapped five libraries totaling 9,971,840 bytes using fixed, private, executable mappings at 16 KiB-aligned addresses. It timed the mapping calls and the first read of one byte per 4 KiB page. It then repeated the mappings and read one byte per 16 KiB. The mapping time excludes opening and closing files, reserving the address range, and unmapping. Every launch matched the archive-derived content checksums. The Linux guest preloaded the libraries before running the probe.
+
+| Median for five libraries (ms) | Solo5 release | Solo5 private backing | Preloaded Apple |
+|---|---:|---:|---:|
+| Map, first pass | 1.409 | 0.230 | 0.006 |
+| Read every page | 0.006 | 0.798 | 1.043 |
+| Map, second pass | 0.294 | 0.206 | 0.005 |
+| Read every fourth page | 0.001 | 0.667 | 0.154 |
+
+All six platform orders ran twice. The release paid most of the first-pass cost during mapping, while private backing moved much of that work to first access. The sparse pass always ran second and benefited from earlier accesses. This isolates a real cost difference, but five libraries account for only a small part of Chromium startup. [Browser, whole-command and library mapping trials](coarse-private-comparison.csv).
+
 ## Coarse monotonic reads through the vDSO
 
 Release `89eeae5` lets applications read CLOCK_MONOTONIC_COARSE from the same virtual counter that Kykeon uses for its monotonic clock. The existing scheduling deadline still returns control to the kernel during a tight polling loop. The runtime suite brackets each clock read with direct system calls and checks that a second thread wakes while the first polls either clock. It passed with both archive modes, as did the static and PIE exec checks. All eight browser compatibility cases passed.
