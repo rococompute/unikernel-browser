@@ -1,0 +1,39 @@
+--- a/audit.c
++++ b/audit.c
+@@ -6,6 +6,7 @@
+
+ static uint64_t version_ns, add_ns, first_open_ns, last_open_ns, consistent_ns;
+ static unsigned objects;
++static struct { const char *name; uint64_t stamp; } timeline[128];
+
+ static long call3(long nr, long a, long b, long c)
+ {
+@@ -32,8 +33,12 @@
+
+ unsigned int la_objopen(struct link_map *map, Lmid_t ns, uintptr_t *cookie)
+ {
+-    (void)map; (void)ns; (void)cookie;
++    (void)ns; (void)cookie;
+     uint64_t stamp = now();
++    if (objects<128) {
++        timeline[objects].name=map->l_name;
++        timeline[objects].stamp=stamp;
++    }
+     if (!objects++) first_open_ns = stamp;
+     last_open_ns = stamp;
+     return 0;
+@@ -67,4 +72,14 @@
+         p = number(p, values[i]);
+     *p++ = '\n';
+     call3(SYS_write, 2, (long)line, p-line);
++    for(unsigned i=0; i<objects && i<128; ++i) {
++        char record[320]="LD_OPEN";
++        char *end=record+sizeof("LD_OPEN")-1;
++        end=number(end,values[0]);end=number(end,i);end=number(end,timeline[i].stamp);
++        *end++=' ';
++        const char *name=timeline[i].name;
++        while (*name && end<record+sizeof(record)-1) *end++=*name++;
++        *end++='\n';
++        call3(SYS_write,2,(long)record,end-record);
++    }
+ }
