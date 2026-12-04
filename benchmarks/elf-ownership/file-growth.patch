@@ -1,0 +1,7 @@
+--- a/vfs_content.soma
++++ b/vfs_content.soma
+@@ -55,3 +55,3 @@
+  Buffer memory(fun buffer=>Length buffer(fun size=>if PrimInt63.ltsb size need then
+- Buffer memory(fun buffer=>Length buffer(fun size=>Make_bytes(maximum need(PrimInt63.mul 2%uint63 size))(ascii_of_nat 0)
++ Buffer memory(fun buffer=>Length buffer(fun size=>Make_bytes(maximum need (if PrimInt63.ltsb size 4096%uint63 then PrimInt63.mul 2%uint63 size else PrimInt63.add size (PrimInt63.lsr size 2%uint63)))(ascii_of_nat 0)
+  (fun fresh=>Size memory(fun size=>Buffer memory(fun old=>Blit old zero fresh zero size(fun _=>Set_buffer memory fresh k))))))
