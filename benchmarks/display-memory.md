@@ -1,5 +1,17 @@
 # Chromium time and memory on Apple M4 Pro
 
+## Shipping macOS runner with immediate polling
+
+The M4 Pro ran Solo5 runner `692d536` with the shipping Soma readiness guest `50170c4` and the same arm64 Chromium build used in Apple Container. Each trial started a new one-vCPU VM with 4 GiB configured. The second batch reversed workload and platform order. Each cell pools twelve startup timings or six separately measured macOS VM-process lifetime peaks. All 108 trials passed the calculator DOM or Xvfb digit-readback check. Timings exclude VM boot and deliberate preloading. The Apple preloaded footprint includes the cached files.
+
+| Platform | JavaScript to exit (ms) | Peak footprint (MiB) | Xvfb to verified frame (ms) | Peak footprint (MiB) |
+|---|---:|---:|---:|---:|
+| Solo5 | 367.50 | 568.65 | 365.05 | 620.30 |
+| Apple fresh | 723.20 | 671.85 | 691.45 | 687.75 |
+| Apple preloaded | 321.50 | 961.50 | 317.50 | 989.35 |
+
+The changed runner reduced the host cost of an immediate poll from 14.88 to 0.18 µs in a poll-heavy probe. In the direct runner comparison, fresh-browser median times moved by less than 1 ms. Two persistent guest pairs averaged about 4 ms faster over launches 2–16, with mixed peak footprint results. [Release trials](immediate-poll-release.csv) and [runner comparison](elf-ownership/README.md#immediate-kqueue-polling-in-the-macos-solo5-runner).
+
 ## Shipping build with direct readiness masks
 
 The Soma kernel at `50170c4` reproduced the independently measured image byte for byte (SHA-256 `44927a74e3a366b3f5cef41fe13fb469ea89ba3a4457bf3913007d9d1d847b36`). The four runtime and executable probes passed. All eight headless and headful rendering cases passed, with matching viewport pixel digests on both platforms. All 54 fresh-VM trials below used the same arm64 ungoogled Chromium 156.0.8078.79 executable on an Apple M4 Pro, one vCPU and 4 GiB configured per VM.
