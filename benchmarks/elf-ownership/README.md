@@ -339,3 +339,16 @@ A checked Soma VFS experiment dropped an in-memory file's backing array when tru
 | Apple Container | 212.31 | 212.82 | 783.06 | 783.13 |
 
 All 384 DOM launches passed. A two-descriptor file probe confirmed truncation to zero, preserved file offsets, partial truncation and zero-filled holes on regrowth at 8, 32 and 64 KiB on both Solo5 kernels and Apple. A separate probe retained a writable shared mapping across truncation and regrowth. Apple returned a zero at the previously written byte and reflected a subsequent mapped write through the descriptor. Both Solo5 kernels returned the old byte after regrowth and the descriptor did not see the subsequent mapped write. The candidate remains experimental. [VFS change](truncate-zero.patch) and [per-launch results](truncate-zero-launches.csv).
+
+#### Which guest RAM remains resident?
+
+An instrumented Solo5 host runner queried macOS `mincore` over the guest RAM mapping in 64 MiB bands at nine idle checkpoints. Two VMs completed all 64 shader-cache-disabled launches with the heap-growth guest. The lower 3 GiB of guest physical addresses covers the guest user-memory window. The upper bands cover the linked kernel, its heap and stack. Each cell below gives the two VM observations in MiB.
+
+| Completed launches | Lower region resident | Upper region resident |
+|---:|---:|---:|
+| 0 | 0.22 / 0.22 | 57.98 / 57.98 |
+| 1 | 427.73 / 427.17 | 103.77 / 102.55 |
+| 48 | 551.73 / 543.14 | 341.91 / 342.80 |
+| 64 | 570.11 / 575.17 | 425.70 / 431.16 |
+
+A second pair of VMs enumerated the guest allocator's free ranges at exits 48 and 64. For each range, the host counted resident 16 KiB pages wholly inside it. At exit 64 the two VMs had 572.52 and 576.84 MiB resident in the lower region. Of that, 353.56 and 358.02 MiB lay wholly inside free ranges. Interiors from 256 KiB up to 4 MiB held 194.92 and 190.19 MiB resident. Interiors of at least 4 MiB held a further 143.59 and 153.56 MiB. Sub-page range edges are excluded. This locates host-backed pages that the guest considers available for reuse. These sums cover the guest RAM mapping, while whole-VM physical footprint also includes memory outside that mapping. [Per-band residency](guest-ram-residency.csv) and [free ranges grouped by size](allocator-free-residency.csv).
