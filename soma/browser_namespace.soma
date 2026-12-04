@@ -346,6 +346,7 @@ Definition sealed_path nr path (dirname : string -> string) := match path with
   | None => false
   | Some name => (eq nr 56%uint63 && String.eqb name "/proc/self/fd") ||
     (eq nr 79%uint63 && (String.eqb name "/proc/self/task" || String.eqb (dirname name) "/proc/self/fd")) end.
+Definition delegates_entry route := match route with BaseCall => true | _ => false end.
 Definition host_entry nr arg limit (self_exe : unit -> bool) :=
   if eq nr 222%uint63 && eq (arg 0%uint63) 0%uint63 && eq (arg 3%uint63) 1%uint63 &&
     one_of (arg 2%uint63) [1;3]%uint63 && lt 0%uint63 (arg 1%uint63) && le (arg 1%uint63) limit then SharedHostFile
@@ -386,6 +387,7 @@ Inductive member_action :=
 | JoinThread | MaskedPoll | ThreadSignal | GetPid | GetTid | GetParent | SetTid
 | MemberMmap | MemberProtect | GetIdentity (uid : bool) | WriteIdentity (uid : bool)
 | UnshareUser | OpenMemberFile | StatDescriptor | ControlIO.
+Definition delegates_member route := match route with MemberBase => true | _ => false end.
 Definition member_error e := MemberReturn (sub 0%uint63 e).
 Definition has_bits flags bits := negb (eq (mask flags bits) 0%uint63).
 Record member_inputs := MemberInputs {
@@ -530,35 +532,35 @@ Definition inspect_target ops member target :=
     match space with Some s => Native.Call_callback pid_node s | None => Native.tail_invoke (host_pid_node ops) end
   | UserNode => match member with Some ns => Native.Call_callback identity_of ns
     | None => Native.tail_invoke (host_user_node ops) end end.
-Definition serve_entry ops nr (a : word -> word) member (raw : unit -> string)
+Definition serve_entry (prepare : unit -> entry_services) nr (a : word -> word) member (raw : unit -> string)
     (base : unit -> result) (member_call : namespace -> result) route := Native.Export (
   let missing := Native.Promise_return (sub 0%uint63 2%uint63) in
   match route with
   | EntryError errno => Native.Promise_return (sub 0%uint63 errno)
-  | HeldProc => match descriptor_for ops (signed_fd ops (a 0%uint63)) with None => missing
+  | HeldProc => let ops := prepare tt in match descriptor_for ops (signed_fd ops (a 0%uint63)) with None => missing
     | Some fd => obj <- Native.Call_callback underlying fd ;; k <- Native.Call_callback object_type obj ;;
       dir <- Native.Call_callback directory_handle k ;;
       match dir with None => missing | Some (n,_) =>
         proc_dir <- Native.Invoke (held_proc ops) Native.Return ;; same <- native_value same_node ;;
         if same n proc_dir then open_directory ops "/proc" (a 2%uint63) n else missing end end
-  | EmptyRoot => ns_of <- native_value (require namespace) ;; fs <- Native.Call_callback fs_of (ns_of member) ;;
+  | EmptyRoot => let ops := prepare tt in ns_of <- native_value (require namespace) ;; fs <- Native.Call_callback fs_of (ns_of member) ;;
     opt <- Native.Call_callback namespace_root fs ;; unwrap <- native_value (require node) ;;
     open_directory ops "/" (a 2%uint63) (unwrap opt)
-  | OpenFdDir => Native.tail_invoke (fun _ => descriptor_directory ops (a 2%uint63))
-  | StatFdEntry => Native.tail_invoke (fun _ => stat_descriptor ops true (raw tt))
-  | HostStack => rc <- Native.Invoke (fun _ => reserve_stack ops (a 1%uint63)) Native.Return ;; Native.Promise_return rc
-  | HostFork => Native.tail_invoke (fork_process ops)
-  | FreshNamespace flag => Native.tail_invoke (fun _ => new_namespace_call ops flag)
-  | InspectNode path target => n <- inspect_target ops member target ;; run <- native_value inspect ;;
+  | OpenFdDir => let ops := prepare tt in Native.tail_invoke (fun _ => descriptor_directory ops (a 2%uint63))
+  | StatFdEntry => let ops := prepare tt in Native.tail_invoke (fun _ => stat_descriptor ops true (raw tt))
+  | HostStack => let ops := prepare tt in rc <- Native.Invoke (fun _ => reserve_stack ops (a 1%uint63)) Native.Return ;; Native.Promise_return rc
+  | HostFork => let ops := prepare tt in Native.tail_invoke (fork_process ops)
+  | FreshNamespace flag => let ops := prepare tt in Native.tail_invoke (fun _ => new_namespace_call ops flag)
+  | InspectNode path target => let ops := prepare tt in n <- inspect_target ops member target ;; run <- native_value inspect ;;
     rc <- Native.Invoke (fun _ => run (install_file ops) nr path n a) Native.Return ;; Native.Promise_return rc
-  | StatTask => run <- native_value task_stat ;;
+  | StatTask => let ops := prepare tt in run <- native_value task_stat ;;
     rc <- Native.Invoke (fun _ => run (a 2%uint63) (thread_count ops)) Native.Return ;; Native.Promise_return rc
-  | Capabilities => rc <- Native.Invoke (capabilities ops) Native.Return ;; Native.Promise_return rc
-  | SharedHostFile => Native.tail_invoke (host_mapping ops)
-  | ExecSelf => name <- Native.Invoke (executable ops) Native.Return ;;
+  | Capabilities => let ops := prepare tt in rc <- Native.Invoke (capabilities ops) Native.Return ;; Native.Promise_return rc
+  | SharedHostFile => let ops := prepare tt in Native.tail_invoke (host_mapping ops)
+  | ExecSelf => let ops := prepare tt in name <- Native.Invoke (executable ops) Native.Return ;;
     if String.eqb name "" then missing else env <- Native.Call_callback arguments (a 2%uint63) ;;
       argv <- Native.Call_callback arguments (a 1%uint63) ;; Native.tail_invoke (fun _ => execute ops name argv env)
-  | AllocateFile => check <- native_value allocated ;;
+  | AllocateFile => let ops := prepare tt in check <- native_value allocated ;;
     ok <- Native.Invoke (fun _ => check (descriptor_for ops) (existing_extent ops) (a 0%uint63)) Native.Return ;;
     if ok then Native.Promise_return 0%uint63 else Native.tail_invoke base
   | BaseCall => Native.tail_invoke base
@@ -633,7 +635,7 @@ Definition serve_member ops m ns th nr (fallback : thread -> word -> result) nor
     open_member name flags pid_ns (install_file ops) (local_stat m) (held_proc ops) (descriptor_directory ops) (bind_control m) base
   | StatDescriptor => Native.tail_invoke (fun _ => stat_descriptor ops false (normalized tt))
   | ControlIO => member_io a ns nr (descriptor_for ops) (control_for m) (readable m) base end).
-Definition main := (map_permitted, capset_permitted, field, open_path, mapping_line, run_capability, descriptor_delegates, entry_route, member_route, route_member, with_paths, serve_entry, serve_member).
+Definition main := (map_permitted, capset_permitted, field, open_path, mapping_line, run_capability, descriptor_delegates, delegates_entry, delegates_member, entry_route, member_route, route_member, with_paths, serve_entry, serve_member).
 
 Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
   Invariants "rooted_exec_denied; unknown_prctl_denied"

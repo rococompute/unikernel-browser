@@ -10,24 +10,33 @@ Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100,p at next level,right associativity).
 Definition clone_args {A : Type} (arg : word -> word) (run : word -> word -> word -> word -> word -> A) :=
   run (arg 0) (arg 1) (arg 2) (arg 3) (arg 4).
-Definition member_call entry ns th nr (fallback : thread -> word -> result) rooted cwd normalized proc_fd fork log_open local_stat := Native.Export (
-  p <- get process_of th ;; args <- get reg tt ;; let a := args th in
+Definition member_call := Native.Prepare (
+  args <- get reg tt ;; write <- get writable tt ;; owned <- get owned tt ;; frame <- get frame tt ;;
+  delegates <- get delegate tt ;; choose <- get route tt ;; delegated <- get delegates_member tt ;;
+  let route_for := fun ns th p nr rooted id cwd normalized proc_fd =>
+    choose ns nr (args th) rooted id cwd normalized proc_fd (write p) (owned th) (frame p) (fun _ => delegates th nr) in
   put <- get set_reg tt ;; signal <- get deliver tt ;; local <- get tid tt ;; ids <- get identify tt ;;
-  translate <- get pid_for tt ;; let visible := fun c => translate p (ids c) in
-  table <- get procs tt ;; saved <- get snapshots tt ;; has <- get is_member tt ;; let snapshot := fun _ : unit => has saved p in
+  translate <- get pid_for tt ;; table <- get procs tt ;; saved <- get snapshots tt ;; has <- get is_member tt ;;
   e <- get clone_ops tt ;; thread_ids <- get tids tt ;; add <- get add_tid tt ;; launch <- get launch_thread tt ;;
   pending <- get pending tt ;; start <- get launch_proc tt ;; base <- get clone tt ;;
   wait <- get wait_all tt ;; local_child <- get child tt ;; override <- get with_reg tt ;; attach <- get attach tt ;;
-  shared <- get shared tt ;; view <- get view tt ;; readable <- get readable tt ;; owned <- get owned tt ;; frame <- get frame tt ;;
+  shared <- get shared tt ;; view <- get view tt ;; readable <- get readable tt ;;
   controls <- get controls tt ;; remember <- get remember tt ;; lookup <- get find tt ;; make <- get build tt ;;
-  let ops := make args put signal local ids table visible
-    (fun space => clone_args a (launch e space (add thread_ids) local th))
-    (fun pid fs => start pending th ns pid fs snapshot table visible (fun _ => clone_args a (base th)) fork)
-    (wait th) (local_child p) (override th) cwd (attach p) shared (view p) (readable th) (owned th)
-    snapshot (frame p) log_open local_stat (fun f key => remember controls f (ns,key)) (lookup controls) in
-  id <- get caller entry ;; write <- get writable tt ;; delegates <- get delegate tt ;; choose <- get route tt ;; run <- get serve tt ;;
-  Native.tail_invoke (fun _ => run entry ops ns th nr fallback normalized
-    (choose ns nr a rooted id cwd normalized proc_fd (write p) (owned th) (frame p) (fun _ => delegates th nr)))).
+  let services_for := fun ns th p cwd fork log_open local_stat =>
+    let visible := fun c => translate p (ids c) in let snapshot := fun _ : unit => has saved p in
+    make args put signal local ids table visible
+      (fun space => clone_args (args th) (launch e space (add thread_ids) local th))
+      (fun pid fs => start pending th ns pid fs snapshot table visible (fun _ => clone_args (args th) (base th)) fork)
+      (wait th) (local_child p) (override th) cwd (attach p) shared (view p) (readable th) (owned th)
+      snapshot (frame p) log_open local_stat (fun f key => remember controls f (ns,key)) (lookup controls) in
+  run <- get serve tt ;; Native.Return (route_for, delegated, services_for, run))
+  (fun prepared => let '(route_for, delegated, services_for, run) := prepared in
+   fun prepare id ns th nr (fallback : thread -> word -> result) rooted cwd normalized proc_fd fork log_open local_stat =>
+   Native.Export (p <- get process_of th ;;
+     let route := route_for ns th p nr rooted id cwd normalized proc_fd in
+     if delegated route then Native.tail_invoke (fun _ => fallback th nr)
+     else Native.tail_invoke (fun _ => run (prepare tt) (services_for ns th p cwd fork log_open local_stat)
+       ns th nr fallback normalized route))).
 Definition main := member_call.
 OCaml Native Assembly member_call As "browser_member_call".
 Verification Properties "" Invariants "clone_register_order"

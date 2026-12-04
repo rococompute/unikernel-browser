@@ -10,6 +10,7 @@ OCaml Native External Type services := "Browser_namespace.member_services".
 OCaml Native External Type action := "Browser_namespace.member_action".
 OCaml Native External Type control := "Browser_namespace.control".
 OCaml Native Get caller : entry -> (unit -> pid) := "caller_ids".
+OCaml Native External Value delegates_member : action -> bool := "Browser_namespace.delegates_member".
 OCaml Native External Value route : namespace -> word -> (word -> word) -> bool -> (unit -> pid) -> (unit -> string) -> (unit -> string) -> (unit -> option string) -> (word -> bool) -> (word -> word -> bool) -> (word -> option word) -> (unit -> bool) -> action := "Browser_namespace.route_member".
 OCaml Native External Value serve : entry -> services -> namespace -> thread -> word -> handler -> (unit -> string) -> action -> result := "Browser_namespace.serve_member".
 OCaml Native External Value reg : thread -> word -> word := "reg".
