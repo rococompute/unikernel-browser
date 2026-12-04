@@ -1,5 +1,20 @@
 # Chromium time and memory on Apple M4 Pro
 
+## Single-pass pathname normalization
+
+Kykeon `22cf224` filters and resolves pathname components in one traversal. A machine-checked equivalence proof covers arbitrary paths, current directories and results from the native splitter. In a native differential test of 10,000 generated path pairs, the normalizer allocated 1,110 versus 1,607 bytes per path on average. The existing VFS path suite passed all 145,368 comparison cases in both native and bytecode builds in an isolated Dune project using the production modules and repository test adapters.
+
+In six instrumented launches per build and workload, the median summed time in normalization fell from 2.02 to 1.84 ms for headless JavaScript and from 2.16 to 1.91 ms for screenshots. Those totals include a clock read on each side of the normalization call. A separate guest microbenchmark of 8,192 file status queries took 24.83 versus 24.52 ms before and after the change. A further prototype reused already-filtered list tails and took 25.20 versus 25.80 ms for its control. Its screenshot median rose from 378.00 to 408.05 ms in the pilot. Only the single-pass change was included in Kykeon.
+
+| Release comparison | Previous Solo5 | Single-pass Solo5 | Preloaded Apple |
+|---|---:|---:|---:|
+| Headless JavaScript (ms) | 393.00 | 389.20 | 331.10 |
+| Headless peak footprint (MiB) | 571.10 | 571.30 | 962.65 |
+| Verified screenshot (ms) | 387.75 | 381.55 | 330.05 |
+| Screenshot peak footprint (MiB) | 624.25 | 625.00 | 989.95 |
+
+The standard kernel build and the experimental link produced identical image bytes. The default launcher returned 42 and exited successfully. Runtime and both exec checks passed with the normal archive and forced block extents. The eight cross-platform browser compatibility cases passed. The table uses 24 interleaved timings and six separate host VM lifetime peak footprint measurements per cell. One screenshot round overlapped a launcher smoke test. All three platforms repeated that round in the original order. The CSV labels the superseded round `overlap-round`. In the initial 12-timing batch, headless startup moved from 384.20 to 389.05 ms and screenshot startup from 372.35 to 371.10 ms. The consistent benefit is lower normalization cost. Browser timing differences across these batches exceed the measured saving inside normalization. [All normalization trials](path-normalization.csv).
+
 ## Current Soma release compared with fresh and preloaded Apple Container
 
 On December 4 the release guest at `d8ce121`, built with Kykeon `bc4552c`, ran the same arm64 ungoogled Chromium 156.0.8078.79 binary as Apple Container 0.1.0. The kernel image under test had SHA-256 `dba3e2d1e4224993e4348d8a0095f26a788c2a9101ea111f807cd1f9c25f1cc1`. The host was an Apple M4 Pro. Each launch used one vCPU, 4 GiB configured, a fresh guest and a fresh browser profile. Preloaded Apple read the browser and its dependencies inside that guest before starting the guest timer. Host filesystem caches remained available throughout.
