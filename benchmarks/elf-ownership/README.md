@@ -952,3 +952,9 @@ The same arm64 executable timed encoding and decoding one sample corpus per work
 | Word packing with raw fallback | 3,527 | 394 | 10.0 ms |
 
 The projections multiply per-page probe time by the observed new snapshot mapping count. They exclude allocation, page-fault handling and storage alignment. In the headful corpus, LZ4 at acceleration 16 projected to 80.3 ms and word packing to 9.3 ms. These measurements favor avoiding unnecessary copies over encoding every page during fork.
+
+### CPU tuning and time to the first Chromium constructor
+
+With the shipping Soma kernel, a preloaded diagnostic library timestamped its constructor and a static parent timed exec through successful child exit. Across eight fresh VMs per workload and platform, the median from exec to that constructor during calculator startup was 25.12 ms on Solo5 and 9.68 ms on preloaded Apple Container. The full instrumented launch took 383.09 and 342.73 ms respectively. Printing the Chromium version took 24.56 and 9.64 ms to the constructor. The interval includes exec, dynamic linking and initialization up to the marker. [Per-launch intervals](current-constructor.csv)
+
+Building the guest's lx_stubs.c with Clang -mtune=apple-m4 preserved the target instruction set and changed the guest image digest. Rebuilding with the default -O2 reproduced the shipping image byte for byte. Headful median startup improved from 524.0 to 374.2 ms in the first batch and regressed from 367.8 to 433.4 ms in a randomized repeat. Headless moved from 362.6 to 367.8 ms, then from 369.8 to 368.9 ms. All 120 launches passed. The repeat included the preloaded Apple control at 346.0 ms headless and 346.3 ms headful. The release retains the generic compiler settings. [Native tuning trials](native-cpu-tuning.csv)
