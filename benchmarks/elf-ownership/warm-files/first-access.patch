@@ -1,0 +1,55 @@
+--- a/tenders/hvt/hvt_module_blk.c
++++ b/tenders/hvt/hvt_module_blk.c
+@@ -55,4 +55,37 @@
+ static const struct mft_entry *readonly_block;
+ static uint8_t *block_maps[MFT_MAX_ENTRIES];
++#if defined(__APPLE__) && defined(__aarch64__)
++static uint64_t watched_base, watched_size;
++static unsigned char watched[32768];
++static unsigned ordered[32768], naccess;
++static void report_archive_access(void) {
++    fputs("ARCHIVE_ACCESS",stderr);
++    for(unsigned i=0;i<naccess;i++) fprintf(stderr," %u",ordered[i]);
++    fputc('\n',stderr);
++}
++static void trace_executable(const uint8_t *map,size_t bytes,uint64_t start) {
++    if(!getenv("HVT_MAIN_ACCESS") || getpagesize()!=16384 ||
++       bytes<4096+461286200 || memcmp(map+4096,"\177ELF",4)) return;
++    watched_base=start;
++    watched_size=(4096+461286200+16383)&~(uint64_t)16383;
++    if(hv_vm_protect(watched_base,watched_size,0)!=HV_SUCCESS) errx(1,"protect executable archive");
++    atexit(report_archive_access);
++}
++int archive_access_fault(uint64_t esr,uint64_t ipa);
++int archive_access_fault(uint64_t esr,uint64_t ipa) {
++    unsigned ec=esr>>26;
++    if((ec!=0x20 && ec!=0x24) || (ec==0x24 && (esr&64)) ||
++       ((esr&0x3c)!=0x0c && (esr&0x3c)!=4) ||
++       ipa<watched_base || ipa-watched_base>=watched_size) return 0;
++    unsigned index=(ipa-watched_base)/16384;
++    if(watched[index]) return 0;
++    if(hv_vm_protect(watched_base+index*16384,16384,HV_MEMORY_READ|HV_MEMORY_EXEC)!=HV_SUCCESS)
++        errx(1,"restore executable archive");
++    watched[index]=1;
++    ordered[naccess++]=2*index+(ec==0x20);
++    return 1;
++}
++#endif
++
+ #endif
+
+@@ -338,4 +371,5 @@
+     block_maps[index] = map;
+     hvt->b->block_view_handle = index;
++    trace_executable(map,size,start);
+     hvt->b->block_view_size = size;
+     hvt->b->block_view_gpa = start;
+--- a/tenders/hvt/hvt_hvf_aarch64.c
++++ b/tenders/hvt/hvt_hvf_aarch64.c
+@@ -320,4 +320,6 @@
+         uint64_t ipa = hvb->vcpu_exit->exception.physical_address;
+         uint64_t va = hvb->vcpu_exit->exception.virtual_address;
++        extern int archive_access_fault(uint64_t,uint64_t);
++        if (archive_access_fault(esr,ipa)) continue;
+         struct hvf_exit_decision d = hvf_decode_exit(
+             esr, ipa, AARCH64_MMIO_BASE, HVT_HYPERCALL_MMIO_BASE,
