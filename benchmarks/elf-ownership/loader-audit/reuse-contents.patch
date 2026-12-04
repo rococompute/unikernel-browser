@@ -1,0 +1,79 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -772,8 +772,9 @@
+ /* Copy from a Cstruct/Bigarray (block device reads) into guest memory. */
+ #include <caml/bigarray.h>
++static void archive_copy_with_setup(void *,const void *,size_t);
+ value lx_poke_ba(value addr, value ba, value off, value len)
+ {
+     CHECK(addr, Long_val(len));
+-    memcpy(ADDR(addr), (uint8_t *)Caml_ba_data_val(ba) + Long_val(off),
++    archive_copy_with_setup(ADDR(addr), (uint8_t *)Caml_ba_data_val(ba) + Long_val(off),
+            Long_val(len));
+     return Val_unit;
+@@ -1485,9 +1486,51 @@
+ }
+
++static const volatile uint32_t reuse_config[3]={0x12b7de55,0,0x6bad9743};
++static uint64_t reuse_stats[5];
++value browser_reuse_stat(value i) { return Val_long(reuse_stats[Long_val(i)]); }
++
++static void archive_copy_with_setup(void *destination,const void *source,size_t length)
++{
++    const struct hvt_boot_info *boot=(const void *)HVT_AARCH64_BOOT_INFO;
++    const struct browser_boot_view *view=(const void *)boot;
++    unsigned mode=reuse_config[1];
++    if (!mode || length<65536 || !(boot->host_features & HVT_FEATURE_BLOCK_VIEW) ||
++        (uintptr_t)source<view->block_view_gpa ||
++        (uintptr_t)source-view->block_view_gpa>view->block_view_size ||
++        length>view->block_view_size-((uintptr_t)source-view->block_view_gpa)) {
++        memcpy(destination,source,length);
++        return;
++    }
++    const uint8_t *src=source;
++    uint8_t *dst=destination;
++    size_t prefix=(-(uintptr_t)dst)&4095;
++    size_t copied=0;
++    for(size_t i=prefix;i+4096<=length;i+=4096) {
++        if (mode==2) ++reuse_stats[0];
++        uint64_t a,b;
++        memcpy(&a,src+i,sizeof(a));
++        memcpy(&b,dst+i,sizeof(b));
++        if(a!=b || src[i+1023]!=dst[i+1023] || src[i+2047]!=dst[i+2047] ||
++           src[i+3071]!=dst[i+3071] || src[i+4095]!=dst[i+4095]) continue;
++        if(mode==2) ++reuse_stats[1];
++        if(memcmp(src+i,dst+i,4096)) continue;
++        if(mode==2) {
++            ++reuse_stats[2];
++            unsigned nonzero=0;
++            for(unsigned j=0;j<4096;j++) nonzero|=src[i+j];
++            if(nonzero) ++reuse_stats[3];
++            if(i!=copied) ++reuse_stats[4];
++        }
++        /* Coalesce all adjacent changed pages, including unaligned edges. */
++        if(i!=copied) memcpy(dst+copied,src+copied,i-copied);
++        copied=i+4096;
++    }
++    if(copied<length) memcpy(dst+copied,src+copied,length-copied);
++}
+ int browser_read_archive(uint64_t handle, uint64_t offset, void *dest, size_t len)
+ {
+     const uint8_t *src = archive_bytes(handle, offset, len);
+     if (!src) return 0;
+-    memcpy(dest, src, len);
++    archive_copy_with_setup(dest, src, len);
+     return 1;
+ }
+--- a/boot_outer_logging.ml
++++ b/boot_outer_logging.ml
+@@ -1,2 +1,3 @@
++external reuse_stat : int -> int = "browser_reuse_stat"
+ open Lx
+ let unknown, missing, failed, ready, summary, exec, exited, timeout, checkpoint, dump, absent =
+@@ -367,5 +368,5 @@
+ (* native boot_outer_logging_native.print_exit *)
+ let soma_native_626f6f745f6f757465725f6c6f6767696e675f6e6174697665_7072696e745f65786974 : ((Soma_callable_30ff0cfe2e6c1e7e90379b3c1ff3b068d3df6da08b6f90244ddb622b4d2cea84.t) * ((Uint63.t) * ((float) * (Uint63.t)))) -> (unit) =
+-  fun (a0, (a1, (a2, a3))) -> Fun.id a0 "agent exited with status %d after %.4fs and %d system calls" a1 a2 a3
++  fun (a0, (a1, (a2, a3))) -> Printf.printf "COPY_REUSE"; for i=0 to 4 do Printf.printf " %d" (reuse_stat i) done; Printf.printf "\n%!"; Fun.id a0 "agent exited with status %d after %.4fs and %d system calls" a1 a2 a3
+
+ (* native boot_outer_logging_native.report_unknown *)
