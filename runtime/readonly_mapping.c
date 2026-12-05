@@ -61,10 +61,18 @@ value browser_map_shared_page(value root, value address, value backing, value wr
     uintptr_t va = Long_val(address), pa = Long_val(backing);
     if (!Long_val(root) || va < (1ULL << 33) || va >= (1ULL << 40) ||
         pa < lx_lo || pa >= lx_hi || ((pa | va) & 4095)) return Val_false;
-    uint64_t *slot = pgt_slot((uint64_t *)Long_val(root), va, 1);
-    if (!slot) return Val_false;
-    *slot = pa | PG_PAGE | PG_LEAF_ATTRS | PG_NORMAL | PG_EL0 | PG_PXN | PG_UXN |
+    uint64_t *table = (uint64_t *)Long_val(root);
+    uint64_t attrs = pa | PG_PAGE | PG_LEAF_ATTRS | PG_NORMAL | PG_EL0 | PG_PXN | PG_UXN |
         (Bool_val(writable) ? 0 : (PG_RO | BROWSER_READONLY));
+    /* A zero leaf has no valid translation to retire. Table allocation and
+     * changes to existing mappings retain the invalidating walk. */
+    uint64_t *slot = pgt_walk(table, va, 0);
+    if (slot && *slot == attrs) return Val_true;
+    if (!slot || *slot)
+        slot = pgt_slot(table, va, 1);
+    if (!slot) return Val_false;
+    *slot = attrs;
+    __asm__ volatile("dsb ishst" ::: "memory");
     return Val_true;
 }
 
