@@ -194,6 +194,8 @@ def main():
                             help="collect on due sweeps at 192 MiB and each additional 32 MiB of heap")
     parser.add_argument("--idle-discard", action="store_true",
                         help="request host reclamation after every 16 successful init waits")
+    parser.add_argument("--discard-idle-frames", action="store_true",
+                        help="also return unused private-frame chunks every fourth successful init wait")
     parser.add_argument("--indexed-wait", action="store_true",
                         help="use a PID lookup for positive wait selectors")
     parser.add_argument("--timer-sweep", action="store_true",
@@ -201,6 +203,8 @@ def main():
     parser.add_argument("--archive-alias", action="store_true",
                         help="enable the experimental immutable archive mapping ABI")
     args = parser.parse_args()
+    if args.discard_idle_frames:
+        args.idle_discard = True
     if args.idle_discard and args.archive_alias:
         parser.error("--idle-discard and --archive-alias use different ABIs for hypercall 12")
     if args.idle_discard and not args.shared_lifetime:
@@ -246,6 +250,9 @@ def main():
                 paths.append(stubs)
                 subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
                                 HERE / "idle-discard-guest.patch"], cwd=scratch, check=True)
+            if args.discard_idle_frames:
+                subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
+                                HERE / "frame-discard/idle-frames.patch"], cwd=scratch, check=True)
             if args.best_fit or args.recycled_fit or args.stream_fit or args.dirty_placement:
                 policy_patch = {"exact": "exact-dirty-placement.patch", "any": "dirty-placement.patch",
                                 None: "best-fit.patch"}[args.dirty_placement]
@@ -299,6 +306,8 @@ def main():
                 variants.append("heap-growth")
             if args.idle_discard:
                 variants.append("idle-discard")
+            if args.discard_idle_frames:
+                variants.append("idle-frames")
             if args.indexed_wait:
                 variants.append("indexed-wait")
             if args.timer_sweep:

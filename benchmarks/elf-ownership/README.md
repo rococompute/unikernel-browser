@@ -978,3 +978,7 @@ The 256 KiB first-write snapshot prototype also ran with this ownership kernel. 
 ### Executing a replacement image from a worker thread
 
 A child process starts two pthreads and replaces itself from the leader, the worker, or whichever reaches exec first. The replacement reports PID and TID through a pipe inherited across exec. The parent requires exactly one report, its original child PID as both identifiers, and exit zero. On Apple Container all three modes passed eight rounds. Both the shipping and ELF ownership guests passed the leader and race modes but failed the forced-worker case on round one. The replacement exited zero and reported PID 3 with TID 4. This separates a thread identity defect common to both guest images from the second-launch allocation failure. [Probe](exec-winner.c) and [results](exec-winner.csv).
+
+### Private-frame pool reclamation
+
+The experimental build accepts `--discard-idle-frames` to extend idle discard to completely released private-frame chunks. Across two 32-launch VMs, the additional sweep lowered final idle host footprint by about 115 MiB. Startup and peak footprint still favored Apple Container. [Build instructions, paired measurements and validation](frame-discard/README.md).

@@ -1,0 +1,65 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -310,4 +310,5 @@
+ static uintptr_t frame_begin, frame_end;
+ static unsigned char *frame_used;
++static unsigned char *released_chunks;
+ static uintptr_t lx_lo = 0x200000, lx_hi = 0;
+ #define PG_EL0 (1UL << 6)
+@@ -849,4 +850,5 @@
+             if (!chunks || !(frame_used = calloc(chunks, 1)))
+                 caml_failwith("browser: cannot initialize private frame allocator");
++            released_chunks = calloc(chunks, 1);
+             frame_begin = end - chunks * FRAME_CHUNK;
+             frame_end = end;
+@@ -894,5 +896,33 @@
+         caml_failwith("browser: invalid frame release");
+     frame_used[i] = 0;
++    if (released_chunks) released_chunks[i] = 1;
+     return Val_true;
++}
++
++/* Reclaim only complete, currently free private-frame chunks. */
++static const volatile uint32_t frame_discard_config[3] = {0x734ac901,0,0xee224c1a};
++value browser_discard_released_chunks(value waits)
++{
++    unsigned period = frame_discard_config[1];
++    if (!period || Long_val(waits) % period || !released_chunks ||
++        !Bool_val(browser_discard_available(Val_unit))) return Val_long(0);
++    size_t count = (frame_end-frame_begin)/FRAME_CHUNK;
++    size_t returned = 0;
++    for (size_t i=0; i<count;) {
++        if (frame_used[i] || !released_chunks[i]) { ++i; continue; }
++        size_t first=i;
++        do { ++i; } while (i<count && !frame_used[i] && released_chunks[i]);
++        uintptr_t address=frame_begin+first*FRAME_CHUNK;
++        size_t length=(i-first)*FRAME_CHUNK;
++        volatile struct hvt_hc_user_memory_zero request = {
++            .data=(uint8_t *)address, .len=length, .ret=SOLO5_R_EINVAL
++        };
++        hvt_do_hypercall(HVT_HYPERCALL_USER_MEMORY_DISCARD,&request);
++        if (request.ret==SOLO5_R_OK) {
++            memset(released_chunks+first,0,i-first);
++            returned+=i-first;
++        }
++    }
++    return Val_long(returned);
+ }
+
+--- a/lx/kernel.ml
++++ b/lx/kernel.ml
+@@ -35917,4 +35917,5 @@
+ external discard_free_pages : int -> int -> bool = "browser_discard_free_pages"
+
++external discard_chunks : int -> int = "browser_discard_released_chunks"
+ let discard_capable = discard_available ()
+ let completed_init_waits = ref 0
+@@ -35940,4 +35941,8 @@
+       if result > 0 then begin
+         incr completed_init_waits;
++        let started = Mirage_mtime.elapsed_ns () in
++        let chunks = discard_chunks !completed_init_waits in
++        if chunks > 0 then Printf.printf "FRAMEDISCARD %d %d %Ld\n%!" !completed_init_waits chunks
++          (Int64.sub (Mirage_mtime.elapsed_ns ()) started);
+         if !completed_init_waits mod 16 = 0 then discard_free_interiors ()
+       end;
