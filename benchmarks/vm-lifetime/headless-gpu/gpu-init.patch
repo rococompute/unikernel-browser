@@ -1,0 +1,32 @@
+--- a/driver.c
++++ b/driver.c
+@@ -28,6 +28,8 @@
+     return 0;
+ }
+ 
++static int gpu_mode;
++
+ static int measure(const char *mode, int iteration)
+ {
+     char output_path[64], profile[64];
+@@ -45,7 +47,9 @@
+     char *dom[] = {"/opt/chromium/chrome", "--headless",
+         "--disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup",
+         profile, "--dump-dom", "file:///fixtures/calc.html",
+-        no_shader_cache ? "--disable-gpu-shader-disk-cache" : NULL, NULL};
++        no_shader_cache ? "--disable-gpu-shader-disk-cache" : NULL,
++        gpu_mode ? "--disable-gpu-early-init" : NULL,
++        NULL};
+     char *version[] = {"/opt/chromium/chrome", "--version", NULL};
+     int render = cleanup || no_shader_cache || !strcmp(mode, "dom");
+     int list = strcmp(mode, "libraries") == 0;
+@@ -107,7 +111,8 @@
+ }
+ 
+ int main(int argc, char **argv) {
+-    if (argc != 2) return 120;
++    if (argc != 3 || strlen(argv[2]) != 1 || argv[2][0] < '0' || argv[2][0] > '2') return 120;
++    gpu_mode = argv[2][0] - '0';
+     char *end;
+     long launches = strtol(argv[1], &end, 10);
+     if (*end || launches < 1 || launches > 64) return 120;
