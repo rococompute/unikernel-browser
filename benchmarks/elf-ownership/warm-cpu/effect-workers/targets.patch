@@ -1,0 +1,59 @@
+--- a/lx/soma_effect.ml
++++ b/lx/soma_effect.ml
+@@ -0,0 +1 @@
++external effect_target : int -> ('a -> 'b) -> unit = "browser_effect_target" [@@noalloc]
+@@ -17 +18 @@
+-let[@inline never] run_invoke primitive next = let value = primitive () in next value ()
++let[@inline never] run_invoke primitive next = effect_target 0 primitive; let value = primitive () in effect_target 1 next; next value ()
+@@ -28 +29 @@
+-  let rec advance state = match step state () with
++  let rec advance state = effect_target 2 step; match step state () with
+@@ -35 +36 @@
+-  let rec advance state = match step state () with
++  let rec advance state = effect_target 3 step; match step state () with
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -1944,0 +1945,43 @@
++
++#include <stdio.h>
++#define EFFECT_SLOTS 8192
++struct effect_target {
++    uintptr_t pc;
++    unsigned count;
++    int site, arity;
++};
++static struct effect_target targets[EFFECT_SLOTS];
++static unsigned overflow;
++static int tracking;
++value browser_effect_target(value id, value closure)
++{
++    if (!tracking) return Val_unit;
++    int arity = Arity_closinfo(Closinfo_val(closure));
++    int site = Int_val(id);
++    uintptr_t pc = arity > 1 ? (uintptr_t)Field(closure, 2) : (uintptr_t)Code_val(closure);
++    unsigned index = (unsigned)((pc >> 3) ^ (pc >> 15) ^ (site * 2654435761u)) % EFFECT_SLOTS;
++    for (unsigned i = 0; i < EFFECT_SLOTS; ++i) {
++        struct effect_target *entry = &targets[(index+i) % EFFECT_SLOTS];
++        if (!entry->count || (entry->pc == pc && entry->site == site && entry->arity == arity)) {
++            entry->pc = pc; entry->site = site; entry->arity = arity; ++entry->count;
++            return Val_unit;
++        }
++    }
++    ++overflow;
++    return Val_unit;
++}
++value browser_effect_boundary(value waits)
++{
++    int n = Int_val(waits);
++    if (tracking) {
++        tracking = 0;
++        for (unsigned i = 0; i < EFFECT_SLOTS; ++i) {
++            struct effect_target *e = &targets[i];
++            if (e->count) printf("ETARGET %d %d %d %lx %u\n", n,e->site,e->arity,(unsigned long)e->pc,e->count);
++        }
++        printf("EOVERFLOW %d %u\n",n,overflow);
++        memset(targets,0,sizeof(targets)); overflow=0;
++    }
++    tracking = n == 1 || n == 7;
++    return Val_unit;
++}
