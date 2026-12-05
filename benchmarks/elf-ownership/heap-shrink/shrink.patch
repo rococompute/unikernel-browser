@@ -1,0 +1,37 @@
+--- a/kernel_mapping.soma
++++ b/kernel_mapping.soma
+@@ -116,7 +116,10 @@
+ Definition brk {Node} state want : mapping_action Node :=
+   if eq want zero || lt want (break_lower state) then Mapping_done (break_current state) else
+   let upper := map_up want in
+-  if le upper (break_upper state) then Mapping_break want (Mapping_done want) else
++  if lt want (break_current state) && lt upper (break_upper state) then
++    Mapping_remove upper (sub (break_upper state) upper)
++      (Mapping_break_upper upper (Mapping_break want (Mapping_done want)))
++  else if le upper (break_upper state) then Mapping_break want (Mapping_done want) else
+   let size := sub upper (break_upper state) in
+   Mapping_is_free (break_upper state) size (fun free =>
+     if free then Mapping_reserve (break_upper state) size (fun reserved => if reserved then
+--- a/kernel_mapping.exp
++++ b/kernel_mapping.exp
+@@ -24,10 +24,18 @@
+   file_ranges state = [] -> @dontneed Node state address length = Mapping_zeroes
+     [(map_down address, sub (add (map_down address) (map_up length)) (map_down address))].
+ Proof. intros. unfold dontneed, discard_pieces. rewrite H. reflexivity. Qed.
++Theorem shrinking_break_releases_pages : forall Node state want,
++  eq want zero = false -> lt want (break_lower state) = false ->
++  lt want (break_current state) = true -> lt (map_up want) (break_upper state) = true ->
++  @brk Node state want = Mapping_remove (map_up want) (sub (break_upper state) (map_up want))
++    (Mapping_break_upper (map_up want) (Mapping_break want (Mapping_done want))).
++Proof. intros. unfold brk. now rewrite H,H0,H1,H2. Qed.
+ Theorem contained_break_avoids_allocator : forall Node state want,
+-  eq want zero = false -> lt want (break_lower state) = false -> le (map_up want) (break_upper state) = true ->
++  eq want zero = false -> lt want (break_lower state) = false ->
++  (lt want (break_current state) && lt (map_up want) (break_upper state)) = false ->
++  le (map_up want) (break_upper state) = true ->
+   @brk Node state want = Mapping_break want (Mapping_done want).
+-Proof. intros. unfold brk. now rewrite H,H0,H1. Qed.
++Proof. intros. unfold brk. rewrite H,H0. cbn [orb]. now rewrite H1,H2. Qed.
+ Theorem native_mapping_binds_original_file_read :
+  forall Node (ops : @effects Node) self node offset address length next,
+  perform_step ops self (Mapping_read_file node offset address length next) =
