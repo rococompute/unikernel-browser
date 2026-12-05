@@ -18,3 +18,9 @@ Each configuration ran in two fresh VMs in opposite orders. Each VM had one vCPU
 | Apple, children retained | 200.4 ms | 1.758 billion | 707.8 MiB |
 
 Relative to waiting for the same 128 children, leaving them in the table increased Kykeon startup by 6.5 ms and instruction count by about 65 million. This experiment measures the incremental cost of the retained entries across all kernel paths. [Supervisor](supervisor.c) and [per-launch results](pressure.csv)
+
+## Child reparenting during exit
+
+On exit, Kykeon visits the process table to find children of the exiting process. The experimental Soma change captures the exiting process's PID once, reads the current parent of each visited process and fetches the current init PID only for a match. It still visits every process. Two added checked properties cover unrelated entries and the ordering of the init lookup and parent update. [Soma policy and properties](adopt.patch)
+
+A 64-launch comparison measured the candidate at 359.8 ms and 981.7 MiB, stock at 365.0 ms and 984.1 MiB, and Apple at 210.5 ms and 782.1 MiB. Regenerating the original lifecycle module with the installed Soma compiler changed how existing binds were lowered, so a second series built both policies with that compiler. In its two paired VMs the candidate took 352.2 and 368.0 ms, versus 345.7 and 355.6 ms for the regenerated control. Peak footprint changed by +2.6 and −18.2 MiB respectively. The favorable stock comparison did not hold against the matched control. [Stock and Apple comparison](sustained.csv) and [matched extraction comparison](matched.csv)

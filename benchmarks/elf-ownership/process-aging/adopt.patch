@@ -1,0 +1,39 @@
+--- a/kernel_lifecycle.soma
++++ b/kernel_lifecycle.soma
+@@ -65 +65,3 @@
+-| Lifecycle_futex_scan (address limit count : PrimInt63.int) (waiters : list (T*W)) (continue : PrimInt63.int -> lifecycle_action A).
++| Lifecycle_futex_scan (address limit count : PrimInt63.int) (waiters : list (T*W)) (continue : PrimInt63.int -> lifecycle_action A)
++| Lifecycle_reparent_children (owner : PrimInt63.int) (continue : lifecycle_action A).
++Arguments Lifecycle_reparent_children {A} owner continue.
+@@ -153 +155 @@
+-      (release_vfork process (Lifecycle_processes (reparent process)
++      (release_vfork process (Lifecycle_reparent_children (lifecycle_pid view)
+@@ -157,0 +160 @@
++Arguments Lifecycle_reparent_children {P T W I A} owner continue.
+@@ -225,0 +229,4 @@
++Definition adopt_one (ops : effects) owner child (view : process_view W) : Native.program unit :=
++  if eq (lifecycle_ppid view) owner then
++    Native.Invoke (init_pid ops) (fun init => Native.tail_invoke (fun _ => parent ops child init))
++  else Native.Return tt.
+@@ -253,0 +261,4 @@
++  | Lifecycle_reparent_children owner next =>
++      Native.Bind (Native.New_callback (fun _ child =>
++        Native.Invoke (fun _ => process ops child) (adopt_one ops owner child)))
++        (fun visit => advance (fun _ => processes ops visit) (fun _ => next))
+@@ -292 +303 @@
+-Verification Properties "cleanup_scoped_before_status; dead_thread_has_no_effect; default_handler_disabled; empty_thread_list_has_no_effect; exited_process_has_no_effect; futex_empty_removes_entry; futex_limit_preserves_remaining; futex_translates_before_lookup; futex_wakes_before_advancing; ignored_handler_disabled; missing_handler_disabled; native_futex_scan_expands_actual_step; native_lifecycle_processes_scope; native_lifecycle_translation_scope; negative_handler_disabled; short_handler_disabled; user_handler_enabled; vfork_clears_before_wakeup; zero_mask_unblocked"
++Verification Properties "adopt_unrelated_leaves_parent; adopt_matching_reads_init_before_setting_parent; cleanup_scoped_before_status; dead_thread_has_no_effect; default_handler_disabled; empty_thread_list_has_no_effect; exited_process_has_no_effect; futex_empty_removes_entry; futex_limit_preserves_remaining; futex_translates_before_lookup; futex_wakes_before_advancing; ignored_handler_disabled; missing_handler_disabled; native_futex_scan_expands_actual_step; native_lifecycle_processes_scope; native_lifecycle_translation_scope; negative_handler_disabled; short_handler_disabled; user_handler_enabled; vfork_clears_before_wakeup; zero_mask_unblocked"
+--- a/kernel_lifecycle.exp
++++ b/kernel_lifecycle.exp
+@@ -52 +52 @@
+-      (release_vfork process (Lifecycle_processes (reparent process)
++      (release_vfork process (Lifecycle_reparent_children pid
+@@ -448,0 +449,8 @@
++
++Theorem adopt_unrelated_leaves_parent : forall P T W I (ops : @effects P T W I) owner child view,
++  eq (lifecycle_ppid view) owner = false -> adopt_one ops owner child view = Native.Return tt.
++Proof. intros. unfold adopt_one. now rewrite H. Qed.
++Theorem adopt_matching_reads_init_before_setting_parent : forall P T W I (ops : @effects P T W I) owner child view,
++  eq (lifecycle_ppid view) owner = true -> adopt_one ops owner child view =
++  Native.Invoke (init_pid ops) (fun init => Native.tail_invoke (fun _ => parent ops child init)).
++Proof. intros. unfold adopt_one. now rewrite H. Qed.
