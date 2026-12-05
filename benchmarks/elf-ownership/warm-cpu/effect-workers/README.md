@@ -68,3 +68,7 @@ For the headful workload, each VM booted once and started Xvfb and Chromium. The
 | Apple, preloaded guest cache | 338.8 ms | 990.9 MiB |
 
 Stock frame times ranged from 344 to 1,163 ms. These six observations per configuration characterize medians and expose substantial run-to-run variation. [Verified frame trials](frames.csv)
+
+In an independent 64-launch repeat, the checked Soma scheduler took 358.7 ms and peaked at 993.0 MiB. The stock kernel took 352.2 ms and peaked at 1,003.0 MiB. Apple took 203.9 ms and peaked at 782.7 MiB. The checked policy saved 10.0 MiB at the median and added 6.5 ms per warm launch. [64-launch comparison](chain-sustained.csv)
+
+A second headful series tested only stock Kykeon and the two Apple configurations, once in each of their six possible orders. All 18 fresh VMs rendered the expected digits. Kykeon measured 391.6 ms and 614.4 MiB. Fresh Apple measured 706.7 ms and 687.5 MiB. Preloaded Apple measured 333.8 ms and 991.0 MiB. The speed ordering repeated. The Kykeon gap to preloaded Apple grew from 6.3% in the first series to 17.3% in the second. [Balanced frame confirmation](frame-confirm.csv)
