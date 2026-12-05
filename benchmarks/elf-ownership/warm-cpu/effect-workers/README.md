@@ -49,3 +49,22 @@ A separate series ran 64 Chromium processes per VM, reversing the order in the s
 | Apple Container | 204.0 ms | 1.769 billion | 782.6 MiB |
 
 All 640 calculators returned 42 and exited successfully. [Individual observations](sustained.csv)
+
+## Checked scheduler and rendered frames
+
+The [Soma scheduler change](chain.patch) groups up to four synchronous actions before returning to the regular interpreter. It uses Native.Invoke for each provider call. Scope, pause and await actions immediately return to the existing dispatch path. The original scheduler properties and five additional properties verified before extraction. The added checks cover exhausting the grouping budget, the three dispatch boundaries and the order of an increment followed by a register read. The guest passed the runtime, wait and two ELF checks with both the feature-capable and fallback tenders. Both generated-code candidates used for the frame test also passed those checks.
+
+Three 16-launch VMs with the checked scheduler took 343.3 ms and peaked at 794.8 MiB. Stock took 337.0 ms and peaked at 787.0 MiB. Apple took 207.4 ms and peaked at 704.6 MiB. Grouping at the Soma program level raised the median instruction count from 3.656 to 3.670 billion. [Verified calculator runs](chain-short.csv)
+
+For the headful workload, each VM booted once and started Xvfb and Chromium. The guest timer ran from the display launcher to pixel verification of both calculator digits. Elapsed time excludes VM creation and optional file preload. The memory measurement includes the VM process lifetime through the frame and teardown. Each configuration had six fresh VMs in rotated order on an Apple M4 Pro, macOS 26.6.1 and Apple Container CLI 0.1.0. Both platforms had one vCPU and 4 GiB. Apple fresh used naturally available host caches. The preloaded variant also read the browser, libraries and X11 data inside Linux before the timer.
+
+| Configuration | Median time to verified frame | Median peak host footprint |
+|---|---:|---:|
+| Stock ownership kernel | 360.1 ms | 607.8 MiB |
+| Both effect call sites split | 380.0 ms | 613.6 MiB |
+| Synchronous loop | 362.1 ms | 605.5 MiB |
+| Checked Soma scheduler | 509.2 ms | 631.8 MiB |
+| Apple, fresh guest cache | 709.7 ms | 686.1 MiB |
+| Apple, preloaded guest cache | 338.8 ms | 990.9 MiB |
+
+Stock frame times ranged from 344 to 1,163 ms. These six observations per configuration characterize medians and expose substantial run-to-run variation. [Verified frame trials](frames.csv)

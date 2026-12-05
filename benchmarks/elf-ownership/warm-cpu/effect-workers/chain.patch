@@ -1,0 +1,61 @@
+--- a/kernel_runtime.soma
++++ b/kernel_runtime.soma
+@@ -265 +265 @@
+-Definition browser_step expires self (current : action_type) :=
++Definition browser_single_step expires self (current : action_type) :=
+@@ -283,0 +284,27 @@
++Fixpoint browser_chain (fuel : nat) expires self (current : action_type)
++    : Native.program (Native.progress action_type ready) :=
++  match fuel with
++  | O => browser_single_step expires self current
++  | S rest =>
++    let more := browser_chain rest expires self in
++    match current with
++    | Runtime_get thread index next =>
++      Native.Invoke (fun _ => get e thread index) (fun value => more (next value))
++    | Runtime_set thread index value next =>
++      Native.Invoke (fun _ => set e thread index value) (fun _ => more next)
++    | Runtime_increment next => Native.Invoke (increment e) (fun _ => more next)
++    | Runtime_enter thread next =>
++      Native.Invoke (fun _ => enter e thread) (fun _ => more next)
++    | Runtime_alive thread next =>
++      Native.Invoke (fun _ => alive e thread) (fun value => more (next value))
++    | Runtime_has_pending thread next =>
++      Native.Invoke (fun _ => pending e thread) (fun value => more (next value))
++    | Runtime_deliver_pending thread next =>
++      Native.Invoke (fun _ => deliver_pending e thread) (fun _ => more next)
++    | Runtime_trace next => Native.Invoke (trace e) (fun value => more (next value))
++    | Runtime_state promise next =>
++      Native.Invoke (fun _ => state e promise) (fun value => more (next value))
++    | other => browser_single_step expires self other
++    end
++  end.
++Definition browser_step expires self current := browser_chain 4 expires self current.
+@@ -307 +334 @@
+-Verification Properties "alignment_fault_is_sigbus; breakpoint_is_sigtrap; data_abort_is_segv_maperr; dead_check_precedes_yield; exhausted_batch_yields_then_restarts; existing_page_does_not_populate; failed_syscall_state_is_forwarded; first_batch_preserves_existing_quantum; floating_fault_is_sigfpe; guest_entry_precedes_esr_read; guest_fault_handler_has_no_log; illegal_instruction_address_uses_current_pc; missing_page_populates_through_live_thread; missing_page_space_does_not_populate; native_page_continuation_is_outside_recovery; native_ready_await_binds_original_promise; clock_samples_every_32_active_traps; native_runtime_restarts_without_budget; native_scope_tails_into_provider; no_pending_enters_guest_directly; no_result_skips_pc_probe; no_result_still_emits_enabled_result_log; non_memory_fault_never_queries_hvm; other_error_logs_before_eio; page_lookup_reads_live_hvm; pending_delivery_does_not_insert_alive_recheck; pending_signal_probe_precedes_guest_entry; pending_syscall_restarts_fresh_batch_after_finish; returned_syscall_continues_remaining_batch; spawn_explicitly_detaches_unbounded_start; syscall_counter_precedes_number_read; termination_dumps_before_live_init_and_pid_reads; undefined_instruction_is_sigill; unknown_fault_defaults_to_segv_zero"
++Verification Properties "chain_zero_uses_one_step; chain_scope_returns_to_dispatch; chain_pause_returns_to_dispatch; chain_await_returns_to_dispatch; chain_increment_then_get; alignment_fault_is_sigbus; breakpoint_is_sigtrap; data_abort_is_segv_maperr; dead_check_precedes_yield; exhausted_batch_yields_then_restarts; existing_page_does_not_populate; failed_syscall_state_is_forwarded; first_batch_preserves_existing_quantum; floating_fault_is_sigfpe; guest_entry_precedes_esr_read; guest_fault_handler_has_no_log; illegal_instruction_address_uses_current_pc; missing_page_populates_through_live_thread; missing_page_space_does_not_populate; native_page_continuation_is_outside_recovery; native_ready_await_binds_original_promise; clock_samples_every_32_active_traps; native_runtime_restarts_without_budget; native_scope_tails_into_provider; no_pending_enters_guest_directly; no_result_skips_pc_probe; no_result_still_emits_enabled_result_log; non_memory_fault_never_queries_hvm; other_error_logs_before_eio; page_lookup_reads_live_hvm; pending_delivery_does_not_insert_alive_recheck; pending_signal_probe_precedes_guest_entry; pending_syscall_restarts_fresh_batch_after_finish; returned_syscall_continues_remaining_batch; spawn_explicitly_detaches_unbounded_start; syscall_counter_precedes_number_read; termination_dumps_before_live_init_and_pid_reads; undefined_instruction_is_sigill; unknown_fault_defaults_to_segv_zero"
+--- a/kernel_runtime.exp
++++ b/kernel_runtime.exp
+@@ -125,0 +126,22 @@
++
++Theorem chain_zero_uses_one_step : forall T H (ops : @effects T H) expires self action,
++  browser_chain ops O expires self action = browser_single_step ops expires self action.
++Proof. reflexivity. Qed.
++Theorem chain_scope_returns_to_dispatch : forall T H (ops : @effects T H) rest expires self thread body,
++  browser_chain ops (S rest) expires self (Runtime_scope thread body) =
++  browser_single_step ops expires self (Runtime_scope thread body).
++Proof. reflexivity. Qed.
++Theorem chain_pause_returns_to_dispatch : forall T H (ops : @effects T H) rest expires self next,
++  browser_chain ops (S rest) expires self (Runtime_pause next) =
++  browser_single_step ops expires self (Runtime_pause next).
++Proof. reflexivity. Qed.
++Theorem chain_await_returns_to_dispatch : forall T H (ops : @effects T H) rest expires self promise next,
++  browser_chain ops (S rest) expires self (Runtime_await promise next) =
++  browser_single_step ops expires self (Runtime_await promise next).
++Proof. reflexivity. Qed.
++Theorem chain_increment_then_get : forall T H (ops : @effects T H) rest expires self thread index next,
++  browser_chain ops (S (S rest)) expires self (Runtime_increment (Runtime_get thread index next)) =
++  Native.Invoke (increment ops) (fun _ =>
++    Native.Invoke (fun _ => get ops thread index) (fun value =>
++      browser_chain ops rest expires self (next value))).
++Proof. reflexivity. Qed.
