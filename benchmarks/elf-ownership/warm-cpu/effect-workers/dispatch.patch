@@ -1,0 +1,29 @@
+--- a/lx/soma_effect.ml
++++ b/lx/soma_effect.ml
+@@ -12,0 +13,2 @@
++external call_shape : unit -> int = "browser_effect_call_shape"
++let shape = call_shape ()
+@@ -17 +19,4 @@
+-let[@inline never] run_invoke primitive next = let value = primitive () in next value ()
++let[@inline never] run_invoke primitive next =
++  let value = primitive () in
++  if shape land 1 = 0 then next value ()
++  else (Sys.opaque_identity (next value)) ()
+@@ -28 +33,4 @@
+-  let rec advance state = match step state () with
++  let rec advance state =
++    let result = if shape land 2 = 0 then step state ()
++      else (Sys.opaque_identity (step state)) () in
++    match result with
+@@ -35 +43,4 @@
+-  let rec advance state = match step state () with
++  let rec advance state =
++    let result = if shape land 2 = 0 then step state ()
++      else (Sys.opaque_identity (step state)) () in
++    match result with
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -1944,0 +1945,3 @@
++
++static const volatile uint32_t effect_settings[3] = {0xee68a911,0,0xeb02d150};
++value browser_effect_call_shape(value unit) { (void)unit; return Val_long(effect_settings[1]); }
