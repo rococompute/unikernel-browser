@@ -1,0 +1,22 @@
+--- a/lx/kernel_memory.ml
++++ b/lx/kernel_memory.ml
+@@ -1834,2 +1834,17 @@
+-let release_for ops owner space address count0 =
+-  perform ops (release owner space address count0)
++let release_for ops owner space address length =
++  let drop page frame =
++    ops.space_unmap space page;
++    let state = ops.snapshot owner in
++    ops.spare owner (frame :: state.high_spare);
++    ops.remove_page owner page in
++  let stop = add0 address length in
++  if lt (divs length memory_page) (ops.count owner) then begin
++    let rec scan page =
++      if lt page stop then begin
++        (match ops.lookup owner page with None -> () | Some frame -> drop page frame);
++        scan (add0 page memory_page)
++      end in
++    scan (land0 address (complement (Uint63.of_int 4095)))
++  end else
++    List.iter (fun (page,frame) -> drop page frame)
++      (release_entries address stop (ops.entries owner))
