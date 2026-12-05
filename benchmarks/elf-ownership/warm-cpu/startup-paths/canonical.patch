@@ -1,0 +1,49 @@
+--- a/lx/vfs_path.ml
++++ b/lx/vfs_path.ml
+@@ -817 +817 @@
+-let normalize lexical0 cwd path =
++let normalize_original lexical0 cwd path =
+@@ -860,0 +861,30 @@
++
++external normalization_mode : unit -> int = "browser_lexical_mode"
++let normalization_mode = normalization_mode ()
++let accepted = ref 0
++let fallback = ref 0
++
++let is_canonical_absolute path =
++  let length = String.length path in
++  let ordinary start stop =
++    let n = stop - start in
++    n > 0 && (n > 2 || path.[start] <> '.' || (n = 2 && path.[start + 1] <> '.'))
++  in
++  let rec scan start pos =
++    if pos = length then ordinary start pos
++    else if path.[pos] = '/' then ordinary start pos && scan (pos + 1) (pos + 1)
++    else scan start (pos + 1)
++  in
++  length > 0 && path.[0] = '/' && (length = 1 || scan 1 1)
++
++let normalize lexical cwd path =
++  if normalization_mode <> 0 && lexical == native_lexical && is_canonical_absolute path then begin
++    if normalization_mode = 2 then begin
++      incr accepted;
++      if normalize_original lexical cwd path <> path then failwith "normalization mismatch"
++    end;
++    path
++  end else begin
++    if normalization_mode = 2 then incr fallback;
++    normalize_original lexical cwd path
++  end
+--- a/lx/vfs_path.mli
++++ b/lx/vfs_path.mli
+@@ -306,0 +307,4 @@
++
++val normalization_mode : int
++val accepted : int ref
++val fallback : int ref
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -1944,0 +1945,3 @@
++
++static const volatile uint32_t lexical_settings[3]={0xab34e6f1,0,0x9caf3d64};
++value browser_lexical_mode(value unit) { (void)unit; return Val_long(lexical_settings[1]); }

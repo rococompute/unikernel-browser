@@ -1,0 +1,35 @@
+--- a/lx/vfs_path_bindings.ml
++++ b/lx/vfs_path_bindings.ml
+@@ -0,0 +1,23 @@
++external cache_mode : unit -> int = "browser_lexical_mode"
++let mode = cache_mode ()
++let cache = Array.make 256 None
++let hits = ref 0
++let misses = ref 0
++let split delimiter path =
++  if mode = 0 || delimiter <> '/' || String.length path > 256 then
++    String.split_on_char delimiter path
++  else
++    let slot = Hashtbl.hash path land 255 in
++    match cache.(slot) with
++    | Some (key, parts) when String.equal key path ->
++      if mode = 2 then begin
++        incr hits;
++        if parts <> String.split_on_char delimiter path then failwith "lexical cache mismatch"
++      end;
++      parts
++    | _ ->
++      let parts = String.split_on_char delimiter path in
++      cache.(slot) <- Some (path, parts);
++      if mode = 2 then incr misses;
++      parts
++
+@@ -10 +33 @@
+-  fun a0 -> String.split_on_char
++  fun _ -> split
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -1944,0 +1945,3 @@
++
++static const volatile uint32_t lexical_settings[3]={0xab34e6f1,0,0x9caf3d64};
++value browser_lexical_mode(value unit) { (void)unit; return Val_long(lexical_settings[1]); }
