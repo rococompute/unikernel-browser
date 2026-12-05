@@ -1,0 +1,42 @@
+--- a/kernel_memory.soma
++++ b/kernel_memory.soma
+@@ -218,2 +218,23 @@
+-Definition release_for {H : Type} (ops : @effects H) owner space address count :=
+-  perform ops (release owner space address count).
++Definition discard_frame {H} (ops : @effects H) owner space page frame :=
++  Native.Invoke (fun _ => space_unmap ops space page) (fun _ =>
++  Native.Invoke (fun _ => snapshot ops owner) (fun state =>
++  Native.Invoke (fun _ => spare ops owner (frame :: high_spare state)) (fun _ =>
++  Native.Invoke (fun _ => remove_page ops owner page) (fun _ => Native.Return tt)))).
++
++Definition release_for {H : Type} (ops : @effects H) owner space address length :=
++  let stop := add address length in Native.Export (
++  Native.Invoke (fun _ => count ops owner) (fun pages =>
++    if lt (PrimInt63.divs length memory_page) pages then
++      Native.Loop (fun page => if lt page stop then
++        Native.Invoke (fun _ => lookup ops owner page) (fun found =>
++          let next := Native.Return (Native.Continue (add page memory_page)) in
++          match found with None => next | Some frame =>
++            Native.Bind (discard_frame ops owner space page frame) (fun _ => next) end)
++        else Native.Return (Native.Finish tt))
++        (PrimInt63.land address (complement 4095%uint63))
++    else Native.Invoke (fun _ => entries ops owner) (fun present =>
++      Native.Loop (fun rest => match rest with
++        | [] => Native.Return (Native.Finish tt)
++        | (page,frame)::tail => Native.Bind (discard_frame ops owner space page frame)
++            (fun _ => Native.Return (Native.Continue tail)) end)
++        (release_entries address stop present)))).
+@@ -223 +244 @@
+-Verification Properties "drop_unmaps_before_recycling; empty_drop_finishes; empty_scan_finishes; failed_map_does_not_record_frame; failed_publish_throws; successful_publish_records_before_return; memory_view_preserves_cursor; memory_view_preserves_reservations; missing_high_page_faults; native_memory_done_returns_the_same_payload; native_memory_fault_is_the_supplied_fault; recycled_frame_removed_before_zero; released_entries_in_range"
++Verification Properties "discard_unmaps_before_spare; drop_unmaps_before_recycling; empty_drop_finishes; empty_scan_finishes; failed_map_does_not_record_frame; failed_publish_throws; successful_publish_records_before_return; memory_view_preserves_cursor; memory_view_preserves_reservations; missing_high_page_faults; native_memory_done_returns_the_same_payload; native_memory_fault_is_the_supplied_fault; recycled_frame_removed_before_zero; released_entries_in_range"
+--- a/kernel_memory.exp
++++ b/kernel_memory.exp
+@@ -51,0 +52,8 @@
++
++Theorem discard_unmaps_before_spare : forall H (ops : @effects H) owner space page frame,
++ discard_frame ops owner space page frame =
++ Native.Invoke (fun _ => space_unmap ops space page) (fun _ =>
++ Native.Invoke (fun _ => snapshot ops owner) (fun state =>
++ Native.Invoke (fun _ => spare ops owner (frame :: high_spare state)) (fun _ =>
++ Native.Invoke (fun _ => remove_page ops owner page) (fun _ => Native.Return tt)))).
++Proof. reflexivity. Qed.
