@@ -29,3 +29,25 @@ A second set of 16-launch VMs varied cadence and the minimum size of a free low-
 The low-memory minimum is 256 KiB unless otherwise stated. Raising it avoided some of the time penalty while retaining more host backing. The second-wait margin against Apple was only 5 MiB. This is a workload- and lifetime-specific crossover.
 
 The clean build with --discard-interval 1 reproduced the initially timed guest byte for byte. The minimum-size diagnostics used a separate matched image layout carrying two configuration words for cadence and minimum size. Some short trials overlapped local kernel compilation. [Per-VM results](vms.csv) and [within-launch footprint samples summarized by launch](launches.csv).
+
+## Sustained use
+
+Two independent VMs per case ran 64 sequential Chromium launches. Each launch created a fresh profile, verified the JavaScript result and exited. Times are medians of per-VM warm medians over launches 2–64. Memory is the median of the two VM lifetime peaks observed through launch 64.
+
+| Profile handling | Guest and policy | Warm time | Peak |
+|---|---|---:|---:|
+| Retain profiles | Kykeon regular | 351.4 ms | 985.9 MiB |
+| Retain profiles | Kykeon every wait | 385.9 ms | 935.4 MiB |
+| Retain profiles | Apple Container | 203.7 ms | 782.4 MiB |
+| Delete each profile | Kykeon every wait | 378.1 ms | 761.2 MiB |
+| Delete each profile | Apple Container | 199.0 ms | 686.2 MiB |
+| Reap children and delete profile | Kykeon every wait | 378.9 ms | 754.1 MiB |
+| Reap children and delete profile | Apple Container | 199.3 ms | 685.2 MiB |
+
+The guest timer includes the wait for Chromium and, in the final pair, reaping adopted children. The host interval also covers removing the profile directory. Median host intervals for that pair were 381.5 ms and 200.0 ms respectively. The Kykeon drivers collected 294 and 293 adopted children, versus 256 in each Apple VM. All 256 collection attempts across the four VMs drained before their deadline. The smaller peak from deleting profiles shows that accumulating browser data contributed to the earlier growth. A long-lived Kykeon VM still exceeded Apple's peak after removing that factor.
+
+## Cost of returning backing
+
+Two additional VMs per configuration ran the 16-launch test with macOS task counters sampled on launch boundaries. Warm median host task faults rose from 3,658 with the regular policy to 27,578 with every-wait discard. Host system CPU rose from 11.4 to 26.8 ms per launch. Apple recorded 970 faults and 14.1 ms. Median disk page-ins were zero for all three. The fault increase is consistent with having to back discarded memory again on the next launch. The counters cover the VM process and do not identify individual guest addresses. [Host counter samples](host-counters.csv)
+
+To reproduce the driver variants, apply checkpoints.patch to benchmarks/repeated-launch.c, then apply clean-profile.patch for the deletion variant and reap-clean.patch for the final variant. Use sample-footprint.py on macOS with the VM process basename, the expected launch count and the host launch command after a double dash. Run one VM at a time.

@@ -1,0 +1,52 @@
+--- a/repeated-launch.c
++++ b/repeated-launch.c
+@@ -6,4 +6,5 @@
+ #include <stdint.h>
+ #include <stdio.h>
++#include <sys/prctl.h>
+ #include <sys/wait.h>
+ #include <time.h>
+@@ -33,5 +34,5 @@
+     char output_path[64], profile[64];
+     snprintf(output_path, sizeof(output_path), "/tmp/browser-output-%d", iteration);
+-    int reap_children = !strcmp(mode, "dom-reap-children");
++    int reap_children = !strcmp(mode, "dom-reap-children") || !strcmp(mode, "dom-cleanup");
+     int no_shader_cache = reap_children || !strcmp(mode, "dom-no-shader-cache") || !strcmp(mode, "dom-cleanup");
+     int cleanup = !strcmp(mode, "dom-cleanup");
+@@ -78,4 +79,5 @@
+     if (reap_children) {
+         unsigned int count = 0;
++        int pending = 0;
+         for (;;) {
+             pid_t child = waitpid(-1, &status, WNOHANG);
+@@ -86,8 +88,18 @@
+             if (child < 0 && errno == EINTR) continue;
+             if (child < 0 && errno != ECHILD) return 134;
++            if (child == 0) {
++                uint64_t current;
++                if (stamp(&current) != 0) return 125;
++                if (current - end < 200000000) {
++                    struct timespec delay = {.tv_nsec=1000000};
++                    nanosleep(&delay, NULL);
++                    continue;
++                }
++                pending = 1;
++            }
+             break;
+         }
+         if (stamp(&end) < 0 || end < start) return 125;
+-        printf("REAPED %d %u\n", iteration, count);
++        printf("REAPED %d %u %d\n", iteration, count, pending);
+     }
+     char text[16384];
+@@ -122,4 +134,10 @@
+         if (*end || launches < 1 || launches >= INT_MAX) return 120;
+     }
++    int pid = getpid();
++    if (pid != 1 && prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0) {
++        perror("enable child subreaper");
++        return 135;
++    }
++    printf("REAPER %d\n", pid);
+     checkpoint(0);
+     for (int i = 1; i <= launches; ++i) {

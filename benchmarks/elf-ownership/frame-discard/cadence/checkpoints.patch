@@ -1,0 +1,28 @@
+--- a/repeated-launch.c
++++ b/repeated-launch.c
+@@ -107,8 +107,14 @@
+ }
+
++static void checkpoint(int n) {
++    printf("REST %d\n", n); fflush(stdout);
++    struct timespec delay = {.tv_nsec=250000000};
++    while(nanosleep(&delay,&delay)<0 && errno==EINTR) {}
++    printf("RESUME %d\n", n); fflush(stdout);
++}
+ int main(int argc, char **argv)
+ {
+     if (argc != 2 && argc != 3) return 120;
+-    long launches = 4;
++    long launches = 64;
+     if (argc == 3) {
+         char *end;
+@@ -116,7 +122,9 @@
+         if (*end || launches < 1 || launches >= INT_MAX) return 120;
+     }
++    checkpoint(0);
+     for (int i = 1; i <= launches; ++i) {
+         int status = measure(argv[1], i);
+         if (status) return status;
++        if ((i & (i-1)) == 0 || i==48) checkpoint(i);
+     }
+     return 0;
