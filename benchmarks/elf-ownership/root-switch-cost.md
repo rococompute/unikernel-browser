@@ -1,0 +1,7 @@
+# Address translation during repeated browser startup
+
+The Solo5 guest alternates between its kernel page table and the current user page table. The tender supported tagged translations in all measured launches. Two instrumented one-vCPU VMs each ran 16 calculators, checking the JavaScript result and exit status.
+
+The median warm launch made 103,285 page-table switches. Sampling every 67th switch with the guest virtual counter estimated 2.24 ms inside the switch routine. The sample interval is odd to cover both directions. The estimate subtracts the cost of a pair of adjacent clock reads and scales by the observed sample fraction. It excludes time spent refilling translations later and invalidations performed outside the switch routine. The guest reset counters on each successful init wait. [Switch counts, calibration and timing](root-switch-cost.csv)
+
+Each warm launch also invalidated the cached user address-space identifier a median of 839 times when switching between different user roots, 3,418 times on a potentially destructive page-table walk, and 15 times at root destruction. A second pair of VMs attributed every walk-triggered invalidation to its call site. Mapping shared pages contributed a median of 1,529.5, mapping private pages 1,286 and unmapping pages 359. These are invalidation counts. They include conservative invalidations when the caller checked or republished an entry. [Call-site counts](root-edit-sites.csv)
