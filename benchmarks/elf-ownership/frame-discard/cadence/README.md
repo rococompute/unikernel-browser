@@ -51,3 +51,27 @@ The guest timer includes the wait for Chromium and, in the final pair, reaping a
 Two additional VMs per configuration ran the 16-launch test with macOS task counters sampled on launch boundaries. Warm median host task faults rose from 3,658 with the regular policy to 27,578 with every-wait discard. Host system CPU rose from 11.4 to 26.8 ms per launch. Apple recorded 970 faults and 14.1 ms. Median disk page-ins were zero for all three. The fault increase is consistent with having to back discarded memory again on the next launch. The counters cover the VM process and do not identify individual guest addresses. [Host counter samples](host-counters.csv)
 
 To reproduce the driver variants, apply checkpoints.patch to benchmarks/repeated-launch.c, then apply clean-profile.patch for the deletion variant and reap-clean.patch for the final variant. Use sample-footprint.py on macOS with the VM process basename, the expected launch count and the host launch command after a double dash. Run one VM at a time.
+
+## Which pool drives the peak?
+
+The experimental build accepts `--low-discard-interval 1` in place of `--discard-interval 1` in the build command above. This sweeps dirty free low-memory ranges on every successful init wait. Add `--discard-idle-frames` to sweep released private-frame chunks every fourth wait.
+
+The first comparison used the same kernel binary with two configuration words to independently enable or skip the pools for the entire 16-launch test. Each enabled pool was swept after every successful init wait. Two VMs ran each policy in opposite orders. A separate repetition collected host counters. Each column is a median of two per-VM values. The startup and fault columns use launches 2–16. Peak covers VM startup through the last launch.
+
+| Pools swept | Warm startup | Peak host footprint | Host task faults per warm launch |
+|---|---:|---:|---:|
+| Neither | 335.5 ms | 804.2 MiB | 3,626 |
+| Private frames | 350.9 ms | 789.0 MiB | 10,472 |
+| Low memory | 352.2 ms | 684.0 MiB | 20,756 |
+| Both | 364.1 ms | 676.5 MiB | 27,568 |
+| Apple Container | 203.2 ms | 705.0 MiB | 963 |
+
+Low-memory discard alone reduced peak footprint by about 120 MiB relative to the disabled control. Adding frame discard saved another 7.5 MiB and increased median startup by about 12 ms. Even the disabled control executed 3.64 billion instructions per warm launch in the VM process, compared with 1.75 billion for Apple. Turning on both pools raised that to 3.90 billion. At the first host sample during launch 16, however, the low-only VMs already occupied 429 MiB versus 310 MiB when sweeping both pools. Frame reclamation had a larger effect between launches than on the active peak. Some trials overlapped local compilation. [Host counters](pool-host-counters.csv)
+
+A second two-VM comparison kept the first or last 1 or 4 MiB of each eligible free low-memory range backed, with both pools swept every wait. The original 256 KiB discard minimum applied to the remaining aligned interior. Keeping a 1 MiB prefix or suffix yielded 361.7 or 363.6 ms and peaked at 702.5 or 700.3 MiB. Keeping 4 MiB yielded 353.7 or 351.4 ms and 738.2 or 727.1 MiB. The matched full-range control measured 369.6 ms and 677.3 MiB. Apple measured 203.9 ms and 704.8 MiB. These range experiments changed both time and footprint in the same direction as reducing discard frequency.
+
+With 64 retained profiles and the buildable low-only policy, the median warm launch took 373.8 ms and peak reached 949.0 MiB. Sweeping both pools every wait measured 388.1 ms and 936.8 MiB. Apple measured 205.9 ms and 783.2 MiB in the same batch. Both Kykeon configurations completed all 64 launches in both VMs. Each low-only VM logged exactly 64 low-memory sweeps.
+
+The low-only image passed the runtime, wait and two ELF checks with both the discard-capable and fallback tenders. A 16-round fork and memory-reuse test checked zero initialization, every byte written by each child, and the parent's live data after every wait. The capable tender discarded a low range at every wait. The fallback completed the same test without a discard.
+
+In a separate matched run, sweeping low memory every wait and frames every fourth wait measured 377.6 ms and 938.6 MiB over 64 launches. The Apple controls measured 203.8 ms and 782.7 MiB. Both mixed-policy VMs logged the expected 64 low-memory and 16 frame sweeps. [Per-VM results](pool-trials.csv) and [individual launches and discard totals](pool-launches.csv).
