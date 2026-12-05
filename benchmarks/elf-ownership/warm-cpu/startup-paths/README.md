@@ -20,3 +20,9 @@ Two independent prototypes changed only lexical pathname operations in generated
 The prototype patches target the generated files in the staged Kykeon tree, before the ownership guest is built. Their three-word C setting contains the mode in its middle word. In the CSV files the candidate is labeled cached in both series. The canonical scan retains no path cache.
 
 Over 64 fresh retained profiles in each of two VMs per configuration, the canonical scan took 350.3 ms and peaked at 992.3 MiB versus 353.0 ms and 977.5 MiB on its matched control. Apple took 203.4 ms and peaked at 782.5 MiB. The scan saved about 28 million instructions per warm launch but increased peak footprint in both pairs. Both pathname changes remain benchmark prototypes. [Sustained comparison](canonical-sustained.csv)
+
+## Sampling indirect function calls
+
+An interrupting tender sampled the guest PC and link register at approximately 500 µs intervals. Three more VMs ran 16 calculators each on the original ownership image. Launches 2–16 contributed 20,614 samples, excluding the driver's explicit rest periods. Of those, 734 (3.56%) landed inside OCaml's two-argument application helper. The disassembled helper checks the closure arity. A matching closure takes a direct branch. Otherwise the helper applies the arguments in two stages. The two-stage branch contained 416 samples, the direct branch 61, and the shared entry 257. These are samples of execution time within the helper, so their proportions do not estimate the frequency of each type of call.
+
+For 339 of the 734 samples the link register pointed back into the helper itself. Among identifiable sites, 73 pointed into the Soma effect runtime's run_invoke, 93 into two advance workers, and 24 into loop. The link register identifies a return address, which can differ from the original caller after a nested call or tail call. [Link-register sites by VM](apply-samples.csv) and [sampled instruction offsets](apply2-offsets.csv)
