@@ -1,0 +1,16 @@
+--- a/runtime/readonly_mapping.c
++++ b/runtime/readonly_mapping.c
+@@ -64 +64,7 @@
+-    uint64_t *slot = pgt_slot((uint64_t *)Long_val(root), va, 1);
++    uint64_t *table = (uint64_t *)Long_val(root);
++    uint64_t attrs = pa | PG_PAGE | PG_LEAF_ATTRS | PG_NORMAL | PG_EL0 | PG_PXN | PG_UXN |
++        (Bool_val(writable) ? 0 : (PG_RO | BROWSER_READONLY));
++    uint64_t *slot = pgt_walk(table, va, 0);
++    if (slot && *slot == attrs) return Val_true;
++    if (!slot || *slot)
++        slot = pgt_slot(table, va, 1);
+@@ -66,2 +72,2 @@
+-    *slot = pa | PG_PAGE | PG_LEAF_ATTRS | PG_NORMAL | PG_EL0 | PG_PXN | PG_UXN |
+-        (Bool_val(writable) ? 0 : (PG_RO | BROWSER_READONLY));
++    *slot = attrs;
++    __asm__ volatile("dsb ishst" ::: "memory");
