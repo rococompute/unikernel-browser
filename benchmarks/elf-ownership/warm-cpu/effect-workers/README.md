@@ -35,3 +35,17 @@ A second prototype specializes Kernel_runtime.advance, the helper identified by 
 | Synchronous loop, Apple | 206.1 ms | 1.764 billion | 704.2 MiB |
 
 Each row represents three VMs. The specialized advance control was 16.7 ms slower than stock in its own batch, so the matched-image improvement alone overstates the evidence for a deployable speedup. [Advance prototype](advance.patch), [advance trials](advance.csv), [synchronous loop prototype](drive.patch) and [synchronous loop trials](drive.csv).
+
+## Sustained comparison
+
+A separate series ran 64 Chromium processes per VM, reversing the order in the second round. Each configuration had two VMs and retained 64 new profiles in each. The synchronous loop removed about 106 million instructions per warm launch relative to stock. Its peak was 1.5 MiB higher in the first pair and 3.5 MiB lower in the second. The data support a small time saving and show little separation on memory.
+
+| Kernel | Warm startup | Instructions | Peak host footprint |
+|---|---:|---:|---:|
+| Stock | 354.1 ms | 3.864 billion | 980.4 MiB |
+| Both effect call sites split | 355.3 ms | 3.827 billion | 997.5 MiB |
+| Specialized advance | 353.4 ms | 3.814 billion | 974.1 MiB |
+| Synchronous loop | 349.4 ms | 3.758 billion | 979.4 MiB |
+| Apple Container | 204.0 ms | 1.769 billion | 782.6 MiB |
+
+All 640 calculators returned 42 and exited successfully. [Individual observations](sustained.csv)
