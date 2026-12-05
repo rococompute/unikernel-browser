@@ -196,6 +196,8 @@ def main():
                         help="request host reclamation after every 16 successful init waits")
     parser.add_argument("--discard-idle-frames", action="store_true",
                         help="also return unused private-frame chunks every fourth successful init wait")
+    parser.add_argument("--discard-interval", type=int, metavar="WAITS",
+                        help="sweep both low memory and idle frames every WAITS successful init waits")
     parser.add_argument("--indexed-wait", action="store_true",
                         help="use a PID lookup for positive wait selectors")
     parser.add_argument("--timer-sweep", action="store_true",
@@ -203,6 +205,10 @@ def main():
     parser.add_argument("--archive-alias", action="store_true",
                         help="enable the experimental immutable archive mapping ABI")
     args = parser.parse_args()
+    if args.discard_interval is not None:
+        if not 1 <= args.discard_interval < (1 << 62):
+            parser.error("--discard-interval must fit a positive OCaml int")
+        args.discard_idle_frames = True
     if args.discard_idle_frames:
         args.idle_discard = True
     if args.idle_discard and args.archive_alias:
@@ -253,6 +259,16 @@ def main():
             if args.discard_idle_frames:
                 subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
                                 HERE / "frame-discard/idle-frames.patch"], cwd=scratch, check=True)
+            if args.discard_interval is not None:
+                kernel = scratch / "lx/kernel.ml"
+                source = kernel.read_text()
+                for current, action in ((4, "begin"), (16, "discard_free_interiors ()")):
+                    condition = f"!completed_init_waits mod {current} = 0 then {action}"
+                    if source.count(condition) != 1:
+                        raise ValueError(f"Unexpected discard policy: {condition}")
+                    source = source.replace(condition,
+                                            f"!completed_init_waits mod {args.discard_interval} = 0 then {action}")
+                kernel.write_text(source)
             if args.best_fit or args.recycled_fit or args.stream_fit or args.dirty_placement:
                 policy_patch = {"exact": "exact-dirty-placement.patch", "any": "dirty-placement.patch",
                                 None: "best-fit.patch"}[args.dirty_placement]
@@ -308,6 +324,8 @@ def main():
                 variants.append("idle-discard")
             if args.discard_idle_frames:
                 variants.append("idle-frames")
+            if args.discard_interval is not None:
+                variants.append(f"every-{args.discard_interval}")
             if args.indexed_wait:
                 variants.append("indexed-wait")
             if args.timer_sweep:
