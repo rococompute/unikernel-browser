@@ -1,0 +1,20 @@
+--- a/lx/kernel_runtime.ml
++++ b/lx/kernel_runtime.ml
+@@ -882,0 +883,7 @@
++external direct_advance : unit -> int = "browser_effect_call_shape"
++let use_direct_advance = direct_advance () <> 0
++
++let[@inline never] run_direct_advance primitive next =
++  let value = primitive () in
++  Soma_effect.Continue (next value)
++
+@@ -884 +891,2 @@
+-  Soma_effect.invoke ((Obj.magic primitive), (fun value ->
++  if use_direct_advance then fun () -> run_direct_advance primitive next
++  else Soma_effect.invoke ((Obj.magic primitive), (fun value ->
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -1944,0 +1945,3 @@
++
++static const volatile uint32_t effect_settings[3] = {0xee68a911,0,0xeb02d150};
++value browser_effect_call_shape(value unit) { (void)unit; return Val_long(effect_settings[1]); }

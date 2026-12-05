@@ -1,0 +1,33 @@
+--- a/lx/kernel_runtime.ml
++++ b/lx/kernel_runtime.ml
+@@ -1304 +1304 @@
+-let browser_step e expires self current =
++let original_browser_step e expires self current =
+@@ -1326,0 +1327,21 @@
++
++external direct_steps : unit -> int = "browser_effect_call_shape"
++let use_direct_steps = direct_steps () <> 0
++
++let browser_step e expires self current =
++  if not use_direct_steps || Gradual_rt.is_exc_value e then
++    original_browser_step e expires self current
++  else
++    let rec drive action =
++      match Gradual_rt.check action with
++      | Runtime_get (thread, index, next) -> drive (next (e.get thread index))
++      | Runtime_set (thread, index, value, next) -> e.set thread index value; drive next
++      | Runtime_increment next -> e.increment (); drive next
++      | Runtime_enter (thread, next) -> e.enter thread; drive next
++      | Runtime_alive (thread, next) -> drive (next (e.alive thread))
++      | Runtime_has_pending (thread, next) -> drive (next (e.pending thread))
++      | Runtime_deliver_pending (thread, next) -> e.deliver_pending thread; drive next
++      | Runtime_trace next -> drive (next (e.trace ()))
++      | Runtime_state (promise, next) -> drive (next (e.state promise))
++      | _ -> original_browser_step e expires self action ()
++    in fun () -> drive current
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -1944,0 +1945,3 @@
++
++static const volatile uint32_t effect_settings[3] = {0xee68a911,0,0xeb02d150};
++value browser_effect_call_shape(value unit) { (void)unit; return Val_long(effect_settings[1]); }
