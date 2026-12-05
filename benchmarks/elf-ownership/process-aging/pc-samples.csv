@@ -1,0 +1,25 @@
+vm,case,bucket,samples
+0,empty,guest ELF or unsymbolized,2822
+0,empty,caml_apply2,285
+0,empty,__wrap_memcpy,281
+0,empty,lx_memset,146
+0,empty,browser_snapshot_run,141
+0,empty,other resolved symbols,3261
+0,retained,guest ELF or unsymbolized,2891
+0,retained,caml_apply2,241
+0,retained,__wrap_memcpy,252
+0,retained,lx_memset,137
+0,retained,browser_snapshot_run,123
+0,retained,other resolved symbols,3314
+1,empty,guest ELF or unsymbolized,2814
+1,empty,caml_apply2,251
+1,empty,__wrap_memcpy,246
+1,empty,lx_memset,145
+1,empty,browser_snapshot_run,120
+1,empty,other resolved symbols,3342
+1,retained,guest ELF or unsymbolized,2845
+1,retained,caml_apply2,238
+1,retained,__wrap_memcpy,279
+1,retained,lx_memset,146
+1,retained,browser_snapshot_run,138
+1,retained,other resolved symbols,3399
