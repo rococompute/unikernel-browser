@@ -42,10 +42,14 @@ set -- "$rootfs" --cwd=/home/browser --env=HOME=/home/browser --env=LANG=C \
   --console=raw --stdin-null "--timeout=$timeout" ${forward:+"$forward"} "$@" "--cmd=$escaped"
 if [ -z "$forward" ]; then exec scripts/run-hvt "$@"; fi
 # The guest's address comes from DHCP on the host-only network; print the
-# endpoint once the lease appears in the console.
+# endpoint once the lease appears in the console. The guest runs until it is
+# stopped, so take the whole pipeline down with this script (under timeout or
+# kill, sh alone would exit and leave solo5-hvt running).
+trap 'trap - INT TERM; kill 0' INT TERM
 scripts/run-hvt "$@" 2>&1 | awk -v port="$port" '
   { print; fflush() }
   /Lease obtained! IP: / && !shown {
     ip = $0; sub(/.*Lease obtained! IP: /, "", ip); sub(/[, ].*/, "", ip)
     printf "CDP endpoint: http://%s:%s\n", ip, port; fflush(); shown = 1
-  }'
+  }' &
+wait $!
