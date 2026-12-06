@@ -1,9 +1,14 @@
 #!/bin/sh
 # Boot the browser in the offline Solo5 guest; pass --trace for a syscall log.
+#
+#   scripts/run [text|version]   one page (or the version) and exit
+#   scripts/run cdp [PORT]       keep Chromium running with its DevTools
+#                                (CDP) endpoint at http://GUEST_IP:PORT
+#                                (default 9222) until stopped
 set -eu
 cd "$(dirname "$0")/.."
-export KYKEON_IMAGE="$PWD/_build/browser.hvt"
-rootfs="$PWD/_build/rootfs.tar"
+export KYKEON_IMAGE="${BROWSER_IMAGE:-$PWD/_build/browser.hvt}"
+rootfs="${BROWSER_ROOTFS:-$PWD/_build/rootfs.tar}"
 export SOLO5_HVT_READONLY_BLOCK=rootfs
 # Use guest-page-sized sectors for executable faults. Bulk ELF reads span
 # multiple sectors. Older archives may require a smaller sector for alignment.
@@ -13,16 +18,34 @@ while [ "$sector" -gt 512 ] && [ $((size % sector)) -ne 0 ]; do
   sector=$((sector / 2))
 done
 export KYKEON_ROOTFS_SECTOR_SIZE=$sector
+headless="/opt/chromium/chrome --headless --disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup --disable-gpu-shader-disk-cache --user-data-dir=/tmp/browser-profile"
+timeout=60 forward=""
 case "${1:-}" in
   version) shift; command='/opt/chromium/chrome --version' ;;
+  cdp)
+    shift
+    port=9222
+    case "${1:-}" in [0-9]*) port=$1; shift ;; esac
+    # Chromium's DevTools server listens on the guest's 127.0.0.1:PORT. The
+    # kernel's --forward accepts TCP connections on PORT of the guest's
+    # network address and connects each to that listener.
+    command="$headless --remote-debugging-port=$port about:blank"
+    timeout=0 forward="--forward=$port" ;;
   *)
     page=calc
     if [ "${1:-}" = text ]; then shift; page=text; fi
-    command="/opt/chromium/chrome --headless --disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup --disable-gpu-shader-disk-cache --user-data-dir=/tmp/browser-profile --dump-dom file:///fixtures/$page.html" ;;
+    command="$headless --dump-dom file:///fixtures/$page.html" ;;
 esac
 # The tender splits its command line before Kykeon parses the guest command.
 escaped=$(printf '%s' "$command" | sed 's/ /\\ /g')
-exec scripts/run-hvt "$rootfs" \
-  --cwd=/home/browser --env=HOME=/home/browser --env=LANG=C \
-  --console=raw --stdin-null --timeout=60 "$@" \
-  "--cmd=$escaped"
+set -- "$rootfs" --cwd=/home/browser --env=HOME=/home/browser --env=LANG=C \
+  --console=raw --stdin-null "--timeout=$timeout" ${forward:+"$forward"} "$@" "--cmd=$escaped"
+if [ -z "$forward" ]; then exec scripts/run-hvt "$@"; fi
+# The guest's address comes from DHCP on the host-only network; print the
+# endpoint once the lease appears in the console.
+scripts/run-hvt "$@" 2>&1 | awk -v port="$port" '
+  { print; fflush() }
+  /Lease obtained! IP: / && !shown {
+    ip = $0; sub(/.*Lease obtained! IP: /, "", ip); sub(/[, ].*/, "", ip)
+    printf "CDP endpoint: http://%s:%s\n", ip, port; fflush(); shown = 1
+  }'

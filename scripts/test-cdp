@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Drive the guest's Chromium over CDP from the host.
+
+Boots `scripts/run cdp`, waits for the printed endpoint, then, from the host:
+reads /json/version, opens the calculator fixture in a new tab (/json/new),
+and evaluates the page's result over the tab's WebSocket. The page must
+report 42. Only the Python standard library is used.
+
+  scripts/test-cdp [--port 9222] [--timeout 90]
+"""
+import argparse
+import base64
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+
+project = Path(__file__).resolve().parents[1]
+
+
+def http(method, url, timeout=10):
+    request = urllib.request.Request(url, method=method)
+    with urllib.request.urlopen(request, timeout=timeout) as reply:
+        return json.loads(reply.read())
+
+
+class WebSocket:
+    """Just enough RFC 6455 for CDP: masked text frames out, text frames in."""
+
+    def __init__(self, url, timeout=10):
+        parts = urllib.parse.urlsplit(url)
+        self.sock = socket.create_connection((parts.hostname, parts.port), timeout=timeout)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall((f"GET {parts.path} HTTP/1.1\r\nHost: {parts.netloc}\r\nUpgrade: websocket\r\n"
+                           f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise ConnectionError("WebSocket handshake: connection closed")
+            head += chunk
+        status = head.split(b"\r\n", 1)[0]
+        if b" 101 " not in status:
+            raise ConnectionError(f"WebSocket handshake: {status.decode(errors='replace')}")
+        self.buffer = head.split(b"\r\n\r\n", 1)[1]
+
+    def _read(self, n):
+        while len(self.buffer) < n:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise ConnectionError("WebSocket closed")
+            self.buffer += chunk
+        data, self.buffer = self.buffer[:n], self.buffer[n:]
+        return data
+
+    def send(self, text):
+        payload = text.encode()
+        mask = os.urandom(4)
+        n = len(payload)
+        header = bytes([0x81]) + (bytes([0x80 | n]) if n < 126 else
+                                  bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 else
+                                  bytes([0x80 | 127]) + struct.pack(">Q", n))
+        self.sock.sendall(header + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
+
+    def receive(self):
+        message = b""
+        while True:
+            first, second = self._read(2)
+            n = second & 0x7F
+            if n == 126:
+                n, = struct.unpack(">H", self._read(2))
+            elif n == 127:
+                n, = struct.unpack(">Q", self._read(8))
+            data = self._read(n)
+            if first & 0x0F == 0x8:
+                raise ConnectionError("WebSocket closed by the browser")
+            message += data
+            if first & 0x80:
+                return message.decode()
+
+    def call(self, ident, method, params=None):
+        self.send(json.dumps({"id": ident, "method": method, "params": params or {}}))
+        while True:
+            reply = json.loads(self.receive())
+            if reply.get("id") == ident:
+                if "error" in reply:
+                    raise RuntimeError(f"{method}: {reply['error']}")
+                return reply["result"]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--port", type=int, default=9222)
+    parser.add_argument("--timeout", type=float, default=90)
+    options = parser.parse_args()
+    guest = subprocess.Popen([str(project / "scripts/run"), "cdp", str(options.port)], stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+    log, endpoint = [], []
+    found = threading.Event()
+
+    def follow():
+        for line in guest.stdout:
+            log.append(line)
+            match = re.match(r"CDP endpoint: (\S+)", line)
+            if match:
+                endpoint.append(match.group(1))
+                found.set()
+        found.set()
+
+    threading.Thread(target=follow, daemon=True).start()
+    try:
+        deadline = time.monotonic() + options.timeout
+        if not found.wait(options.timeout) or not endpoint:
+            raise RuntimeError("the guest printed no CDP endpoint")
+        base = endpoint[0]
+        version = None
+        while version is None:
+            try:
+                version = http("GET", base + "/json/version", timeout=5)
+            except OSError as error:
+                if time.monotonic() > deadline:
+                    raise RuntimeError(f"{base}/json/version: {error}") from error
+                time.sleep(0.5)
+        print(f"browser: {version['Browser']} (protocol {version['Protocol-Version']}) at {base}")
+        print(f"browser WebSocket: {version['webSocketDebuggerUrl']}")
+        page = http("PUT", base + "/json/new?" + urllib.parse.quote("file:///fixtures/calc.html", safe=":/"))
+        print(f"page: {page['url']} -> {page['webSocketDebuggerUrl']}")
+        tab = WebSocket(page["webSocketDebuggerUrl"])
+        text = None
+        while time.monotonic() < deadline:
+            result = tab.call(1, "Runtime.evaluate", {"expression": "document.querySelector('output')?.textContent ?? ''",
+                                                      "returnByValue": True})
+            text = result["result"].get("value")
+            if text == "42":
+                break
+            time.sleep(0.2)
+        print(f"page output: {text!r}")
+        if text != "42":
+            raise RuntimeError("the page did not report 42")
+        print("test-cdp: ok")
+    except Exception as error:
+        sys.stdout.write("".join(log[-60:]))
+        sys.exit(f"test-cdp: {error}")
+    finally:
+        os.killpg(guest.pid, signal.SIGTERM)
+        try:
+            guest.wait(10)
+        except subprocess.TimeoutExpired:
+            os.killpg(guest.pid, signal.SIGKILL)
+
+
+if __name__ == "__main__":
+    main()
