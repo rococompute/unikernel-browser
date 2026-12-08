@@ -30,6 +30,9 @@ case "${1:-}" in
     # Chromium's DevTools server listens on the guest's 127.0.0.1:PORT. The
     # kernel's --forward accepts TCP connections on PORT of the guest's
     # network address and connects each to that listener.
+    if [ "${KYKEON_BROWSER_WATCH:-0}" = 1 ]; then
+      headless="/browser-watch $port $headless --disable-gpu --in-process-gpu --disable-software-rasterizer"
+    fi
     command="$headless --remote-debugging-port=$port about:blank"
     timeout=0 forward="--forward=$port" ;;
   *)
