@@ -364,7 +364,11 @@ with (build / "kykeon-build.lock").open("a") as lock:
     with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as tmp:
         staged = Path(tmp.name)
     try:
-        shutil.copy2(tree / "_build/solo5/agent.hvt", staged)
+        # Keep the symbolized link in Dune for diagnostics. Ship only the
+        # runtime ELF, including Solo5's manifest and loadable segments.
+        subprocess.run([*opam, "aarch64-solo5-ocaml-strip", "--strip-all",
+                        "-o", staged, tree / "_build/solo5/agent.hvt"], check=True)
+        staged.chmod(0o755)
         staged.replace(output)
     finally:
         staged.unlink(missing_ok=True)
