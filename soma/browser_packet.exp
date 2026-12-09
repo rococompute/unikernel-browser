@@ -2,3 +2,5 @@ Theorem empty_message_has_no_rights : has_rights (@nil obj) = false.
 Proof. reflexivity. Qed.
 Theorem descriptor_is_tracked : forall (o : obj) rest, has_rights (o::rest) = true.
 Proof. reflexivity. Qed.
+Theorem peek_stays_ordinary : eligible 212 2 = false. Proof. reflexivity. Qed.
+Theorem rights_stop_batch : forall o rest, plain (o::rest) = false. Proof. reflexivity. Qed.

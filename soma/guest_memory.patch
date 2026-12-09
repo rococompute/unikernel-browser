@@ -1,15 +1,5 @@
 --- a/guest_memory.soma
 +++ b/guest_memory.soma
-@@ -51,2 +51 @@
--Definition piece_window {S} native (space : S) position stop :=
--  if paged native space position then
-+Definition paged_window position stop :=
-@@ -57 +56,4 @@
--    end
-+    end.
-+Definition piece_window {S} native (space : S) position stop :=
-+  if paged native space position then
-+    paged_window position stop
 @@ -178,7 +180,14 @@
 -Definition pieces_program {S K} (native : intrinsics S) raw_strlen apply address count (callback : K) :=
 -  Native.loop_then (scalar_transition native raw_strlen apply)
@@ -34,12 +24,6 @@
 +  end.
 --- a/guest_memory.exp
 +++ b/guest_memory.exp
-@@ -94 +94 @@
--  unfold piece_window. now rewrite H0, H1.
-+  unfold piece_window, paged_window. now rewrite H0, H1.
-@@ -235 +235 @@
--  unfold piece_window in Window. destruct (paged native space position) eqn:Paged.
-+  unfold piece_window, paged_window in Window. destruct (paged native space position) eqn:Paged.
 @@ -370,29 +370,33 @@
 -  assert (NativeTotal.total foreign named piece_loop_post
 -    (w,Native.Loop (scalar_transition native length_primitive apply)

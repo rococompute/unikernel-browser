@@ -80,3 +80,7 @@ OCaml Native External Value write32 : word -> word -> unit := "Guest.set_u32".
 OCaml Native External Value put_string : word -> string -> unit := "Guest.poke".
 OCaml Native External Value substring : string -> word -> word -> string := "String.sub".
 OCaml Native External Value require_fd : option fd -> fd := "Option.get".
+OCaml Native External Type cursor (A : Type) := "Seq.t".
+OCaml Native External Value sequence : queue packet -> cursor packet := "Queue.to_seq".
+OCaml Native External Value next_item : cursor packet -> option (packet * cursor packet) := "Seq.uncons".
+OCaml Native External Value global_id : pid -> PrimInt63.int := "Browser_identity.global_pid".

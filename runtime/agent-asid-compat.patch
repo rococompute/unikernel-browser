@@ -1,0 +1,149 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -307,7 +307,6 @@
+  * process's pointers explicitly (Guest.tr). */
+ 
+ #define PG_AF (1UL << 10)
+-#define PG_NG (1UL << 11)
+ #define PG_SH (3UL << 8)
+ #define PG_RO (1UL << 7)
+ #define PG_PXN (1UL << 53)
+@@ -329,35 +328,9 @@
+ }
+ 
+ static uint64_t lx_default_ttbr;
+-/* Bit 48 names a nonzero ASID with both 8- and 16-bit ASID support.
+- * Only a single guest uses it at a time. ASID zero stays with Solo5. */
+-#define GUEST_ASID (1ULL << 48)
+-static int use_guest_asid;
+-static uint64_t tagged_table;
+-
+-static void forget_tagged_table(uint64_t table)
+-{
+-    if (table && table == tagged_table) {
+-        __asm__ __volatile__("dsb ishst\n tlbi aside1, %0\n dsb ish\n isb"
+-                             : : "r"(GUEST_ASID) : "memory");
+-        tagged_table = 0;
+-    }
+-}
+-
+ 
+ static void ttbr0_switch(uint64_t t)
+ {
+-    if (use_guest_asid) {
+-        if (t != lx_default_ttbr) {
+-            if (t != tagged_table) {
+-                forget_tagged_table(tagged_table);
+-                tagged_table = t;
+-            }
+-            t |= GUEST_ASID;
+-        }
+-        __asm__ __volatile__("dsb ishst\n msr ttbr0_el1, %0\n isb" : : "r"(t) : "memory");
+-        return;
+-    }
+     __asm__ __volatile__("dsb ishst\n msr ttbr0_el1, %0\n isb\n tlbi vmalle1\n dsb ish\n isb"
+                          ::"r"(t) : "memory");
+ }
+@@ -379,9 +352,9 @@
+ {
+     uint64_t lo = Long_val(vlo), hi = Long_val(vhi), priv = Long_val(vpriv);
+     uint64_t rlo = Long_val(vrlo), rhi = Long_val(vrhi);
+-    const uint64_t page_exec = PG_PAGE | PG_AF | PG_NG | PG_SH | PG_NORMAL | PG_UXN;
+-    const uint64_t page_ro = PG_PAGE | PG_AF | PG_NG | PG_SH | PG_NORMAL | PG_UXN | PG_PXN | PG_RO;
+-    const uint64_t block_exec = PG_BLOCK | PG_AF | PG_NG | PG_SH | PG_NORMAL | PG_UXN;
++    const uint64_t page_exec = PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_UXN;
++    const uint64_t page_ro = PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_UXN | PG_PXN | PG_RO;
++    const uint64_t block_exec = PG_BLOCK | PG_AF | PG_SH | PG_NORMAL | PG_UXN;
+     uint64_t *pgd = pgt_page();
+     if (!pgd)
+         return Val_long(0);
+@@ -423,7 +396,7 @@
+             }
+         }
+     }
+-    pud[4] = 0x100000000UL | PG_BLOCK | PG_AF | PG_NG | PG_SH | PG_DEVICE | PG_PXN | PG_UXN;
++    pud[4] = 0x100000000UL | PG_BLOCK | PG_AF | PG_SH | PG_DEVICE | PG_PXN | PG_UXN;
+     __asm__ __volatile__("dsb ishst" ::: "memory");
+     return Val_long((uint64_t)pgd);
+ 
+@@ -441,7 +414,6 @@
+ value lx_space_free(value vpgd)
+ {
+     uint64_t *pgd = (uint64_t *)(uintptr_t)Long_val(vpgd);
+-    forget_tagged_table((uint64_t)pgd);
+     if (pgd)
+         pgt_free_level(pgd, 0);
+     return Val_unit;
+@@ -477,29 +449,16 @@
+ /* Demand-paged high memory: map the page at [va] to frame [pa]. */
+ value lx_space_map(value vpgd, value va, value pa)
+ {
+-    uint64_t *pgd = (uint64_t *)(uintptr_t)Long_val(vpgd);
+-    uint64_t *slot = pgt_slot(pgd, Long_val(va), 0);
+-    uint64_t entry = ((uint64_t)Long_val(pa) & PG_ADDR_MASK) |
+-                     PG_PAGE | PG_AF | PG_NG | PG_SH | PG_NORMAL | PG_UXN;
+-    if (slot && *slot == entry)
+-        return Val_true;
+-    /* An invalid leaf has no cached translation. Replacing a valid page
+-     * or splitting a block still invalidates the inactive guest table. */
+-    if (!slot || (*slot & 1))
+-        forget_tagged_table((uint64_t)pgd);
+-    if (!slot) {
+-        slot = pgt_slot(pgd, Long_val(va), 1);
+-        if (!slot)
+-            return Val_false;
+-    }
+-    *slot = entry;
++    uint64_t *slot = pgt_slot((uint64_t *)(uintptr_t)Long_val(vpgd), Long_val(va), 1);
++    if (!slot)
++        return Val_false;
++    *slot = ((uint64_t)Long_val(pa) & PG_ADDR_MASK) | PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_UXN;
+     __asm__ __volatile__("dsb ishst" ::: "memory");
+     return Val_true;
+ }
+ 
+ value lx_space_unmap(value vpgd, value va)
+ {
+-    forget_tagged_table(Long_val(vpgd));
+     uint64_t *slot = pgt_slot((uint64_t *)(uintptr_t)Long_val(vpgd), Long_val(va), 0);
+     if (slot)
+         *slot = 0;
+@@ -511,16 +470,8 @@
+ {
+     uint64_t t = Long_val(vttbr);
+     lx_install();
+-    if (!lx_default_ttbr) {
++    if (!lx_default_ttbr)
+         __asm__ __volatile__("mrs %0, ttbr0_el1" : "=r"(lx_default_ttbr));
+-#ifdef HVT_FEATURE_AARCH64_NG_BOOT_MAP
+-        const struct hvt_boot_info *bi = (const void *)HVT_AARCH64_BOOT_INFO;
+-        uint64_t tcr;
+-        __asm__ __volatile__("mrs %0, tcr_el1" : "=r"(tcr));
+-        use_guest_asid = (bi->host_features & HVT_FEATURE_AARCH64_NG_BOOT_MAP) &&
+-                         !(tcr & (1ULL << 22)) && !(lx_default_ttbr >> 48);
+-#endif
+-    }
+     if (t)
+         ttbr0_switch(t);
+     lx_enter_asm(CTX(c));
+@@ -573,20 +524,6 @@
+ value lx_memset(value addr, value c, value len)
+ {
+     CHECK(addr, Long_val(len));
+-#ifdef HVT_FEATURE_USER_MEMORY_ZERO
+-    /* The kernel handles guest calls on Solo5's identity map. The tender
+-     * validates the physical range against its user-memory grant. */
+-    const struct hvt_boot_info *boot = (const void *)HVT_AARCH64_BOOT_INFO;
+-    if (Int_val(c) == 0 && Long_val(len) >= 65536 &&
+-        (boot->host_features & HVT_FEATURE_USER_MEMORY_ZERO)) {
+-        volatile struct hvt_hc_user_memory_zero req = {
+-            .data = ADDR(addr), .len = Long_val(len), .ret = -1
+-        };
+-        hvt_do_hypercall(HVT_HYPERCALL_USER_MEMORY_ZERO, &req);
+-        if (req.ret == SOLO5_R_OK)
+-            return Val_unit;
+-    }
+-#endif
+     memset(ADDR(addr), Int_val(c), Long_val(len));
+     return Val_unit;
+ }

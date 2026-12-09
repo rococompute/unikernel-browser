@@ -35,6 +35,14 @@ with (build / "kykeon-build.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     subprocess.run(["rsync", "-a", "--delete", "--exclude=/_build", "--exclude=/dist",
                     "--exclude=/.extract", "--exclude=/.receipts", f"{source}/", f"{tree}/"], check=True)
+    # Recent agent kernels manage their own ASID and zero-fill thresholds.
+    # The EL0 browser overlay supplies both policies for its private page tables.
+    if "static void forget_tagged_table(" in (tree / "lx/lx_stubs.c").read_text():
+        subprocess.run(["patch", "--batch", "--forward", "-p1", "-i",
+                        str(project / "runtime/agent-asid-compat.patch")], cwd=tree, check=True)
+    # The browser link below sets max-page-size together with its memcpy wrappers.
+    rules = tree / "dune.build"
+    rules.write_text(rules.read_text().replace('\n   -cclib "-z max-page-size=0x4000"', ""))
     for name in ("el0.patch", "private-frames.patch", "user-cache.patch",
                  "vdso.patch", "hvt-block-read.patch", "user-memory-zero.patch", "disk-fault.patch", "guest-asid.patch", "ocaml-inline.patch", "guest-read.patch"):
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime" / name)],
@@ -227,6 +235,8 @@ with (build / "kykeon-build.lock").open("a") as lock:
     shutil.copy2(base / "prog.mli", policy.with_suffix(".mli"))
 
     stage(("guest_memory.soma", "guest_memory.exp"), upstream)
+    if "Definition paged_window " not in (scheduler / "guest_memory.soma").read_text():
+        overlay("guest_paged_window.patch")
     overlay("guest_memory.patch")
     memory_policy = extract(scheduler / "guest_memory.soma", "browser_guest_memory")
     exports = extract(local / "browser_guest_exports.soma", "browser_guest_exports")

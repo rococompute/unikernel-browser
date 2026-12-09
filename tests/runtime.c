@@ -399,6 +399,13 @@ static void check_packet_vectors(int kind) {
         CHECK(read(sv[1], output, 17) == 17 && memcmp(output, input, 17) == 0);
         CHECK(read(sv[1], output, sizeof(input)) == sizeof(input) - 17);
         CHECK(memcmp(output, input + 17, sizeof(input) - 17) == 0);
+
+        _Alignas(4096) char batch[6];
+        struct iovec vector = {batch, 4};
+        struct msghdr header = {.msg_iov = &vector, .msg_iovlen = 1};
+        CHECK(write(sv[0], "abc", 3) == 3 && write(sv[0], "def", 3) == 3);
+        CHECK(recvmsg(sv[1], &header, MSG_DONTWAIT) == 4 && !memcmp(batch, "abcd", 4));
+        CHECK(read(sv[1], batch, sizeof(batch)) == 2 && !memcmp(batch, "ef", 2));
     } else {
         CHECK(read(sv[1], output, sizeof(input)) == sizeof(input));
         CHECK(memcmp(output, input, sizeof(input)) == 0);

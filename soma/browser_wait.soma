@@ -68,9 +68,10 @@ Definition wait_all (wait : Native.callback unit (option word) -> promise (reply
       _ <- get publish_state (c,mark current true) ;;
       Native.Table_remove table pid) in
   attempt <- Native.New_callback (fun _ (_ : unit) =>
+    parent <-! global tt ;;
     children <-! collect (fun _ child rest =>
       let st := view process_view child in
-      if eq (parent_of ppid st) (global tt) && negb (done_flag reaped st)
+      if eq (parent_of ppid st) parent && negb (done_flag reaped st)
       then child :: rest else rest) table [] ;;
     wait_attempt ops buf options children) ;;
   inspect <- raw classify ;;
