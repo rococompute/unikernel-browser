@@ -22,7 +22,7 @@ scripts/run
 scripts/test-cdp
 ```
 
-The launcher requests 2,048 MiB for this image. `BROWSER_MEMORY_MIB` overrides that request. The kernel starts at 1,792 MiB and retains the compact build’s 1,534 MiB application arena by reserving 254 MiB for private frames. Pages that need more private frames can exhaust this smaller pool.
+The launcher requests 2,048 MiB for this image. `BROWSER_MEMORY_MIB` overrides that request. The kernel starts at 1,792 MiB and retains the compact build’s 1,534 MiB application arena by reserving 254 MiB for private frames. Pages that need more private frames can exhaust this smaller pool. The CDP build was tested with Kykeon `f972a1e`. Two simultaneous Linux arm64 guests shared a 4,096 MiB runner budget. Both opened the calculator and answered JavaScript evaluations over separate DevTools WebSockets while both sessions were open.
 
 The build produces `_build/browser.hvt` (the browser kernel) and `_build/rootfs.tar` (the browser payload). Run `scripts/run` to boot headless Chromium directly or `scripts/run --trace` to see guest system calls. The headless DOM launcher disables the two address-bar popup features so Chromium can load the requested document without initializing those invisible views. The disposable headless fixture also disables Chromium’s GPU shader disk cache. Each VM starts with a new profile and discards it at exit. The Apple Container comparison uses the same flags.
 
