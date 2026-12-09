@@ -15,12 +15,18 @@ build = project / "_build"
 tree = build / "kykeon"
 source = Path(os.environ.get("KYKEON", project.parent / "kykeon")).resolve() / "unikernel"
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--compact", action="store_true", help="link the kernel at 2 GiB with a smaller guest memory grant")
+layout = parser.add_mutually_exclusive_group()
+layout.add_argument("--dense", action="store_true", help="build a browser for a 2048 MiB guest")
+layout.add_argument("--compact", action="store_true", help="link the kernel at 2 GiB with a smaller guest memory grant")
 parser.add_argument("--indexed-wait", action="store_true",
                     help="use direct child PID lookup for repeated launches in persistent guests")
 parser.add_argument("output", nargs="?", type=Path)
 args = parser.parse_args()
-name = "browser-compact" if args.compact else "browser"
+name = "browser"
+if args.compact:
+    name += "-compact"
+elif args.dense:
+    name += "-dense"
 if args.indexed_wait:
     name += "-indexed-wait"
 output = args.output or build / (name + ".hvt")
@@ -33,8 +39,11 @@ with (build / "kykeon-build.lock").open("a") as lock:
                  "vdso.patch", "hvt-block-read.patch", "user-memory-zero.patch", "disk-fault.patch", "guest-asid.patch", "ocaml-inline.patch", "guest-read.patch"):
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime" / name)],
                        cwd=tree, check=True)
-    if args.compact:
+    if args.compact or args.dense:
         subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime/compact-layout.patch")],
+                       cwd=tree, check=True)
+    if args.dense:
+        subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", str(project / "runtime/dense-layout.patch")],
                        cwd=tree, check=True)
     opam = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--"]
     soma = os.environ.get("SOMA", str(project.parent / "soma/_build/install/default/bin/soma"))

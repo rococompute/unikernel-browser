@@ -1,0 +1,23 @@
+--- a/dune.build
++++ b/dune.build
+@@ -19,3 +19,3 @@
+    tcpip tcpip.icmpv4 tcpip.ipv6 tcpip.stack-direct tcpip.tcp tcpip.udp lx)
+- (link_flags :standard -w -70 -cclib "-Wl,--wrap=solo5_clock_monotonic" -cclib "-z solo5-abi=hvt" -cclib "-z solo5-text-start=0x80000000")
++ (link_flags :standard -w -70 -cclib "-Wl,--wrap=solo5_clock_monotonic" -cclib "-z solo5-abi=hvt" -cclib "-z solo5-text-start=0x70000000")
+  (modules Main (:include build-info/boot_modules.sexp))
+--- a/mirage/manifest.json
++++ b/mirage/manifest.json
+@@ -3,3 +3,3 @@
+   "version": 1,
+-  "devices": [ { "name": "service", "type": "NET_BASIC" }, { "name": "rootfs", "type": "BLOCK_BASIC" }, { "name": "guest", "type": "USER_MEMORY", "size": 2144337920, "address": 2097152 } ]
++  "devices": [ { "name": "service", "type": "NET_BASIC" }, { "name": "rootfs", "type": "BLOCK_BASIC" }, { "name": "guest", "type": "USER_MEMORY", "size": 1875902464, "address": 2097152 } ]
+ }
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -1,3 +1,5 @@
+             uintptr_t end = (info.address + info.size) & ~(FRAME_CHUNK - 1);
+-            size_t chunks = info.size / (4 * FRAME_CHUNK);
++            /* Keep the compact layout's 1534 MiB application arena. The
++             * smaller grant leaves 254 MiB for private frame chunks. */
++            size_t chunks = info.size / (7 * FRAME_CHUNK);
+             if (!chunks || !(frame_used = calloc(chunks, 1)))
