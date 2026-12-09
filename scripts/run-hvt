@@ -4,5 +4,6 @@ cd "$(dirname "$0")/.."
 if [ -z "${KYKEON_HVT:-}" ] && [ "$(uname -s)" = Darwin ] && [ -x _build/solo5-hvt ]; then
   export KYKEON_HVT="$PWD/_build/solo5-hvt"
 fi
+export SOLO5_HVT_EXTERNAL_ARCHIVE="${SOLO5_HVT_EXTERNAL_ARCHIVE:-1}"
 export SOLO5_HVT_BLOCK_EXTENTS="${SOLO5_HVT_BLOCK_EXTENTS:-1}"
 exec "${KYKEON:-../kykeon}/scripts/run.sh" "$@"
