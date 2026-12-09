@@ -101,6 +101,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", type=int, default=9222)
     parser.add_argument("--timeout", type=float, default=90)
+    parser.add_argument("--public-web", action="store_true",
+                        help="also navigate to example.com over HTTPS and verify its heading")
     options = parser.parse_args()
     guest = subprocess.Popen([str(project / "scripts/run"), "cdp", str(options.port)], stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
@@ -146,6 +148,23 @@ def main():
         print(f"page output: {text!r}")
         if text != "42":
             raise RuntimeError("the page did not report 42")
+        if options.public_web:
+            navigation = tab.call(2, "Page.navigate", {"url": "https://example.com/"})
+            if "errorText" in navigation:
+                raise RuntimeError(navigation["errorText"])
+            deadline = time.monotonic() + options.timeout
+            while time.monotonic() < deadline:
+                result = tab.call(3, "Runtime.evaluate", {
+                    "expression": "[location.origin, document.querySelector('h1')?.textContent]",
+                    "returnByValue": True,
+                })
+                value = result["result"].get("value")
+                if value == ["https://example.com", "Example Domain"]:
+                    break
+                time.sleep(0.2)
+            else:
+                raise RuntimeError(f"unexpected HTTPS document: {value!r}")
+            print("public HTTPS: Example Domain")
         print("test-cdp: ok")
     except Exception as error:
         sys.stdout.write("".join(log[-60:]))

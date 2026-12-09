@@ -30,4 +30,8 @@ if [ -n "$overlay" ]; then
 fi
 (cd "$stage" && ./configure.sh --disable-toolchain --disable-elftool &&
   make -C tenders TOPDIR="$stage" hvt/solo5-hvt)
+if [ -z "$overlay" ]; then
+    make -C "$stage/tenders" TOPDIR="$stage" vmnet/solo5-vmnet
+    mv "$stage/tenders/vmnet/solo5-vmnet" _build/solo5-vmnet
+fi
 mv "$stage/tenders/hvt/solo5-hvt" "$output"

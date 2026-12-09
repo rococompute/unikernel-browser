@@ -13,6 +13,8 @@ scripts/test linux
 scripts/test guest
 ```
 
+On macOS, `scripts/run https https://example.com/` prints the rendered document from inside the guest. Interactive CDP sessions use the same public IPv4 web access. HTTPS uses Chromium’s normal certificate verification. Set `KYKEON_GATEWAY` to your shared vmnet gateway if it differs from `192.168.105.1`. Set `BROWSER_PUBLIC_WEB=0` to run CDP with the original network restrictions. Use `scripts/test-cdp --public-web` to exercise both a local fixture and public HTTPS.
+
 For a 2 GiB guest, build the dense kernel from the same prepared sources and use it with the existing Chromium root filesystem:
 
 ```sh

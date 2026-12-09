@@ -1,7 +1,8 @@
 #!/bin/sh
-# Boot the browser in the offline Solo5 guest; pass --trace for a syscall log.
+# Boot the browser in a Solo5 guest; pass --trace for a syscall log.
 #
 #   scripts/run [text|version]   one page (or the version) and exit
+#   scripts/run https URL        render a public HTTPS document and exit
 #   scripts/run cdp [PORT]       keep Chromium running with its DevTools
 #                                (CDP) endpoint at http://GUEST_IP:PORT
 #                                (default 9222) until stopped
@@ -27,9 +28,19 @@ features=WebUIOmniboxPopup,WebUIOmniboxAimPopup
 # CDP sessions can start the next renderer on demand when a new page opens.
 if [ "${1:-}" = cdp ]; then features="$features,SpareRendererForSitePerProcess"; fi
 headless="/opt/chromium/chrome --headless --disable-features=$features --disable-gpu-shader-disk-cache --user-data-dir=/tmp/browser-profile"
-timeout=60 forward=""
+timeout=60 forward="" url=""
 case "${1:-}" in
   version) shift; command='/opt/chromium/chrome --version' ;;
+  https)
+    shift
+    url=${1:?expected an HTTPS URL}
+    shift
+    case "$url" in
+      *[[:space:][:cntrl:]]*|*\\*|*\"*|*\'*|https://) echo 'expected a percent-encoded HTTPS URL' >&2; exit 2 ;;
+      https://*) ;;
+      *) echo 'expected an HTTPS URL' >&2; exit 2 ;;
+    esac
+    command="$headless --dump-dom $url" ;;
   cdp)
     shift
     port=9222
@@ -41,18 +52,28 @@ case "${1:-}" in
       headless="/browser-watch $port $headless --disable-gpu --in-process-gpu --disable-software-rasterizer"
     fi
     command="$headless --remote-debugging-port=$port about:blank"
+    export KYKEON_CDP_PORT=$port
     timeout=0 forward="--forward=$port" ;;
   *)
     page=calc
     if [ "${1:-}" = text ]; then shift; page=text; fi
     command="$headless --dump-dom file:///fixtures/$page.html" ;;
 esac
+if [ -n "$forward" ] || [ -n "$url" ]; then
+  export KYKEON_BROWSER_WEB=${BROWSER_PUBLIC_WEB:-1}
+  if [ "$KYKEON_BROWSER_WEB" = 1 ]; then
+    set -- "--nameserver=${KYKEON_GATEWAY:-192.168.105.1}" "$@"
+    if [ -z "${KYKEON_VMNET:-}" ] && [ -x _build/solo5-vmnet ]; then
+      export KYKEON_VMNET="$PWD/_build/solo5-vmnet"
+    fi
+  fi
+fi
 # The tender splits its command line before Kykeon parses the guest command.
 escaped=$(printf '%s' "$command" | sed 's/ /\\ /g')
 set -- "$rootfs" --cwd=/home/browser --env=HOME=/home/browser --env=LANG=C \
   --console=raw --stdin-null "--timeout=$timeout" ${forward:+"$forward"} "$@" "--cmd=$escaped"
 if [ -z "$forward" ]; then exec scripts/run-hvt "$@"; fi
-# The guest's address comes from DHCP on the host-only network; print the
+# The guest's address comes from DHCP on the vmnet network; print the
 # endpoint once the lease appears in the console. The guest runs until it is
 # stopped, so take the whole pipeline down with this script (under timeout or
 # kill, sh alone would exit and leave solo5-hvt running).
