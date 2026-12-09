@@ -8,6 +8,20 @@
 #                                (default 9222) until stopped
 set -eu
 cd "$(dirname "$0")/.."
+if [ "${1:-}" = --host-access ]; then
+  export BROWSER_HOST_ACCESS=${2:?expected agent, viewer or devtools}
+  shift 2
+  [ "${1:-}" = cdp ] || { echo '--host-access requires cdp' >&2; exit 2; }
+fi
+case "${BROWSER_HOST_ACCESS:-agent}" in
+  agent) ;;
+  viewer|devtools)
+    if [ "${1:-}" = cdp ] && [ -z "${KYKEON_VMNET_PEER:-}" ]; then
+      shift
+      exec python3 "${KYKEON:-../kykeon}/scripts/browser/session.py" --standalone "$PWD" "$@"
+    fi ;;
+  *) echo 'unknown browser host access mode' >&2; exit 2 ;;
+esac
 export KYKEON_IMAGE="${BROWSER_IMAGE:-$PWD/_build/browser.hvt}"
 rootfs="${BROWSER_ROOTFS:-$PWD/_build/rootfs.tar}"
 case "${KYKEON_IMAGE##*/}" in
@@ -49,6 +63,9 @@ case "${1:-}" in
     # kernel's --forward accepts TCP connections on PORT of the guest's
     # network address and connects each to that listener.
     if [ "${KYKEON_BROWSER_WATCH:-0}" = 1 ]; then
+      if [ -n "${KYKEON_CDP_RELAY:-}" ]; then
+        set -- "--env=CDP_RELAY=$KYKEON_CDP_RELAY" "--env=CDP_TOKEN=${KYKEON_CDP_TOKEN:?}" "$@"
+      fi
       headless="/browser-watch $port $headless --disable-gpu --in-process-gpu --disable-software-rasterizer"
     fi
     command="$headless --remote-debugging-port=$port about:blank"
@@ -69,9 +86,13 @@ if [ -n "$forward" ] || [ -n "$url" ]; then
   fi
 fi
 # The tender splits its command line before Kykeon parses the guest command.
+# A standalone host-access session reaches Chromium through the in-guest
+# helper. Only an agent-paired session needs a guest-network CDP listener.
+guest_forward=$forward
+if [ "${KYKEON_STANDALONE_ACCESS:-}" = 1 ]; then guest_forward=""; fi
 escaped=$(printf '%s' "$command" | sed 's/ /\\ /g')
 set -- "$rootfs" --cwd=/home/browser --env=HOME=/home/browser --env=LANG=C \
-  --console=raw --stdin-null "--timeout=$timeout" ${forward:+"$forward"} "$@" "--cmd=$escaped"
+  --console=raw --stdin-null "--timeout=$timeout" ${guest_forward:+"$guest_forward"} "$@" "--cmd=$escaped"
 if [ -z "$forward" ]; then exec scripts/run-hvt "$@"; fi
 # The guest's address comes from DHCP on the vmnet network; print the
 # endpoint once the lease appears in the console. The guest runs until it is

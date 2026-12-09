@@ -102,9 +102,12 @@ def main():
     parser.add_argument("--port", type=int, default=9222)
     parser.add_argument("--timeout", type=float, default=90)
     parser.add_argument("--public-web", action="store_true",
-                        help="also navigate to example.com over HTTPS and verify its heading")
+                        help="also navigate to example.com over HTTPS and verify its title")
     options = parser.parse_args()
-    guest = subprocess.Popen([str(project / "scripts/run"), "cdp", str(options.port)], stdout=subprocess.PIPE,
+    launch = [str(project / "scripts/run")]
+    if sys.platform == "darwin":
+        launch.extend(["--host-access", "devtools"])
+    guest = subprocess.Popen([*launch, "cdp", str(options.port)], stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
     log, endpoint = [], []
     found = threading.Event()
@@ -155,7 +158,7 @@ def main():
             deadline = time.monotonic() + options.timeout
             while time.monotonic() < deadline:
                 result = tab.call(3, "Runtime.evaluate", {
-                    "expression": "[location.origin, document.querySelector('h1')?.textContent]",
+                    "expression": "[location.origin, document.title]",
                     "returnByValue": True,
                 })
                 value = result["result"].get("value")
