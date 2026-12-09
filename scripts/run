@@ -63,9 +63,9 @@ if [ -n "$forward" ] || [ -n "$url" ]; then
   export KYKEON_BROWSER_WEB=${BROWSER_PUBLIC_WEB:-1}
   if [ "$KYKEON_BROWSER_WEB" = 1 ]; then
     set -- "--nameserver=${KYKEON_GATEWAY:-192.168.105.1}" "$@"
-    if [ -z "${KYKEON_VMNET:-}" ] && [ -x _build/solo5-vmnet ]; then
-      export KYKEON_VMNET="$PWD/_build/solo5-vmnet"
-    fi
+  fi
+  if [ -z "${KYKEON_VMNET:-}" ] && [ -x _build/solo5-vmnet ]; then
+    export KYKEON_VMNET="$PWD/_build/solo5-vmnet"
   fi
 fi
 # The tender splits its command line before Kykeon parses the guest command.
