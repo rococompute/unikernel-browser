@@ -1,0 +1,83 @@
+--- a/dune.build
++++ b/dune.build
+@@ -17,7 +17,7 @@
+    mirage-net-solo5 mirage-ptime mirage-ptime.solo5 mirage-runtime
+    mirage-runtime.network mirage-sleep mirage-sleep.solo5 mirage-solo5
+    tcpip tcpip.icmpv4 tcpip.ipv6 tcpip.stack-direct tcpip.tcp tcpip.udp lx)
+- (link_flags :standard -cclib %{dep:browser_memcpy.o} -cclib %{dep:browser_memset.o} -cclib "-Wl,--wrap=memcpy,--wrap=memset,-z,max-page-size=16384" -w -70 -cclib "-Wl,--wrap=solo5_clock_monotonic" -cclib "-z solo5-abi=hvt" -cclib "-z solo5-text-start=0xc0000000")
++ (link_flags :standard -cclib %{dep:browser_memcpy.o} -cclib %{dep:browser_memset.o} -cclib "-Wl,--wrap=memcpy,--wrap=memset,-z,max-page-size=16384" -w -70 -cclib "-Wl,--wrap=solo5_clock_monotonic" -cclib "-z solo5-abi=hvt" -cclib "-z solo5-text-start=0x38000000")
+  (modules Main (:include build-info/boot_modules.sexp))
+  (foreign_stubs (language c) (names manifest))
+ )
+--- a/mirage/manifest.json
++++ b/mirage/manifest.json
+@@ -1,5 +1,5 @@
+ {
+   "type": "solo5.manifest",
+   "version": 1,
+-  "devices": [ { "name": "service", "type": "NET_BASIC" }, { "name": "rootfs", "type": "BLOCK_BASIC" }, { "name": "guest", "type": "USER_MEMORY", "size": 3218079744, "address": 2097152 } ]
++  "devices": [ { "name": "service", "type": "NET_BASIC" }, { "name": "rootfs", "type": "BLOCK_BASIC" }, { "name": "guest", "type": "USER_MEMORY", "size": 936378368, "address": 2097152 } ]
+ }
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -820,7 +820,7 @@
+     if (solo5_user_memory_acquire("guest", &info) == SOLO5_R_OK) {
+         if (!frame_used) {
+             uintptr_t end = (info.address + info.size) & ~(FRAME_CHUNK - 1);
+-            size_t chunks = info.size / (4 * FRAME_CHUNK);
++            size_t chunks = info.size / (5 * FRAME_CHUNK);
+             if (!chunks || !(frame_used = calloc(chunks, 1)))
+                 caml_failwith("browser: cannot initialize private frame allocator");
+             frame_begin = end - chunks * FRAME_CHUNK;
+--- a/lx/elf_segments.ml
++++ b/lx/elf_segments.ml
+@@ -709,6 +709,18 @@
+     'a1 -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> phdr list -> phdr
+     list -> segment_range list -> ('a1, 'a2) action **)
+ 
++(* Experimental: remember at most the first large PIE in this VM. *)
++let first_large_pie = ref None
++let shared_base node length =
++  if (Obj.magic length : int) < 268435456 then None else
++  match !first_large_pie with
++  | Some (first, base) when first == Obj.repr node -> Some base
++  | Some _ -> None
++  | None ->
++    match Allocator_policy.allocation (Uint63.of_int 65536) length !(Mem.free) with
++    | None -> None
++    | Some base -> first_large_pie := Some (Obj.repr node, base); Some base
++
+ let ranges_ready node etype phoff high bias headers loads ranges =
+   if eq etype (Uint63.of_int (3))
+   then claimed node etype phoff high bias headers loads ranges Claim_fresh
+@@ -748,13 +760,16 @@
+     (match pending with
+      | [] ->
+        if eq etype (Uint63.of_int (3))
+-       then Segment_allocate ((Uint63.of_int (65536)), (sub0 high low),
++       then (match shared_base node (sub0 high low) with
++       | Some base -> Segment_ranges (node, Uint63.of_int 2, phoff, headers, loads, loads,
++                          high, sub0 base low, [])
++       | None -> Segment_allocate ((Uint63.of_int (65536)), (sub0 high low),
+               (fun found ->
+               match found with
+               | Some base ->
+                 Segment_ranges (node, etype, phoff, headers, loads, loads,
+                   high, (sub0 base low), [])
+-              | None -> Segment_raise "out of memory for ET_DYN image"))
++              | None -> Segment_raise "out of memory for ET_DYN image")))
+        else Segment_ranges (node, etype, phoff, headers, loads, loads, high,
+               (Uint63.of_int (0)), [])
+      | header :: rest ->
+--- a/lx/browser_elf.ml
++++ b/lx/browser_elf.ml
+@@ -713,7 +713,8 @@
+     list -> phdr -> (word * word) option) -> (proc -> span list -> unit) ->
+     proc -> file -> image Soma_handles.promise Soma_effect.entry **)
+ 
+-let load_program load drop candidates_for ranges_for large_text bind_segment publish_spans p node =
++let load_program load drop _candidates_for ranges_for large_text bind_segment publish_spans p node =
++  let candidates_for _ _ = [] in
+   let parse_file = (Obj.magic parse) (Obj.magic ()) in
+     ((Soma_effect.promise_bind ((fun _ -> Obj.magic parse_file node),
+       (fun parsed ->

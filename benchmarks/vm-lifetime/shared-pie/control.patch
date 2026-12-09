@@ -1,0 +1,31 @@
+--- a/dune.build
++++ b/dune.build
+@@ -17,7 +17,7 @@
+    mirage-net-solo5 mirage-ptime mirage-ptime.solo5 mirage-runtime
+    mirage-runtime.network mirage-sleep mirage-sleep.solo5 mirage-solo5
+    tcpip tcpip.icmpv4 tcpip.ipv6 tcpip.stack-direct tcpip.tcp tcpip.udp lx)
+- (link_flags :standard -cclib %{dep:browser_memcpy.o} -cclib %{dep:browser_memset.o} -cclib "-Wl,--wrap=memcpy,--wrap=memset,-z,max-page-size=16384" -w -70 -cclib "-Wl,--wrap=solo5_clock_monotonic" -cclib "-z solo5-abi=hvt" -cclib "-z solo5-text-start=0xc0000000")
++ (link_flags :standard -cclib %{dep:browser_memcpy.o} -cclib %{dep:browser_memset.o} -cclib "-Wl,--wrap=memcpy,--wrap=memset,-z,max-page-size=16384" -w -70 -cclib "-Wl,--wrap=solo5_clock_monotonic" -cclib "-z solo5-abi=hvt" -cclib "-z solo5-text-start=0x70000000")
+  (modules Main (:include build-info/boot_modules.sexp))
+  (foreign_stubs (language c) (names manifest))
+ )
+--- a/mirage/manifest.json
++++ b/mirage/manifest.json
+@@ -1,5 +1,5 @@
+ {
+   "type": "solo5.manifest",
+   "version": 1,
+-  "devices": [ { "name": "service", "type": "NET_BASIC" }, { "name": "rootfs", "type": "BLOCK_BASIC" }, { "name": "guest", "type": "USER_MEMORY", "size": 3218079744, "address": 2097152 } ]
++  "devices": [ { "name": "service", "type": "NET_BASIC" }, { "name": "rootfs", "type": "BLOCK_BASIC" }, { "name": "guest", "type": "USER_MEMORY", "size": 1875902464, "address": 2097152 } ]
+ }
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -820,7 +820,7 @@
+     if (solo5_user_memory_acquire("guest", &info) == SOLO5_R_OK) {
+         if (!frame_used) {
+             uintptr_t end = (info.address + info.size) & ~(FRAME_CHUNK - 1);
+-            size_t chunks = info.size / (4 * FRAME_CHUNK);
++            size_t chunks = info.size / (7 * FRAME_CHUNK);
+             if (!chunks || !(frame_used = calloc(chunks, 1)))
+                 caml_failwith("browser: cannot initialize private frame allocator");
+             frame_begin = end - chunks * FRAME_CHUNK;
