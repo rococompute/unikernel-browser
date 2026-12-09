@@ -1,0 +1,32 @@
+{"phase": "before", "count": 0, "pressure_free_pct": 65, "swap_used_mib": 6566.25, "disk_avail_gib": 12.22, "footprint_mib": {}}
+{"phase": "launch", "count": 1, "pressure_free_pct": 65, "swap_used_mib": 6566.25, "disk_avail_gib": 12.22, "footprint_mib": {"sh": 1.5, "solo5-vmnet": 1.77, "awk": 1.41, "solo5-hvt": 414.66}}
+{"phase": "launch", "count": 2, "pressure_free_pct": 65, "swap_used_mib": 6566.25, "disk_avail_gib": 12.22, "footprint_mib": {"sh": 2.97, "solo5-vmnet": 3.56, "awk": 2.81, "solo5-hvt": 833.71}}
+{"phase": "launch", "count": 3, "pressure_free_pct": 65, "swap_used_mib": 6566.25, "disk_avail_gib": 12.22, "footprint_mib": {"sh": 4.47, "solo5-vmnet": 5.36, "awk": 4.22, "solo5-hvt": 1257.22}}
+{"phase": "launch", "count": 4, "pressure_free_pct": 65, "swap_used_mib": 6566.25, "disk_avail_gib": 12.22, "footprint_mib": {"sh": 5.97, "solo5-vmnet": 7.11, "awk": 5.63, "solo5-hvt": 1688.54}}
+{"phase": "launch", "count": 5, "pressure_free_pct": 64, "swap_used_mib": 6566.25, "disk_avail_gib": 12.22, "footprint_mib": {"sh": 7.44, "solo5-vmnet": 8.86, "awk": 7.06, "solo5-hvt": 2122.98}}
+{"phase": "launch", "count": 6, "pressure_free_pct": 64, "swap_used_mib": 6566.25, "disk_avail_gib": 12.22, "footprint_mib": {"sh": 8.92, "solo5-vmnet": 10.63, "awk": 8.47, "solo5-hvt": 2563.01}}
+{"phase": "launch", "count": 7, "pressure_free_pct": 65, "swap_used_mib": 6566.25, "disk_avail_gib": 12.22, "footprint_mib": {"sh": 10.41, "solo5-vmnet": 12.35, "awk": 9.88, "solo5-hvt": 2996.87}}
+{"phase": "launch", "count": 8, "pressure_free_pct": 65, "swap_used_mib": 6566.25, "disk_avail_gib": 12.21, "footprint_mib": {"sh": 11.91, "solo5-vmnet": 14.13, "awk": 11.31, "solo5-hvt": 3441.19}}
+{"phase": "launch", "count": 9, "pressure_free_pct": 65, "swap_used_mib": 6566.25, "disk_avail_gib": 12.21, "footprint_mib": {"sh": 13.38, "solo5-vmnet": 15.86, "awk": 12.72, "solo5-hvt": 3886.81}}
+{"phase": "launch", "count": 10, "pressure_free_pct": 65, "swap_used_mib": 6566.25, "disk_avail_gib": 12.21, "footprint_mib": {"sh": 14.88, "solo5-vmnet": 17.63, "awk": 14.16, "solo5-hvt": 4329.74}}
+{"phase": "launch", "count": 11, "pressure_free_pct": 65, "swap_used_mib": 6566.25, "disk_avail_gib": 12.21, "footprint_mib": {"sh": 16.38, "solo5-vmnet": 19.36, "awk": 15.57, "solo5-hvt": 4774.66}}
+{"phase": "launch", "count": 12, "pressure_free_pct": 65, "swap_used_mib": 6566.25, "disk_avail_gib": 12.21, "footprint_mib": {"sh": 17.85, "solo5-vmnet": 21.05, "awk": 16.97, "solo5-hvt": 5226.66}}
+{"phase": "launch", "count": 13, "pressure_free_pct": 65, "swap_used_mib": 6566.25, "disk_avail_gib": 12.21, "footprint_mib": {"sh": 19.32, "solo5-vmnet": 22.75, "awk": 18.41, "solo5-hvt": 5680.73}}
+{"phase": "launch", "count": 14, "pressure_free_pct": 65, "swap_used_mib": 6566.25, "disk_avail_gib": 12.21, "footprint_mib": {"sh": 20.82, "solo5-vmnet": 24.46, "awk": 19.82, "solo5-hvt": 6139.24}}
+{"phase": "launch", "count": 15, "pressure_free_pct": 65, "swap_used_mib": 6566.25, "disk_avail_gib": 12.21, "footprint_mib": {"sh": 22.29, "solo5-vmnet": 26.19, "awk": 21.25, "solo5-hvt": 6594.79}}
+{"phase": "launch", "count": 16, "pressure_free_pct": 64, "swap_used_mib": 6566.25, "disk_avail_gib": 12.21, "footprint_mib": {"sh": 23.79, "solo5-vmnet": 27.93, "awk": 22.66, "solo5-hvt": 7053.26}}
+{"phase": "launch", "count": 17, "pressure_free_pct": 64, "swap_used_mib": 6566.25, "disk_avail_gib": 12.21, "footprint_mib": {"sh": 25.26, "solo5-vmnet": 29.71, "awk": 24.07, "solo5-hvt": 7520.42}}
+{"phase": "launch", "count": 18, "pressure_free_pct": 65, "swap_used_mib": 6566.25, "disk_avail_gib": 12.2, "footprint_mib": {"sh": 26.72, "solo5-vmnet": 31.43, "awk": 25.47, "solo5-hvt": 7996.27}}
+{"phase": "launch", "count": 19, "pressure_free_pct": 63, "swap_used_mib": 6566.25, "disk_avail_gib": 12.2, "footprint_mib": {"sh": 28.18, "solo5-vmnet": 33.19, "awk": 26.88, "solo5-hvt": 8464.08}}
+{"phase": "launch", "count": 20, "pressure_free_pct": 61, "swap_used_mib": 6566.25, "disk_avail_gib": 12.2, "footprint_mib": {"sh": 29.63, "solo5-vmnet": 34.84, "awk": 28.32, "solo5-hvt": 8940.07}}
+{"phase": "launch", "count": 21, "pressure_free_pct": 60, "swap_used_mib": 6566.25, "disk_avail_gib": 12.27, "footprint_mib": {"sh": 31.1, "solo5-vmnet": 36.51, "awk": 29.72, "solo5-hvt": 9423.46}}
+{"phase": "launch", "count": 22, "pressure_free_pct": 58, "swap_used_mib": 6566.25, "disk_avail_gib": 12.27, "footprint_mib": {"sh": 32.58, "solo5-vmnet": 38.23, "awk": 31.15, "solo5-hvt": 9908.12}}
+{"phase": "launch", "count": 23, "pressure_free_pct": 56, "swap_used_mib": 6566.25, "disk_avail_gib": 12.26, "footprint_mib": {"sh": 34.08, "solo5-vmnet": 39.93, "awk": 32.54, "solo5-hvt": 10394.6}}
+{"phase": "launch", "count": 24, "pressure_free_pct": 54, "swap_used_mib": 6566.25, "disk_avail_gib": 12.25, "footprint_mib": {"sh": 35.59, "solo5-vmnet": 41.7, "awk": 33.94, "solo5-hvt": 10881.88}}
+{"phase": "hold", "count": 24, "pressure_free_pct": 49, "swap_used_mib": 6566.25, "disk_avail_gib": 11.91, "footprint_mib": {"sh": 35.59, "solo5-vmnet": 41.79, "awk": 33.94, "solo5-hvt": 13200.2}}
+{"phase": "hold", "count": 24, "pressure_free_pct": 46, "swap_used_mib": 6566.25, "disk_avail_gib": 14.04, "footprint_mib": {"sh": 35.59, "solo5-vmnet": 41.79, "awk": 33.91, "solo5-hvt": 13629.78}}
+{"phase": "hold", "count": 24, "pressure_free_pct": 42, "swap_used_mib": 6566.25, "disk_avail_gib": 13.99, "footprint_mib": {"sh": 35.59, "solo5-vmnet": 41.79, "awk": 33.91, "solo5-hvt": 13921.2}}
+{"phase": "hold", "count": 24, "pressure_free_pct": 46, "swap_used_mib": 6566.25, "disk_avail_gib": 13.67, "footprint_mib": {"sh": 35.59, "solo5-vmnet": 41.82, "awk": 33.91, "solo5-hvt": 14227.04}}
+{"phase": "hold", "count": 24, "pressure_free_pct": 45, "swap_used_mib": 6566.25, "disk_avail_gib": 13.34, "footprint_mib": {"sh": 35.59, "solo5-vmnet": 41.87, "awk": 33.91, "solo5-hvt": 14580.29}}
+{"phase": "settled", "count": 24, "pressure_free_pct": 46, "swap_used_mib": 6566.25, "disk_avail_gib": 13.47, "footprint_mib": {"sh": 35.59, "solo5-vmnet": 41.87, "awk": 33.91, "solo5-hvt": 14827.84}}
+{"phase": "after", "count": 0, "pressure_free_pct": 50, "swap_used_mib": 6566.25, "disk_avail_gib": 13.49, "footprint_mib": {}}

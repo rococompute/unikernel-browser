@@ -23,7 +23,10 @@ while [ "$sector" -gt 512 ] && [ $((size % sector)) -ne 0 ]; do
   sector=$((sector / 2))
 done
 export KYKEON_ROOTFS_SECTOR_SIZE=$sector
-headless="/opt/chromium/chrome --headless --disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup --disable-gpu-shader-disk-cache --user-data-dir=/tmp/browser-profile"
+features=WebUIOmniboxPopup,WebUIOmniboxAimPopup
+# CDP sessions can start the next renderer on demand when a new page opens.
+if [ "${1:-}" = cdp ]; then features="$features,SpareRendererForSitePerProcess"; fi
+headless="/opt/chromium/chrome --headless --disable-features=$features --disable-gpu-shader-disk-cache --user-data-dir=/tmp/browser-profile"
 timeout=60 forward=""
 case "${1:-}" in
   version) shift; command='/opt/chromium/chrome --version' ;;

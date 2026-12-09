@@ -35,6 +35,8 @@ export BROWSER_ROOTFS=/Volumes/UnikernelBrowser/rootfs.tar
 scripts/test-cdp
 ```
 
+On a 24 GiB Apple Silicon Mac, 24 separate dense guests kept their blank pages accessible over CDP and returned preview frames throughout a three-minute test. Their combined VM and launcher footprint reached 14.59 GiB and was still increasing at the end of the hold. The benchmark used the browser launcher directly and one shared compressed root image. [Measurements and reproduction](benchmarks/vm-lifetime/blank-pages/README.md)
+
 Use the same environment when starting Agora. Detach the volume with `hdiutil detach /Volumes/UnikernelBrowser` after all sessions exit. Packaging creates a deployment artifact and retains the original build inputs.
 
 The build produces `_build/browser.hvt` (the browser kernel) and `_build/rootfs.tar` (the browser payload). Run `scripts/run` to boot headless Chromium directly or `scripts/run --trace` to see guest system calls. The headless DOM launcher disables the two address-bar popup features so Chromium can load the requested document without initializing those invisible views. The disposable headless fixture also disables Chromium’s GPU shader disk cache. Each VM starts with a new profile and discards it at exit. The Apple Container comparison uses the same flags.
