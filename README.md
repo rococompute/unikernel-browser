@@ -24,6 +24,19 @@ scripts/test-cdp
 
 The launcher requests 2,048 MiB for this image. `BROWSER_MEMORY_MIB` overrides that request. The kernel starts at 1,792 MiB and retains the compact build’s 1,534 MiB application arena by reserving 254 MiB for private frames. Pages that need more private frames can exhaust this smaller pool. The CDP build was tested with Kykeon `f972a1e`. Two simultaneous Linux arm64 guests shared a 4,096 MiB runner budget. Both opened the calculator and answered JavaScript evaluations over separate DevTools WebSockets while both sessions were open.
 
+On macOS, `scripts/package-macos browser.dmg` packages the dense kernel and its root filesystem as a compressed, read-only volume. It includes Kykeon's preview helper when the helper has been built. Keep the root filesystem on the mounted volume and copy the kernel to local APFS once. In a four-browser blank-page test this used about 52 MiB less physical footprint per tender than launching the identical kernel directly from the disk image. With the default volume name and dense kernel, run:
+
+```sh
+hdiutil attach -readonly -nobrowse browser.dmg
+mkdir -p "$HOME/Library/Caches/unikernel-browser"
+export BROWSER_IMAGE="$HOME/Library/Caches/unikernel-browser/browser-dense.hvt"
+cp /Volumes/UnikernelBrowser/browser-dense.hvt "$BROWSER_IMAGE"
+export BROWSER_ROOTFS=/Volumes/UnikernelBrowser/rootfs.tar
+scripts/test-cdp
+```
+
+Use the same environment when starting Agora. Detach the volume with `hdiutil detach /Volumes/UnikernelBrowser` after all sessions exit. Packaging creates a deployment artifact and retains the original build inputs.
+
 The build produces `_build/browser.hvt` (the browser kernel) and `_build/rootfs.tar` (the browser payload). Run `scripts/run` to boot headless Chromium directly or `scripts/run --trace` to see guest system calls. The headless DOM launcher disables the two address-bar popup features so Chromium can load the requested document without initializing those invisible views. The disposable headless fixture also disables Chromium’s GPU shader disk cache. Each VM starts with a new profile and discards it at exit. The Apple Container comparison uses the same flags.
 
 On macOS, when the companion Solo5 checkout is present at `../solo5-mac/solo5`, the build also compiles its HVT tender into `_build/solo5-hvt`. Set `SOLO5_SOURCE` to use a different Solo5 checkout. Run `scripts/build-tender` to rebuild just the tender. The launcher prefers this local binary, falls back to the installed tender, and accepts an explicit path via `KYKEON_HVT`. On macOS the launcher requests a read-only view of the root archive. On Apple Silicon the tender can map this immutable file above the configured RAM when it fits below the 4 GiB MMIO boundary. Browsers on the same host can read pages from the same backing file. Set `SOLO5_HVT_EXTERNAL_ARCHIVE=0` to use the in-RAM mapping path. The browser reads from it directly and can execute page-aligned ELF segments in place. When the whole archive cannot fit, the browser launcher enables a 4 MiB window. The tender maps aligned 64 KiB portions of the file on first access, and the guest uses ordinary block reads for pages outside that window. Older tenders retain their existing block-read fallback.
