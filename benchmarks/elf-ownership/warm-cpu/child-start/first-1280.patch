@@ -1,0 +1,11 @@
+--- a/kernel_runtime.soma
++++ b/kernel_runtime.soma
+@@ -292,7 +292,7 @@
+ Definition spawn_thread config thread := Native.Export (
+   job <- Native.New_callback (fun _ (_ : unit) =>
+     count <- Native.Call_callback paused tt ;;
+-    if eq (count tt) zero then browser_program (start config thread)
++    if eq (count tt) zero then browser_program (Runtime_loop config thread 1280%uint63)
+     else Native.Promise_bind_borrowed thread (pause e) (fun _ => run config thread)) ;;
+   Native.tail_invoke (fun _ => async e job)).
+ End Execute.

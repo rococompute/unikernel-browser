@@ -1,0 +1,23 @@
+--- a/soma/browser_unix_io.soma
++++ b/soma/browser_unix_io.soma
+@@ -74,8 +74,19 @@
+    transfer limit. Validate the aggregate only after decoding the array. *)
+ Definition read_vectors ptr n := Native.Export (
+   if lt n 0 || lt 1024 n then Native.Return (Native.Error 90) else
++  if eq n 0 then Native.Return (Native.Ok []) else
+   get <- raw read64 ;;
+-  Native.Loop (fun state =>
++  if eq n 1 then
++    Native.Invoke (fun _ => get (add ptr 8)) (fun len =>
++    Native.Invoke (fun _ => get ptr) (fun addr =>
++      Native.Return (Native.Ok [(addr,len)])))
++  else if eq n 2 then
++    Native.Invoke (fun _ => get (add ptr 8)) (fun first_len =>
++    Native.Invoke (fun _ => get ptr) (fun first_addr =>
++    Native.Invoke (fun _ => get (add ptr 24)) (fun second_len =>
++    Native.Invoke (fun _ => get (add ptr 16)) (fun second_addr =>
++      Native.Return (Native.Ok [(first_addr,first_len);(second_addr,second_len)])))))
++  else Native.Loop (fun state =>
+     let '(i,acc) := state in
+     if eq i n then Native.Return (Native.Finish (Native.Ok (rev_append acc []))) else
+     let p := add ptr (PrimInt63.mul 16 i) in

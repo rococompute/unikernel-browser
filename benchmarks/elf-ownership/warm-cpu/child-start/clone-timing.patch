@@ -1,0 +1,118 @@
+--- a/lx/kernel_clone.ml
++++ b/lx/kernel_clone.ml
+@@ -999,7 +999,9 @@
+     action -> (('a1, 'a2, 'a3, 'a4, 'a5, 'a6) action, ('a1, 'a2, 'a3, 'a4,
+     'a5, 'a6) ready) Soma_effect.progress Soma_effect.t **)
+ 
+-let execute_step e current =
++external phase_start : int -> unit = "browser_clone_start"
++external phase_stop : int -> unit = "browser_clone_stop"
++let base_step e current =
+   match Gradual_rt.check current with
+   | Clone_done value ->
+     Soma_effect.return (Soma_effect.Finish (Clone_ready_done value))
+@@ -1104,6 +1106,35 @@
+        else e.poke) address data)
+       (fun _ -> next)
+ 
++let execute_step e current () =
++  let n = match Gradual_rt.check current with
++  | Clone_done _ -> 1
++  | Clone_parent _ -> 2
++  | Clone_copy_context _ -> 3
++  | Clone_register _ -> 4
++  | Clone_new_thread _ -> 5
++  | Clone_copy_mask _ -> 6
++  | Clone_copy_altstack _ -> 7
++  | Clone_thread_id _ -> 8
++  | Clone_process_id _ -> 9
++  | Clone_write32 _ -> 10
++  | Clone_write_child32 _ -> 11
++  | Clone_clear_tid _ -> 12
++  | Clone_spawn _ -> 13
++  | Clone_new_process _ -> 14
++  | Clone_inherit _ -> 15
++  | Clone_descriptors _ -> 16
++  | Clone_cow_state _ -> 17
++  | Clone_make_cow _ -> 18
++  | Clone_stack_pointer _ -> 19
++  | Clone_maps _ -> 20
++  | Clone_peek _ -> 21
++  | Clone_waiter _ -> 22
++  | Clone_store_waiter _ -> 23
++  | Clone_await _ -> 24
++  | Clone_poke _ -> 25 in
++  phase_start n; Fun.protect ~finally:(fun () -> phase_stop n) (fun () -> base_step e current ())
++
+ (** val dispatch :
+     ('a1, 'a2, 'a3, 'a4, 'a5) effects -> (('a1, 'a2, 'a3, 'a4, 'a5, 'a6)
+     action, 'a6 Soma_handles.promise) Soma_effect.callback -> ('a1, 'a2, 'a3,
+--- a/lx/kernel_runtime.ml
++++ b/lx/kernel_runtime.ml
+@@ -1,3 +1,5 @@
++external phase_start : int -> unit = "browser_clone_start"
++external phase_stop : int -> unit = "browser_clone_stop"
+ 
+ type __ = Obj.t
+ 
+@@ -1041,7 +1043,8 @@
+        else e.increment)
+       (fun _ -> next)
+   | Runtime_call (thread, number, handler, next) ->
+-    let native_before = Obj.magic syscall_catch e thread number handler in fun () -> let answer = native_before () in 
++    let native_before = Obj.magic syscall_catch e thread number handler in fun () ->
++      let answer = if number=220 then (phase_start 0; Fun.protect ~finally:(fun () -> phase_stop 0) native_before) else native_before () in 
+       ((continue (Obj.magic next answer)) ())
+   | Runtime_state (promise0, next) ->
+     advance (fun _ ->
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -553,6 +553,37 @@
+     return Val_unit;
+ }
+ 
++extern uint64_t solo5_clock_monotonic(void);
++static int cp_enabled, cp_depth;
++static unsigned cp_overflow;
++static uint64_t cp_user,cp_start[128],cp_before[128],cp_total[64],cp_el0[64],cp_calls[64];
++value browser_clone_start(value tag) {
++ if(cp_enabled) {
++   if(cp_depth<128) {cp_start[cp_depth]=solo5_clock_monotonic();cp_before[cp_depth]=cp_user;}
++   else cp_overflow++;
++   cp_depth++;
++ }
++ return Val_unit;
++}
++value browser_clone_stop(value tag) {
++ if(cp_enabled && cp_depth>0 && --cp_depth<128) {
++   unsigned n=Long_val(tag);cp_total[n]+=solo5_clock_monotonic()-cp_start[cp_depth];
++   cp_el0[n]+=cp_user-cp_before[cp_depth];cp_calls[n]++;
++ }
++ return Val_unit;
++}
++static void cp_mark(struct lx_ctx *c) {
++ if(c->x[8]!=172 || c->x[0]!=0x521445 || (c->esr>>26)!=0x15)return;
++ if(!c->x[1]) {
++   memset(cp_calls,0,sizeof cp_calls);memset(cp_total,0,sizeof cp_total);memset(cp_el0,0,sizeof cp_el0);
++   cp_user=0;cp_depth=0;cp_overflow=0;cp_enabled=1;
++ } else {
++   cp_enabled=0;printf("CLONE_BOUND %lu %d %u\n",(unsigned long)c->x[1],cp_depth,cp_overflow);
++   for(unsigned i=0;i<64;i++)if(cp_calls[i])printf("CLONE_COST %lu %u %llu %llu %llu\n",(unsigned long)c->x[1],i,(unsigned long long)cp_calls[i],(unsigned long long)cp_total[i],(unsigned long long)cp_el0[i]);
++ }
++}
++
++
+ /* Run the guest on page table [ttbr] (0: solo5's identity map). */
+ value lx_enter_space(value c, value vttbr)
+ {
+@@ -585,7 +616,10 @@
+        archive buffer, page tables and frames. Only an EL0 translation fault
+        on an invalid file-backed leaf may resume here. */
+     for (;;) {
++        uint64_t cp_enter=(cp_enabled && cp_depth>0)?solo5_clock_monotonic():0;
+         lx_enter_asm(context);
++        if(cp_enter)cp_user+=solo5_clock_monotonic()-cp_enter;
++        cp_mark(context);
+         if ((context->pstate & 0x1f) || !browser_disk_fault(t, context)) break;
+         sync_snapshot_code();
+         /* Publish the newly valid leaf before retrying. The leaf was invalid

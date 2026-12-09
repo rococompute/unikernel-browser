@@ -1,0 +1,45 @@
+--- a/duniverse/lwt/src/core/lwt.ml
++++ b/duniverse/lwt/src/core/lwt.ml
+@@ -356,12 +356,36 @@
+    Sequence-associated storage is defined and documented later, in module
+    [Sequence_associated_storage]. However, the following types are mentioned in
+    the definition of [promise], so they must be defined here first. *)
+-module Storage_map =
+-  Map.Make
+-    (struct
+-      type t = int
+-      let compare = compare
+-    end)
++module Storage_map = struct
++  module Overflow = Map.Make (Int)
++  type 'a t = { slots : 'a option array; overflow : 'a Overflow.t }
++
++  let empty = { slots = [||]; overflow = Overflow.empty }
++  let find_opt key storage =
++    if key >= 0 && key < Array.length storage.slots then storage.slots.(key)
++    else Overflow.find_opt key storage.overflow
++
++  let add key value storage =
++    if key < 0 || key >= 8 then
++      { storage with overflow = Overflow.add key value storage.overflow }
++    else
++      let size = Array.length storage.slots in
++      let slots =
++        if key < size then Array.copy storage.slots
++        else Array.init (key + 1) (fun i -> if i < size then storage.slots.(i) else None)
++      in
++      slots.(key) <- Some value;
++      { storage with slots }
++
++  let remove key storage =
++    if key < 0 || key >= 8 then
++      { storage with overflow = Overflow.remove key storage.overflow }
++    else if key >= Array.length storage.slots || Option.is_none storage.slots.(key) then storage
++    else
++      let slots = Array.copy storage.slots in
++      slots.(key) <- None;
++      { storage with slots }
++end
+ type storage = (unit -> unit) Storage_map.t
+ 
+ 

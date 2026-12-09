@@ -1,0 +1,4 @@
+target_mib,waits,ranges_returned,offered,declined,query_errors
+0,16,16,16,0,0
+96,16,15,16,1,0
+900,16,0,16,16,0

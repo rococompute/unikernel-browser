@@ -107,15 +107,6 @@
 +      (fun p -> let cur=p.Kernel_proc_layout.Layout.process_state in p.process_state <- {cur with proc_fixed=[]}) (fun p -> let cur=p.Kernel_proc_layout.Layout.process_state in p.process_state <- {cur with proc_space=0;proc_gspace=None;proc_owned_space=None;proc_hvm=None}) (Obj.magic encode_callback without_translation)
        load image0 add_map
        (patch (Obj.magic read) (Obj.magic write) (Obj.magic file_maps)) stack
---- a/lx/kernel_image_provider.ml
-+++ b/lx/kernel_image_provider.ml
-@@ -589,5 +589,5 @@
-         (Obj.magic claim0 memory effects0 owner inode (segment_views entries)))))),
-     (fun labelled -> Soma_effect.return
--    ((Obj.magic release memory effects0 ranges),
-+    ((Obj.magic release memory effects0 (fun p -> let state=p.Kernel_proc_layout.Layout.process_state in Kernel_process.retire_generation state.proc_pid (Obj.magic ranges p))),
-     ((Obj.magic leave memory effects0 images),
-     ((Obj.magic drop memory effects0 space0), (Obj.magic labelled)))))))))))))))
 --- a/lx/elf_segments.ml
 +++ b/lx/elf_segments.ml
 @@ -1050,5 +1050,5 @@

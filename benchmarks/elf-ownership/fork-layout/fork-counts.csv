@@ -1,0 +1,17 @@
+vm,platform,scope,backing,pattern,equal_calls,cache_lines_compared,equal_pages,intern_calls,full_hashes,chain_steps,new_pages,full_slabs_skipped
+0,kykeon,nested,image,unique,6,384,6,24614,0,244,24608,216
+0,kykeon,nested,anon,same,24576,1572864,24576,24614,0,0,38,0
+0,kykeon,initial,anon,same,0,0,0,0,0,0,0,0
+0,kykeon,nested,image,same,24576,1572864,24576,24614,0,0,38,0
+0,kykeon,initial,image,same,0,0,0,0,0,0,0,0
+0,kykeon,nested,anon,unique,6,384,6,24614,0,244,24608,216
+0,kykeon,initial,anon,unique,0,0,0,0,0,0,0,0
+0,kykeon,initial,image,unique,0,0,0,0,0,0,0,0
+1,kykeon,initial,anon,same,0,0,0,0,0,0,0,0
+1,kykeon,nested,anon,unique,6,384,6,24614,0,244,24608,216
+1,kykeon,initial,anon,unique,0,0,0,0,0,0,0,0
+1,kykeon,nested,anon,same,24576,1572864,24576,24614,0,0,38,0
+1,kykeon,nested,image,same,24576,1572864,24576,24614,0,0,38,0
+1,kykeon,initial,image,unique,0,0,0,0,0,0,0,0
+1,kykeon,nested,image,unique,6,384,6,24614,0,244,24608,216
+1,kykeon,initial,image,same,0,0,0,0,0,0,0,0

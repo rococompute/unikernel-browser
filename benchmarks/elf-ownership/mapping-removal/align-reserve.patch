@@ -1,0 +1,44 @@
+--- a/lx/kernel_mapping.ml
++++ b/lx/kernel_mapping.ml
+@@ -568,6 +568,7 @@
+ | Mapping_high_log of Uint63.t * Uint63.t * 'node mapping_action
+ | Mapping_break of Uint63.t * 'node mapping_action
+ | Mapping_break_upper of Uint63.t * 'node mapping_action
++| Mapping_aligned of Uint63.t * (Uint63.t option -> 'node mapping_action)
+ let __soma_brand_mapping_action = object end
+ 
+ (** val choose_mapping :
+@@ -690,6 +691,12 @@
+                                (Mapping_high_log (address0,
+                                (add0 address0 rounded), (Mapping_done
+                                address0)))))))
++                 else if address = 0 && protection = 0 && anonymous && not fixed
++                              && flags land 3 = 2 && length >= 131072
++                              && length land 4095 <> 0 then
++                       Mapping_aligned (rounded, (function
++                         | None -> Mapping_done (-12)
++                         | Some base -> finish_mapping false true fd offset length rounded base))
+                  else low_mapping address length rounded flags fd offset
+                         fixed anonymous
+ 
+@@ -1029,6 +1036,10 @@
+               ops
+           else ops.reserve) address length)
+          next
++     | Mapping_aligned (length, next) ->
++       Obj.magic invoke (fun _ -> match Mem.alloc ~align:65536 length with
++         | Some _ as base -> base
++         | None -> ops.allocate length) next
+      | Mapping_allocate (length, next) ->
+        Obj.magic invoke (fun _ ->
+          (if Gradual_rt.is_exc_value ops
+--- a/lx/kernel_mapping.mli
++++ b/lx/kernel_mapping.mli
+@@ -156,6 +156,7 @@
+ | Mapping_high_log of Uint63.t * Uint63.t * 'node mapping_action
+ | Mapping_break of Uint63.t * 'node mapping_action
+ | Mapping_break_upper of Uint63.t * 'node mapping_action
++| Mapping_aligned of Uint63.t * (Uint63.t option -> 'node mapping_action)
+ val __soma_brand_mapping_action : < >
+ 
+ val choose_mapping :

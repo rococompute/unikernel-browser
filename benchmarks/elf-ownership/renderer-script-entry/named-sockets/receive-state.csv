@@ -1,0 +1,15 @@
+variant,stage,result,errno,controllen,flags,namelen,first_byte
+control,0,-1,11,0,0,0,0
+control,1,-1,11,0,0,0,0
+control,2,0,0,0,0,0,0
+control,3,-1,11,0,0,0,0
+control,4,-1,11,0,0,0,0
+control,5,1,0,0,0,0,120
+control,6,0,0,0,0,0,0
+candidate,0,-1,11,0,0,0,0
+candidate,1,-1,11,0,0,0,0
+candidate,2,0,0,0,0,0,0
+candidate,3,-1,11,0,0,0,0
+candidate,4,-1,11,0,0,0,0
+candidate,5,1,0,0,0,0,120
+candidate,6,0,0,0,0,0,0

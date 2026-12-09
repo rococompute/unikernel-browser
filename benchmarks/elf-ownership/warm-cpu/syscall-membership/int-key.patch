@@ -1,0 +1,11 @@
+--- a/duniverse/lwt/src/core/lwt.ml
++++ b/duniverse/lwt/src/core/lwt.ml
+@@ -360,7 +360,7 @@
+   Map.Make
+     (struct
+       type t = int
+-      let compare = compare
++      let compare = Int.compare
+     end)
+ type storage = (unit -> unit) Storage_map.t
+ 

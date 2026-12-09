@@ -1,0 +1,18 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -535,12 +535,14 @@
+     /* Publishing a previously invalid leaf cannot replace a cached mapping.
+      * For block splits and valid leaves, invalidate before editing. */
+     uint64_t *pgd = (uint64_t *)(uintptr_t)Long_val(vpgd);
++    uint64_t attrs = ((uint64_t)Long_val(pa) & PG_ADDR_MASK) | PG_PAGE | PG_LEAF_ATTRS | PG_NORMAL | PG_EL0 | PG_PXN;
+     uint64_t *slot = pgt_walk(pgd, address, 0);
++    if (slot && *slot == attrs) return Val_true;
+     if (!slot || *slot)
+         slot = pgt_slot(pgd, address, 1);
+     if (!slot)
+         return Val_false;
+-    *slot = ((uint64_t)Long_val(pa) & PG_ADDR_MASK) | PG_PAGE | PG_LEAF_ATTRS | PG_NORMAL | PG_EL0 | PG_PXN;
++    *slot = attrs;
+     __asm__ __volatile__("dsb ishst" ::: "memory");
+     return Val_true;
+ }

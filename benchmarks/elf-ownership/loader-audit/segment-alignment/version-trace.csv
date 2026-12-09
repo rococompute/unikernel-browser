@@ -1,0 +1,9 @@
+case,syscall,protection_or_blank,calls,requested_bytes
+release,mmap,0,85,193318720096
+release,mmap,3,114,1619768
+release,mmap,5,79,39035488
+release,munmap,,164,141739823712
+pagealign,mmap,0,6,193274507264
+pagealign,mmap,3,114,1619768
+pagealign,mmap,5,79,39035488
+pagealign,munmap,,6,141734899712

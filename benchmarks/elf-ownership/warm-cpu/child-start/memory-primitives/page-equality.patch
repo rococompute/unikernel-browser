@@ -1,0 +1,19 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -72,13 +72,13 @@
+     return p->slab->base + 4096UL * p->index;
+ }
+ 
+-/* Both inputs are aligned to a 64-bit word. Compare a cache line at a time so equal pages
++/* Both inputs are aligned to a 64-bit word. Compare 256 bytes at a time so equal pages
+  * do not pay a branch for every byte in the freestanding libc memcmp. */
+ static int snap_equal(const uint64_t *a, const uint64_t *b)
+ {
+-    for (size_t i = 0; i < 512; i += 8) {
++    for (size_t i = 0; i < 512; i += 32) {
+         uint64_t different = 0;
+-        for (size_t j = 0; j < 8; ++j)
++        for (size_t j = 0; j < 32; ++j)
+             different |= a[i + j] ^ b[i + j];
+         if (different) return 0;
+     }

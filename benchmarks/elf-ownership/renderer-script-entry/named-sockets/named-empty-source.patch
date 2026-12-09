@@ -1,0 +1,28 @@
+--- a/soma/browser_stream.soma
++++ b/soma/browser_stream.soma
+@@ -137,8 +137,24 @@
+     tx <-! make 128 1 1 0 ;; rx <-! make 128 1 1 0 ;; build <- get pair tt ;; k <- get build (rx,(tx,owner)) ;;
+     file <-! allocate_flags (PrimInt63.lor 2 (bits flags 0x800)) k ;; _ <- remember_endpoint endpoints file owner ;;
+     n <-! install (has flags 0x80000) file ;; Native.Promise_return n.
++Definition empty_receive file :=
++  mode <- get flags_of file ;;
++  if negb (has mode 2048) then fallback else
++  k <- get kind_of file ;; found <- get receive_pipe k ;;
++  match found with None => fallback | Some rx =>
++    buf <- get buffer_of rx ;; size <- get buf_size tt ;; writers <- get writers_of rx ;;
++    if negb (eq (size buf) 0) || negb (lt 0 writers) then fallback else
++    let msg := a 1 in read <- get read64 tt ;; name <-! read msg ;;
++    if negb (eq name 0) then fallback else
++    ptr <-! read (PrimInt63.add msg 16) ;; count <-! read (PrimInt63.add msg 24) ;;
++    if negb (eq count 1) then fallback else
++    len <-! read (PrimInt63.add ptr 8) ;; _ <-! read ptr ;;
++    if negb (lt 0 len) then fallback else
++    wide <- get write64 tt ;; _ <-! wide (PrimInt63.add msg 40) 0 ;;
++    narrow <- get write32 tt ;; _ <-! narrow (PrimInt63.add msg 48) 0 ;;
++    Native.Promise_return (err 11) end.
+ Definition transfer nr file :=
+-  if one_of nr [63;207] then k <- get kind_of file ;; found <- get receive_pipe k ;;
++  if eq nr 212 then empty_receive file else if one_of nr [63;207] then k <- get kind_of file ;; found <- get receive_pipe k ;;
+     match found with None => fallback | Some rx => buf <- get buffer_of rx ;; size <- get buf_size tt ;;
+       if lt (size buf) 524288 then fallback else
+         Native.Promise_map base (fun rc => Native.Export (

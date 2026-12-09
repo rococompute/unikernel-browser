@@ -1,0 +1,45 @@
+--- a/lx/kernel_policy.ml
++++ b/lx/kernel_policy.ml
+@@ -697,21 +697,27 @@
+ 
+ let remove_ranges address size ranges =
+   let ending = add0 address size in
+-  reverse
+-    (fold_left (fun acc range ->
+-      let (start, size0) = range in
+-      let stop = add0 start size0 in
+-      if (||) (le stop address) (le ending start)
+-      then range :: acc
+-      else let acc0 =
+-             if lt start address
+-             then (start, (sub0 address start)) :: acc
+-             else acc
+-           in
+-           if lt ending stop
+-           then (ending, (sub0 stop ending)) :: acc0
+-           else acc0)
+-      ranges [])
++  let overlaps start stop = not (le stop address || le ending start) in
++  let rec find_suffix latest = function
++    | [] -> latest
++    | (start, length) :: rest ->
++      let next = if overlaps start (add0 start length) then rest else latest in
++      find_suffix next rest
++  in
++  let suffix = find_suffix ranges ranges in
++  let rec rebuild prefix entries =
++    if entries == suffix then List.rev_append prefix suffix
++    else match entries with
++      | [] -> List.rev prefix
++      | ((start, length) as range) :: rest ->
++        let stop = add0 start length in
++        if not (overlaps start stop) then rebuild (range :: prefix) rest
++        else
++          let prefix = if lt start address then (start, sub0 address start) :: prefix else prefix in
++          let prefix = if lt ending stop then (ending, sub0 stop ending) :: prefix else prefix in
++          rebuild prefix rest
++  in
++  if ranges == suffix then ranges else rebuild [] ranges
+ 
+ (** val map_len_at : (Uint63.t * 'a1) list -> Uint63.t -> 'a1 option **)
+ 

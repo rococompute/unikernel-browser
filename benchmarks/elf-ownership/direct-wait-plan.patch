@@ -1,0 +1,82 @@
+--- a/soma/kernel_wait.soma
++++ b/soma/kernel_wait.soma
+@@ -169,11 +169,43 @@
+       wait_finish
+   end.
+ 
++(** Interpret the policy's synchronous observations directly. A changed or
++    expired wait resumes at the liveness check with the same deadline. *)
++Definition wait_reply_promise (value : wait_reply V) :=
++  Native.Bind (wait_value value) Native.Promise_return.
++
++Fixpoint observe_wait_plan (ops : wait_operations) thread condition
++    (restart : Native.callback unit (promise (reply V)))
++    (plan : kernel_policy.wait_plan V) : Native.program (promise (reply V)) :=
++  match plan with
++  | kernel_policy.Wait_dead => wait_reply_promise Dead
++  | kernel_policy.Wait_result value => wait_reply_promise (Ready value)
++  | kernel_policy.Wait_interrupted => wait_reply_promise Interrupted
++  | kernel_policy.Wait_timeout => wait_reply_promise Timeout
++  | kernel_policy.Wait_condition next =>
++      Native.Invoke condition (fun found => observe_wait_plan ops thread condition restart (next found))
++  | kernel_policy.Wait_signals next =>
++      Native.Invoke (fun _ => signals ops thread)
++        (fun ready => observe_wait_plan ops thread condition restart (next ready))
++  | kernel_policy.Wait_clock next =>
++      Native.Invoke (clock ops) (fun now => observe_wait_plan ops thread condition restart (next now))
++  | kernel_policy.Wait_pause delay =>
++      let resume := fun pending => Native.Promise_bind (fun _ => pending)
++        (fun _ => Native.Export (Native.Call_callback restart tt)) in
++      Native.Invoke (changed ops) (fun change =>
++        match delay with
++        | None => resume change
++        | Some duration => Native.Invoke (fun _ => sleep ops duration)
++            (fun timer => Native.Invoke (fun _ => pick ops [change; timer]) resume)
++        end)
++  end.
++
+ Definition wait_until (ops : wait_operations) deadline thread condition :=
+   let deadline := match deadline with None => kernel_policy.signed_max | Some value => value end in
+-  Native.Export (Native.Bind
+-    (Native.New_callback (fun self action => Native.Loop (wait_step ops self) action))
+-    (fun self => Native.Call_callback self (wait_start thread deadline condition))).
++  Native.Export (Native.Bind (Native.New_callback (fun restart (_ : unit) =>
++    Native.Invoke (fun _ => alive ops thread) (fun live =>
++      observe_wait_plan ops thread condition restart (kernel_policy.wait_step live deadline))))
++    (fun restart => Native.Call_callback restart tt)).
+ End WaitExecution.
+ 
+ Definition interrupt_program {U} (wake_later : U -> unit -> unit) initial :=
+@@ -304,6 +336,6 @@
+ 
+ Definition main := (policy_entries, @wait_until, @futex, @build_wait, @build_futex).
+ 
+-Verification Properties "cleanup_clears_interrupt_first; cleanup_filter_uses_physical_primitive_order; dead_wait_has_no_condition; finite_wait_creates_change_before_sleep; futex_reads_arguments_in_declaration_order; interrupt_checks_promise_before_waking; interrupt_mapper_is_built_before_wake_mapper; missing_timespec_registers_infinite_deadline; native_futex_cleanup_uses_detached_providers; native_wait_binds_original_pending; retry_preserves_condition_identity; successful_wake_does_not_remove_waiter; unit_mapper_is_closed; wait_reads_alive_before_policy; wake_op_evaluates_second_wake_first"
++Verification Properties "ready_plan_returns_payload; infinite_plan_binds_change; finite_plan_binds_selected_promise; cleanup_clears_interrupt_first; cleanup_filter_uses_physical_primitive_order; dead_wait_has_no_condition; finite_wait_creates_change_before_sleep; futex_reads_arguments_in_declaration_order; interrupt_checks_promise_before_waking; interrupt_mapper_is_built_before_wake_mapper; missing_timespec_registers_infinite_deadline; native_futex_cleanup_uses_detached_providers; native_wait_binds_original_pending; retry_preserves_condition_identity; successful_wake_does_not_remove_waiter; unit_mapper_is_closed; wait_reads_alive_before_policy; wake_op_evaluates_second_wake_first"
+   Invariants ""
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/soma/kernel_wait.exp
++++ b/soma/kernel_wait.exp
+@@ -61,3 +61,22 @@
+     (ops : @futex_operations T U) pending map,
+   run_step ops (Finish pending map) = cleanup_mapped ops pending map.
+ Proof. reflexivity. Qed.
++
++
++Theorem ready_plan_returns_payload : forall T V (ops : @wait_operations T) thread condition restart (value : V),
++  observe_wait_plan ops thread condition restart (kernel_policy.Wait_result value) =
++  Native.Bind (wait_value (Ready value)) Native.Promise_return.
++Proof. reflexivity. Qed.
++
++Theorem infinite_plan_binds_change : forall T V (ops : @wait_operations T) thread condition restart,
++  @observe_wait_plan T V ops thread condition restart (kernel_policy.Wait_pause None) =
++  Native.Invoke (changed ops) (fun change =>
++    Native.Promise_bind (fun _ => change) (fun _ => Native.Export (Native.Call_callback restart tt))).
++Proof. reflexivity. Qed.
++
++Theorem finite_plan_binds_selected_promise : forall T V (ops : @wait_operations T) thread condition restart duration,
++  @observe_wait_plan T V ops thread condition restart (kernel_policy.Wait_pause (Some duration)) =
++  Native.Invoke (changed ops) (fun change => Native.Invoke (fun _ => sleep ops duration)
++    (fun timer => Native.Invoke (fun _ => pick ops [change; timer]) (fun selected =>
++      Native.Promise_bind (fun _ => selected) (fun _ => Native.Export (Native.Call_callback restart tt))))).
++Proof. reflexivity. Qed.

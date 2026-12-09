@@ -170,6 +170,28 @@ def stage_indexed_wait(scratch):
     return paths
 
 
+def stage_direct_wait_plan(scratch):
+    upstream = Path(os.environ.get("KYKEON", ROOT.parent / "kykeon")) / "soma"
+    source = scratch / "wait-policy"
+    source.mkdir()
+    for name in ("kernel_wait.soma", "kernel_wait.exp", "kernel_wait_native.definition",
+                 "kernel_policy.soma", "kernel_policy.exp", "process_wait_protocol.definition"):
+        shutil.copyfile(upstream / name, source / name)
+    subprocess.run(["patch", "--batch", "--forward", "-p2", "-i", HERE / "direct-wait-plan.patch"],
+                   cwd=source, check=True)
+    generated = source / "generated"
+    subprocess.run([*OPAM, TOOL, "verify", source / "kernel_wait.soma"], check=True)
+    subprocess.run([*OPAM, TOOL, "extract", source / "kernel_wait.soma", "-o", generated],
+                   env={**os.environ, "SOMA_OCAML_BINDINGS_MODULE": "Kernel_wait_bindings"}, check=True)
+    paths = []
+    for src, dest in (("prog.ml", "kernel_wait.ml"), ("prog.mli", "kernel_wait.mli"),
+                      ("kernel_wait_bindings.ml", "kernel_wait_bindings.ml")):
+        path = Path("lx") / dest
+        shutil.copyfile(generated / src, scratch / path)
+        paths.append(path)
+    return paths
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     placement = parser.add_mutually_exclusive_group()
@@ -203,6 +225,8 @@ def main():
                         help="sweep low memory every WAITS successful init waits")
     parser.add_argument("--indexed-wait", action="store_true",
                         help="use a PID lookup for positive wait selectors")
+    parser.add_argument("--direct-wait-plan", action="store_true",
+                        help="interpret readiness waits directly across wakeups")
     parser.add_argument("--timer-sweep", action="store_true",
                         help="periodically remove canceled timers from the scheduler queue")
     parser.add_argument("--archive-alias", action="store_true",
@@ -240,12 +264,24 @@ def main():
         assembly = (generated / "image_lifetime.assembly").read_text()
         paths = [Path(line.removeprefix("+++ b/")) for line in PATCH.read_text().splitlines()
                  if line.startswith("+++ b/")]
+        paths.append(Path("lx/kernel_image_provider.ml"))
         with (BUILD / "kykeon-build.lock").open("a") as lock, contextlib.ExitStack() as restore:
             fcntl.flock(lock, fcntl.LOCK_EX)
             (scratch / "lx").mkdir()
             for path in paths:
                 shutil.copyfile(TREE / path, scratch / path)
             subprocess.run(["patch", "--batch", "--forward", "-p1", "-i", PATCH], cwd=scratch, check=True)
+            # The extractor emits different enclosing continuations across versions.
+            # Both pass this same range provider to the release callback.
+            provider = scratch / "lx/kernel_image_provider.ml"
+            body = provider.read_text()
+            original = "Obj.magic release memory effects0 ranges"
+            if body.count(original) != 1:
+                raise ValueError("Expected one image release range provider")
+            body = body.replace(original, "Obj.magic release memory effects0 (fun p -> "
+                                "let state=p.Kernel_proc_layout.Layout.process_state in "
+                                "Kernel_process.retire_generation state.proc_pid (Obj.magic ranges p))")
+            provider.write_text(body)
             module = scratch / "lx/kernel_process.ml"
             text = module.read_text()
             marker = "(* INSERT CHECKED IMAGE LIFETIME ASSEMBLY HERE *)"
@@ -291,6 +327,8 @@ def main():
                 paths.append(stage_shared_lookup(scratch))
             if args.indexed_wait:
                 paths.extend(stage_indexed_wait(scratch))
+            if args.direct_wait_plan:
+                paths.extend(stage_direct_wait_plan(scratch))
             if args.timer_sweep:
                 timer = Path("duniverse/mirage-solo5/lib/time.ml")
                 (scratch / timer).parent.mkdir(parents=True, exist_ok=True)
@@ -340,6 +378,8 @@ def main():
                 variants.append(f"low-every-{low_interval}")
             if args.indexed_wait:
                 variants.append("indexed-wait")
+            if args.direct_wait_plan:
+                variants.append("direct-wait-plan")
             if args.timer_sweep:
                 variants.append("timer-sweep")
             image = ("-".join(variants) or "agent") + ".hvt"

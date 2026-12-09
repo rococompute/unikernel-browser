@@ -1,0 +1,23 @@
+--- a/soma/browser_unix_io.soma
++++ b/soma/browser_unix_io.soma
+@@ -54,7 +54,19 @@
+   used <- raw buffer_length ;; get <- raw read64 ;; peek <- raw read_bytes ;; append <- raw append_bytes ;;
+   Native.Invoke (fun _ => used buf) (fun queued =>
+     let room := if le capacity queued then 0 else sub 2097152 queued in
+-    Native.Loop (fun cursor =>
++    if eq count 1 then
++      let ptr := arg 1 in
++      Native.Invoke (fun _ => get ptr) (fun addr =>
++      Native.Invoke (fun _ => get (add ptr 8)) (fun len =>
++        if lt len 0 then Native.Return (sub 0 22) else
++        let n := minimum len room in
++        if eq n 0 then
++          if lt 0 len then Native.Return (sub 0 11) else
++          Native.Invoke changed (fun _ => Native.Return 0)
++        else Native.Invoke (fun _ => peek addr n) (fun bytes =>
++          Native.Invoke (fun _ => append buf bytes) (fun _ =>
++          Native.Invoke changed (fun _ => Native.Return n)))))
++    else Native.Loop (fun cursor =>
+       if eq (index cursor) count then
+         if eq (copied cursor) 0 && lt 0 (total cursor) then Native.Return (Native.Finish (sub 0 11))
+         else _ <- emit (append buf) (rev_append (chunks cursor) []) ;;

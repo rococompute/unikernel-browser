@@ -1,0 +1,125 @@
+--- a/lx/kernel_runtime.ml
++++ b/lx/kernel_runtime.ml
+@@ -621,15 +621,25 @@
+     runtime_config -> 'a1 -> Uint63.t -> Uint63.t -> Uint63.t -> 'a3 -> 'a4
+     runtime_promise_state -> ('a1, 'a2, 'a3, 'a4) runtime_action **)
+ 
++external wait_now : unit -> int = "browser_wait_now"
++external wait_record : int -> int -> int -> unit = "browser_wait_record"
++external recv_interval : int -> int -> unit = "browser_recv_interval"
++external recv_result : int -> int -> int -> unit = "browser_recv_result"
++let diagnostic_tid th =
++  (Obj.magic th : Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread).tid
+ let dispatch_state config thread remaining number pc_before promise0 state0 =
+   match Gradual_rt.check state0 with
+   | Runtime_return result ->
++    if number = 212 then recv_result (diagnostic_tid thread) 0 result;
+     finish config thread number pc_before result (Runtime_loop (config,
+       thread, (sub0 remaining one)))
+   | Runtime_failed error -> Runtime_fail error
+   | Runtime_pending ->
++    if number = 212 then recv_result (diagnostic_tid thread) 1 0;
+     Runtime_trace (fun trace0 ->
++      let since = wait_now () in
+       let wait = Runtime_await (promise0, (fun result ->
++        wait_record (diagnostic_tid thread) number since;
+         finish config thread number pc_before result (Runtime_start (config,
+           thread))))
+       in
+@@ -1041,8 +1051,11 @@
+        else e.increment)
+       (fun _ -> next)
+   | Runtime_call (thread, number, handler, next) ->
+-    let native_before = Obj.magic syscall_catch e thread number handler in fun () -> let answer = native_before () in 
+-      ((continue (Obj.magic next answer)) ())
++    let since = if number = 212 then wait_now () else 0 in
++    let native_before = Obj.magic syscall_catch e thread number handler in fun () ->
++    let answer = native_before () in
++    if since <> 0 then recv_interval (diagnostic_tid thread) since;
++    ((continue (Obj.magic next answer)) ())
+   | Runtime_state (promise0, next) ->
+     advance (fun _ ->
+       (if Gradual_rt.is_exc_value e
+@@ -1254,6 +1267,8 @@
+         (Obj.magic self) (Obj.magic next value)))
+     | Ready_fail error -> Soma_effect.promise_fail error
+     | Ready_pause next ->
++      let tid = match next with Runtime_start (_,th) -> diagnostic_tid th | _ -> -1 in
++      let since = wait_now () in
+       Soma_effect.promise_bind_borrowed ((Obj.magic plan),
+         (Obj.magic
+           (if Gradual_rt.is_exc_value e
+@@ -1278,7 +1293,7 @@
+                      Gradual_rt.anil)))
+                e
+            else e.pause)),
+-        (fun _ -> (Obj.magic self) (Obj.magic next)))
++        (fun _ -> wait_record tid (-1) since; (Obj.magic self) (Obj.magic next)))
+ 
+ (** val sample_clock : Uint63.t -> bool **)
+ 
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -285,6 +285,54 @@
+     return Val_unit;
+ }
+ 
++#include <stdio.h>
++static int wait_enabled;
++static unsigned wait_count;
++static struct { long tid, nr; unsigned long start, stop; } wait_log[32768];
++static unsigned long wait_us(void) {
++    unsigned long t, f;
++    __asm__ volatile("isb; mrs %0,cntvct_el0" : "=r"(t));
++    __asm__ volatile("mrs %0,cntfrq_el0" : "=r"(f));
++    return (t/f)*1000000UL + ((t%f)*1000000UL)/f;
++}
++value browser_wait_now(value unused) {return Val_long(wait_enabled ? wait_us() : 0);}
++value browser_wait_record(value tid,value nr,value since) {
++    unsigned long start=Long_val(since);
++    if (wait_enabled && start && wait_count<32768) {
++        unsigned long stop=wait_us();
++        if (stop-start>=20) {
++            wait_log[wait_count].tid=Long_val(tid);wait_log[wait_count].nr=Long_val(nr);
++            wait_log[wait_count].start=start;wait_log[wait_count++].stop=stop;
++        }
++    }
++    return Val_unit;
++}
++static unsigned long recv_start[256],recv_stop[256],recv_count;
++static struct { long t, pending, result; unsigned long a,z; } recv_rows[32768];
++value browser_recv_interval(value tid,value since) {
++    long t=Long_val(tid);
++    if(wait_enabled && t>=0 && t<256) {recv_start[t]=Long_val(since);recv_stop[t]=wait_us();}
++    return Val_unit;
++}
++value browser_recv_result(value tid,value pending,value result) {
++    long t=Long_val(tid);
++    if(wait_enabled && t>=0 && t<256 && recv_start[t] && recv_count<32768) {
++        recv_rows[recv_count].t=t;recv_rows[recv_count].pending=Long_val(pending);
++        recv_rows[recv_count].result=Long_val(result);recv_rows[recv_count].a=recv_start[t];
++        recv_rows[recv_count++].z=recv_stop[t];recv_start[t]=0;
++    }
++    return Val_unit;
++}
++static void wait_marker(struct lx_ctx *ctx) {
++    if (ctx->x[8]!=172 || ctx->x[0]!=0x521441 || (ctx->esr>>26)!=0x15) return;
++    if (!ctx->x[1]) {wait_count=0;wait_enabled=1;return;}
++    wait_enabled=0;
++    printf("RECV_COUNT %lu\n",recv_count);
++    for(unsigned i=0;i<recv_count;i++) printf("RECV_OBS %ld %ld %ld %lu %lu\n",recv_rows[i].t,recv_rows[i].pending,recv_rows[i].result,recv_rows[i].a,recv_rows[i].z);
++    printf("WAIT_COUNT %u\n",wait_count);
++    for (unsigned i=0;i<wait_count;i++)
++        printf("WAIT_INTERVAL %ld %ld %lu %lu\n",wait_log[i].tid,wait_log[i].nr,wait_log[i].start,wait_log[i].stop);
++}
+ value lx_enter_space(value c, value vttbr);
+ 
+ value lx_enter(value c)
+@@ -586,6 +634,7 @@
+        on an invalid file-backed leaf may resume here. */
+     for (;;) {
+         lx_enter_asm(context);
++        wait_marker(context);
+         if ((context->pstate & 0x1f) || !browser_disk_fault(t, context)) break;
+         sync_snapshot_code();
+         /* Publish the newly valid leaf before retrying. The leaf was invalid

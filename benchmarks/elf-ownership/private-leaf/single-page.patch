@@ -1,0 +1,17 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -536,7 +536,13 @@
+      * For block splits and valid leaves, invalidate before editing. */
+     uint64_t *pgd = (uint64_t *)(uintptr_t)Long_val(vpgd);
+     uint64_t *slot = pgt_walk(pgd, address, 0);
+-    if (!slot || *slot)
++    if (slot && (*slot & 3) == PG_PAGE && (*slot & PG_NG) &&
++        !on_user_root && cached_user_root == (uintptr_t)pgd) {
++        *slot = 0;
++        uint64_t operand = BROWSER_USER_ASID | (address >> 12);
++        __asm__ volatile("dsb ishst\n tlbi vae1, %0\n dsb ish\n isb"
++                         :: "r"(operand) : "memory");
++    } else if (!slot || *slot)
+         slot = pgt_slot(pgd, address, 1);
+     if (!slot)
+         return Val_false;

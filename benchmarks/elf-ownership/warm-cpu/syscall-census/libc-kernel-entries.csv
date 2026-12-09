@@ -1,0 +1,9 @@
+platform,call,validated_calls,kernel_calls
+apple,libc_getrandom32,128,0
+apple,syscall_getrandom32,128,128
+apple,libc_gettimeofday,128,0
+apple,syscall_gettimeofday,128,128
+kykeon,libc_getrandom32,128,128
+kykeon,syscall_getrandom32,128,128
+kykeon,libc_gettimeofday,128,128
+kykeon,syscall_gettimeofday,128,128

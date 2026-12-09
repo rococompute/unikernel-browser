@@ -1,0 +1,23 @@
+--- a/lx/allocator_policy.ml
++++ b/lx/allocator_policy.ml
+@@ -1043,8 +1043,18 @@
+         let clip0 = (Obj.magic clip) (Obj.magic ()) in
+         let same = (Obj.magic same_tail) (Obj.magic ()) in
+         let base = (Obj.magic baseline) (Obj.magic ()) in
+-        (choose (Obj.magic first0) (Obj.magic stop0) (Obj.magic clip0)
+-          (Obj.magic same) (Obj.magic base))
++        let cached = Weak.create 1 in
++        let first = Obj.magic first0 and stop = Obj.magic stop0 in
++        let clip = Obj.magic clip0 and same = Obj.magic same in
++        fun lo hi items ->
++          if ltsb lo hi &&
++             ((match Weak.get cached 0 with Some previous -> previous == items | None -> false)
++              || ordered first stop (Uint63.of_int 0) items)
++          then begin
++            let result = remove first stop clip same lo hi [] items in
++            Weak.set cached 0 (Some (fst result));
++            result
++          end else (Obj.magic base : _ -> _ -> item list -> _) lo hi items
+ 
+     (** val soma_main :
+         unit -> (Uint63.t -> Uint63.t -> item list -> item list * item list)

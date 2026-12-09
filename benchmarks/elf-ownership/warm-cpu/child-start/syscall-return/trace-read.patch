@@ -1,0 +1,16 @@
+--- a/kernel_runtime.soma
++++ b/kernel_runtime.soma
+@@ -208,7 +208,12 @@
+   | Runtime_await promise next => finish_step (Ready_await promise next)
+   | Runtime_fail error => finish_step (Ready_fail error)
+   | Runtime_pause next => finish_step (Ready_pause next)
+-  | Runtime_trace next => advance (trace e) next
++  | Runtime_trace next =>
++    Native.Invoke (trace e) (fun enabled =>
++      match next enabled with
++      | Runtime_get thread index after => advance (fun _ => get e thread index) after
++      | other => continue other
++      end)
+   | Runtime_log_result thread number result next =>
+     advance (fun _ => log_result e thread number result) (fun _ => next)
+   | Runtime_log_block thread number next =>

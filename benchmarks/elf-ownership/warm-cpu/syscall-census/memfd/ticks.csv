@@ -1,0 +1,9 @@
+vm,task,variant,calls,ticks
+0,headless,control,188,22555
+0,headless,candidate,184,20736
+0,headful,control,244,42238
+0,headful,candidate,217,36478
+1,headless,candidate,185,18907
+1,headless,control,190,24236
+1,headful,candidate,199,35857
+1,headful,control,237,42256

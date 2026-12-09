@@ -1,0 +1,112 @@
+--- a/lx/kernel_objects.ml
++++ b/lx/kernel_objects.ml
+@@ -77,3 +77,27 @@
+ 
+ let soma_main _ =
+   (open_read_write, null_kind)
++
++(* Only weakly remember tables. All insertions and final descriptor closes
++   invalidate earlier liveness checks. One guest scheduler owns this cache. *)
++let watch_tables = Weak.create 8
++let watch_next = ref 0
++let watch_hits = ref 0
++let watch_scans = ref 0
++let watch_reset () = Weak.fill watch_tables 0 8 None
++let watch_checked table =
++  let rec search i =
++    i < 8 && (match Weak.get watch_tables i with
++      | Some saved when saved == table -> true
++      | _ -> search (i+1)) in
++  search 0
++let watch_filter keep table =
++  if watch_checked table then begin
++    incr watch_hits;
++    ()
++  end else begin
++    incr watch_scans;
++    Hashtbl.filter_map_inplace keep table;
++    Weak.set watch_tables !watch_next (Some table);
++    watch_next := (!watch_next + 1) mod 8
++  end
+--- a/lx/kernel_objects.mli
++++ b/lx/kernel_objects.mli
+@@ -65,3 +65,8 @@
+ val null_kind : okind Soma_effect.entry
+ 
+ val soma_main : unit -> Uint63.t * okind Soma_effect.entry
++
++val watch_hits : int ref
++val watch_scans : int ref
++val watch_reset : unit -> unit
++val watch_filter : (int -> Layout.epi -> Layout.epi option) -> (int,Layout.epi) Hashtbl.t -> unit
+--- a/lx/kernel_descriptor_api_bindings.ml
++++ b/lx/kernel_descriptor_api_bindings.ml
+@@ -95,7 +95,7 @@
+ 
+ (* native kernel_descriptor_provider_primitives.set_refs *)
+ let soma_native_6b65726e656c5f64657363726970746f725f70726f76696465725f7072696d697469766573_7365745f72656673 : (unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj -> Uint63.t -> unit) =
+-  fun a0 -> (fun (record : Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj) value -> record.Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.refs <- value)
++  fun a0 -> (fun (record : Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj) value -> record.Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.refs <- value; if value <= 0 then Kernel_objects.watch_reset ())
+ 
+ (* native kernel_descriptor_provider_primitives.write_pipe *)
+ let soma_native_6b65726e656c5f64657363726970746f725f70726f76696465725f7072696d697469766573_77726974655f70697065 : (unit) -> ((Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe -> Uint63.t -> unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe -> Uint63.t -> unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe -> Uint63.t -> unit) -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe -> Kernel_descriptor.pipe_field -> Uint63.t -> unit) =
+--- a/lx/kernel_descriptor_provider_bindings.ml
++++ b/lx/kernel_descriptor_provider_bindings.ml
+@@ -435,7 +435,7 @@
+ 
+ (* native kernel_descriptor_provider_primitives.set_refs *)
+ let soma_native_6b65726e656c5f64657363726970746f725f70726f76696465725f7072696d697469766573_7365745f72656673 : (unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj -> Uint63.t -> unit) =
+-  fun a0 -> (fun (record : Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj) value -> record.Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.refs <- value)
++  fun a0 -> (fun (record : Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj) value -> record.Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.refs <- value; if value <= 0 then Kernel_objects.watch_reset ())
+ 
+ (* native kernel_descriptor_provider_primitives.write_pipe *)
+ let soma_native_6b65726e656c5f64657363726970746f725f70726f76696465725f7072696d697469766573_77726974655f70697065 : (unit) -> ((Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe -> Uint63.t -> unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe -> Uint63.t -> unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe -> Uint63.t -> unit) -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe -> Kernel_descriptor.pipe_field -> Uint63.t -> unit) =
+--- a/lx/kernel_event_providers_bindings.ml
++++ b/lx/kernel_event_providers_bindings.ml
+@@ -243,7 +243,7 @@
+ 
+ (* native kernel_event_providers_native.insert *)
+ let soma_native_6b65726e656c5f6576656e745f70726f7669646572735f6e6174697665_696e73657274 : (unit) -> ((Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table -> Uint63.t -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi -> unit) =
+-  fun a0 -> Hashtbl.replace
++  fun a0 -> (fun t k e -> Hashtbl.replace t k e; Kernel_objects.watch_reset ())
+ 
+ (* native kernel_event_providers_native.member *)
+ let soma_native_6b65726e656c5f6576656e745f70726f7669646572735f6e6174697665_6d656d626572 : (unit) -> ((Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table -> Uint63.t -> bool) =
+@@ -275,7 +275,7 @@
+ 
+ (* native kernel_event_providers_native.table_filter *)
+ let soma_native_6b65726e656c5f6576656e745f70726f7669646572735f6e6174697665_7461626c655f66696c746572 : (unit) -> ((Uint63.t -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi option) -> (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table -> unit) =
+-  fun a0 -> Hashtbl.filter_map_inplace
++  fun a0 -> Kernel_objects.watch_filter
+ 
+ (* native kernel_event_providers_native.writer *)
+ let soma_native_6b65726e656c5f6576656e745f70726f7669646572735f6e6174697665_777269746572 : (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe) -> ((Tty.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock) Kernel_ready.kind) =
+--- a/lx/kernel.ml
++++ b/lx/kernel.ml
+@@ -2367,7 +2367,7 @@
+ 
+       (* native kernel_descriptor_provider_primitives.set_refs *)
+       let soma_native_6b65726e656c5f64657363726970746f725f70726f76696465725f7072696d697469766573_7365745f72656673 : (unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj -> Uint63.t -> unit) =
+-        fun a0 -> (fun (record : Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj) value -> record.Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.refs <- value)
++        fun a0 -> (fun (record : Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj) value -> record.Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.refs <- value; if value <= 0 then Kernel_objects.watch_reset ())
+ 
+       (* native kernel_descriptor_provider_primitives.write_pipe *)
+       let soma_native_6b65726e656c5f64657363726970746f725f70726f76696465725f7072696d697469766573_77726974655f70697065 : (unit) -> ((Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe -> Uint63.t -> unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe -> Uint63.t -> unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe -> Uint63.t -> unit) -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe -> Kernel_descriptor.pipe_field -> Uint63.t -> unit) =
+@@ -21279,7 +21279,7 @@
+ 
+       (* native kernel_event_providers_native.insert *)
+       let soma_native_6b65726e656c5f6576656e745f70726f7669646572735f6e6174697665_696e73657274 : (unit) -> ((Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table -> Uint63.t -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi -> unit) =
+-        fun a0 -> Hashtbl.replace
++        fun a0 -> (fun t k e -> Hashtbl.replace t k e; Kernel_objects.watch_reset ())
+ 
+       (* native kernel_event_providers_native.member *)
+       let soma_native_6b65726e656c5f6576656e745f70726f7669646572735f6e6174697665_6d656d626572 : (unit) -> ((Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table -> Uint63.t -> bool) =
+@@ -21311,7 +21311,7 @@
+ 
+       (* native kernel_event_providers_native.table_filter *)
+       let soma_native_6b65726e656c5f6576656e745f70726f7669646572735f6e6174697665_7461626c655f66696c746572 : (unit) -> ((Uint63.t -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi option) -> (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table -> unit) =
+-        fun a0 -> Hashtbl.filter_map_inplace
++        fun a0 -> Kernel_objects.watch_filter
+ 
+       (* native kernel_event_providers_native.writer *)
+       let soma_native_6b65726e656c5f6576656e745f70726f7669646572735f6e6174697665_777269746572 : (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe) -> ((Tty.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock) Kernel_ready.kind) =

@@ -87,3 +87,27 @@ A Soma candidate returns the original list when it is ordered and every interval
 ## Deferring ELF archive copying on the host
 
 A diagnostic tender protected the aligned interior of eligible private ELF copies. It materialized each 16 KiB page on a guest CPU fault or a checked host buffer access. Six fresh VMs per mode and workload compared ordinary guest copying, eager host copying and deferred host copying with the same ownership guest image. All 36 launches passed. Headless left 1,755 of 8,888 registered pages pending at exit, and headful left a median of 3,671 of 10,694. Despite the unused pages, deferred copying raised median headless startup from 369.0 to 380.2 ms and peak physical footprint from 568.7 to 653.5 MiB. Headful moved from 367.8 to 384.2 ms and from 608.2 to 658.8 MiB. The diagnostic used offline fixtures. Direct host access through the network ring was outside the test. [Per-trial timings, footprints and fault counts](elf-demand.csv).
+
+## Library loading across the Chromium process tree
+
+In four fresh calculator launches per platform, the audit DSO read each process's command line at preinit and logged the object paths saved by its open callbacks. The browser, both zygotes and the network service reported the same ordered sequence of 82 objects in all eight launches. Each crash handler reported eight. The median first-to-last open intervals in milliseconds were as follows. Overlapping intervals can include time spent waiting to run on the single vCPU, so summing them would overstate any recoverable wall time. [Process measurements](process-load.csv)
+
+| Process | Kykeon release | Preloaded Apple |
+|---|---:|---:|
+| Main browser | 12.24 | 1.32 |
+| Zygote with --no-zygote-sandbox | 10.80 | 0.90 |
+| Other zygote | 9.26 | 0.85 |
+| Network service | 11.56 | 0.92 |
+
+Six more interleaved rounds compared the shipping kernel and the older shared-file prototype at commit `09f1684` using identical 16 KiB-aligned archives. The prototype targets large read-only MAP_SHARED mappings. The comparison includes other differences between those kernel versions. The main browser's median open interval was 11.40 ms on release and 11.41 ms on the prototype. The two zygotes and network service all took longer on the prototype. [Aligned archive process measurements](process-shared-stages.csv)
+
+| Uninstrumented workload | Release ms / peak MiB | Prototype ms / peak MiB | Preloaded Apple ms / peak MiB |
+|---|---:|---:|---:|
+| Verified calculator DOM | 404.6 / 567.0 | 360.8 / 542.8 | 365.7 / 961.6 |
+| Verified calculator frame | 396.5 / 632.7 | 486.1 / 614.9 | 363.8 / 991.4 |
+
+Each table entry gives separate medians for elapsed time and host VM physical footprint. All six permutations of platform order were used. The visible frame took 122.3 ms longer on the prototype than on Apple. [Startup and footprint samples](process-shared.csv)
+
+## Shared-library segment alignment
+
+Reducing the experimental libraries' alignment from 64 KiB to 4 KiB removed 79 memory reservations and 158 unmaps in a Chromium version launch. Across 64 launches it reduced Kykeon’s warm CPU work, startup time and peak memory. Fresh visible startup regressed. [Experiment, reproduction script and measurements](segment-alignment/README.md)

@@ -75,3 +75,5 @@ With 64 retained profiles and the buildable low-only policy, the median warm lau
 The low-only image passed the runtime, wait and two ELF checks with both the discard-capable and fallback tenders. A 16-round fork and memory-reuse test checked zero initialization, every byte written by each child, and the parent's live data after every wait. The capable tender discarded a low range at every wait. The fallback completed the same test without a discard.
 
 In a separate matched run, sweeping low memory every wait and frames every fourth wait measured 377.6 ms and 938.6 MiB over 64 launches. The Apple controls measured 203.8 ms and 782.7 MiB. Both mixed-policy VMs logged the expected 64 low-memory and 16 frame sweeps. [Per-VM results](pool-trials.csv) and [individual launches and discard totals](pool-launches.csv).
+
+A [footprint-target comparison](footprint-target/README.md) tests early low-memory sweeps and checks whether retaining recently used backing below a measured VM footprint can reduce refaults on subsequent Chromium launches.

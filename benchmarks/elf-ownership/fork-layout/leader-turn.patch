@@ -1,0 +1,24 @@
+--- a/lx/kernel_runtime.ml
++++ b/lx/kernel_runtime.ml
+@@ -1358 +1358 @@
+-let spawn_thread e config thread =
++let spawn_thread_with_budget budget e config thread =
+@@ -1362 +1362 @@
+-                then Obj.magic browser_program e (start config thread)
++                then Obj.magic browser_program e (Runtime_loop (config, thread, budget))
+@@ -1430,0 +1431,2 @@
++let spawn_thread e config thread = spawn_thread_with_budget (Uint63.of_int 640) e config thread
++
+--- a/lx/kernel_runtime.mli
++++ b/lx/kernel_runtime.mli
+@@ -357,0 +358,2 @@
++val spawn_thread_with_budget : Uint63.t -> ('a1, 'a2) effects -> runtime_config -> 'a1 -> unit Soma_effect.entry
++
+--- a/lx/kernel.ml
++++ b/lx/kernel.ml
+@@ -36040 +36040,4 @@
+-        fun a0 -> Runtime.spawn_thread
++        fun _ effects config thread ->
++          let leader = thread.Kernel_proc_layout.Layout.tid = effects.Runtime.pid thread in
++          let budget = if leader then 32 else 1280 in
++          Runtime.spawn_thread_with_budget (Uint63.of_int budget) effects config thread

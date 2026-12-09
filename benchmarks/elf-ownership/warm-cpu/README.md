@@ -19,3 +19,7 @@ The largest median instruction totals following individual transitions were 437 
 In the [interval detail measurements](interval-details.csv), epoll shapes 0–2 denote zero, infinite and positive timeout. Shapes 10–13, 20–23 and 30–33 denote mmap, munmap and mprotect grouped by length (up to 4 KiB, 64 KiB, 1 MiB and larger). Shapes 40–41 denote clone with and without CLONE_VM. Detailed fault shapes use 100 + 128 × address region + 64 × write bit + ARM fault status. Region 3 starts at frame_end. Next-context code 4 indicates a task switch. Codes 0, 1 and 2 indicate the same context with register x0 zero, negative or positive. Only syscall returns give x0 a result interpretation.
 
 Three additional Apple VMs read the container's cgroup v2 cpu.stat at each phase boundary. Warm Chromium launch medians were 188 ms total accounted CPU, 132 ms user and 60 ms system. Each median was calculated independently. The calibration loop used 48 ms user and zero measured system time, and the idle phase had zero median accounted CPU. Values observed on this guest advanced in 4 ms increments. These counters cover container tasks, while the Darwin counters above include VM helper activity. [Instrumentation](apple-cgroup.patch) and [per-phase deltas](apple-cgroup.csv).
+
+The [child-start measurements](child-start/README.md) break synchronous clone time down by action and test the first scheduling turn of a new child.
+
+A [cross-platform syscall census](syscall-census/README.md) measures which syscall returns are more frequent in each guest during a verified warm launch.

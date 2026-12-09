@@ -1,0 +1,147 @@
+trial,interval_ms,tid,trace_process,trace_thread,handler,vector_count,outcome,overlapping_calls,overlapping_handler_wall_ms
+0,69.461,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,received,4,0.041
+0,69.461,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,would_block,8,0.025
+0,69.461,3,,,named_stream,0,received,9,0.049
+0,69.461,3,,,named_stream,0,would_block,9,0.031
+0,69.461,6,Browser,CrBrowserMain,named_stream,0,would_block,958,2.919
+0,69.461,12,,,packet,1,received,2,0.023
+0,69.461,27,,,packet,1,received,223,0.692
+0,69.461,49,Service: network.mojom.NetworkService,Chrome_ChildIOThread,packet,1,received,54,0.2
+0,69.461,50,,,named_stream,0,received,3,0.023
+0,69.461,50,,,named_stream,0,would_block,416,1.679
+0,69.461,64,,,packet,1,pending,1,0.003
+0,69.461,67,,,packet,1,received,66,0.25
+0,69.461,68,,,packet,1,pending,1,0.003
+0,69.461,81,,,packet,1,received,60,0.26
+0,69.461,89,,,packet,1,received,44,0.15
+0,69.461,99,,,packet,1,received,70,0.261
+0,69.461,114,,,packet,1,received,161,0.577
+1,52.493,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,received,1,0.006
+1,52.493,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,would_block,4,0.013
+1,52.493,3,,,named_stream,0,received,6,0.034
+1,52.493,3,,,named_stream,0,would_block,7,0.028
+1,52.493,6,Browser,CrBrowserMain,named_stream,0,would_block,834,2.728
+1,52.493,27,,,packet,1,received,164,0.469
+1,52.493,49,Service: network.mojom.NetworkService,Chrome_ChildIOThread,packet,1,received,49,0.172
+1,52.493,50,,,named_stream,0,received,3,0.021
+1,52.493,50,,,named_stream,0,would_block,416,1.729
+1,52.493,67,,,packet,1,received,11,0.045
+1,52.493,81,,,packet,1,received,57,0.23
+1,52.493,89,,,packet,1,received,40,0.152
+1,52.493,99,,,packet,1,received,56,0.322
+1,52.493,102,,,packet,1,received,12,0.052
+1,52.493,114,,,packet,1,received,169,0.568
+2,218.998,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,received,20,0.216
+2,218.998,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,would_block,42,0.133
+2,218.998,3,,,named_stream,0,received,30,0.724
+2,218.998,3,,,named_stream,0,would_block,30,0.108
+2,218.998,6,Browser,CrBrowserMain,named_stream,0,received,1,0.005
+2,218.998,6,Browser,CrBrowserMain,named_stream,0,would_block,844,2.644
+2,218.998,12,,,packet,1,received,3,0.032
+2,218.998,27,,,packet,1,received,580,1.827
+2,218.998,49,Service: network.mojom.NetworkService,Chrome_ChildIOThread,packet,1,received,56,0.189
+2,218.998,50,,,named_stream,0,received,5,0.027
+2,218.998,50,,,named_stream,0,would_block,489,1.616
+2,218.998,64,,,packet,1,pending,1,0.003
+2,218.998,67,,,packet,1,received,109,0.388
+2,218.998,68,,,packet,1,pending,1,0.002
+2,218.998,77,,,packet,1,pending,1,0.003
+2,218.998,79,,,packet,1,pending,10,0.028
+2,218.998,82,,,packet,1,received,177,0.676
+2,218.998,86,,,packet,1,pending,20,0.058
+2,218.998,92,,,packet,1,received,180,0.624
+2,218.998,99,,,packet,1,received,79,0.255
+2,218.998,104,,,packet,1,received,121,0.398
+2,218.998,107,,,packet,1,received,9,0.042
+2,218.998,110,,,packet,1,pending,13,0.034
+3,262.817,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,received,36,0.413
+3,262.817,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,would_block,72,0.222
+3,262.817,3,,,named_stream,0,received,47,2.028
+3,262.817,3,,,named_stream,0,would_block,45,0.164
+3,262.817,6,Browser,CrBrowserMain,named_stream,0,would_block,1697,5.173
+3,262.817,27,,,packet,1,received,484,1.643
+3,262.817,49,Service: network.mojom.NetworkService,Chrome_ChildIOThread,packet,1,received,46,0.169
+3,262.817,50,,,named_stream,0,received,5,0.031
+3,262.817,50,,,named_stream,0,would_block,554,2.383
+3,262.817,67,,,packet,1,received,4,0.013
+3,262.817,78,,,packet,1,pending,18,0.053
+3,262.817,81,,,packet,1,received,141,0.474
+3,262.817,83,,,packet,1,pending,13,0.037
+3,262.817,89,,,packet,1,received,23,0.065
+3,262.817,99,,,packet,1,received,53,0.181
+3,262.817,108,,,packet,1,received,72,0.261
+3,262.817,109,,,packet,1,received,9,0.038
+3,262.817,112,,,packet,1,pending,7,0.019
+3,262.817,116,,,packet,1,pending,8,0.024
+4,64.813,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,received,4,0.049
+4,64.813,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,would_block,8,0.023
+4,64.813,3,,,named_stream,0,received,10,0.051
+4,64.813,3,,,named_stream,0,would_block,10,0.033
+4,64.813,6,Browser,CrBrowserMain,named_stream,0,received,1,0.007
+4,64.813,6,Browser,CrBrowserMain,named_stream,0,would_block,1028,3.091
+4,64.813,12,,,packet,1,received,2,0.025
+4,64.813,27,,,packet,1,received,230,0.633
+4,64.813,49,Service: network.mojom.NetworkService,Chrome_ChildIOThread,packet,1,received,53,0.19
+4,64.813,50,,,named_stream,0,received,3,0.022
+4,64.813,50,,,named_stream,0,would_block,412,1.566
+4,64.813,64,,,packet,1,pending,1,0.003
+4,64.813,67,,,packet,1,received,67,0.276
+4,64.813,68,,,packet,1,pending,1,0.003
+4,64.813,81,,,packet,1,received,31,0.109
+4,64.813,89,,,packet,1,received,43,0.143
+4,64.813,99,,,packet,1,received,65,0.233
+4,64.813,101,,,packet,1,received,13,0.118
+4,64.813,114,,,packet,1,received,170,0.546
+5,59.973,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,received,6,0.082
+5,59.973,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,would_block,14,0.044
+5,59.973,3,,,named_stream,0,received,12,0.118
+5,59.973,3,,,named_stream,0,would_block,12,0.137
+5,59.973,6,Browser,CrBrowserMain,named_stream,0,received,1,0.008
+5,59.973,6,Browser,CrBrowserMain,named_stream,0,would_block,1016,3.382
+5,59.973,27,,,packet,1,received,75,0.192
+5,59.973,49,Service: network.mojom.NetworkService,Chrome_ChildIOThread,packet,1,received,52,0.161
+5,59.973,50,,,named_stream,0,received,3,0.017
+5,59.973,50,,,named_stream,0,would_block,424,1.526
+5,59.973,67,,,packet,1,received,10,0.039
+5,59.973,81,,,packet,1,received,19,0.09
+5,59.973,89,,,packet,1,received,31,0.104
+5,59.973,99,,,packet,1,received,87,0.289
+5,59.973,112,,,packet,1,received,122,0.38
+6,148.77,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,received,16,0.159
+6,148.77,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,would_block,34,0.12
+6,148.77,3,,,named_stream,0,received,26,0.536
+6,148.77,3,,,named_stream,0,would_block,26,0.092
+6,148.77,6,Browser,CrBrowserMain,named_stream,0,received,1,0.014
+6,148.77,6,Browser,CrBrowserMain,named_stream,0,would_block,992,3.163
+6,148.77,12,,,packet,1,received,3,0.036
+6,148.77,17,,,packet,1,pending,2,0.006
+6,148.77,17,,,packet,1,received,2,0.03
+6,148.77,27,,,packet,1,received,331,1.18
+6,148.77,39,,,packet,1,pending,2,0.004
+6,148.77,49,Service: network.mojom.NetworkService,Chrome_ChildIOThread,packet,1,received,57,0.182
+6,148.77,50,,,named_stream,0,received,5,0.027
+6,148.77,50,,,named_stream,0,would_block,497,1.7
+6,148.77,67,,,packet,1,received,110,0.365
+6,148.77,68,,,packet,1,pending,2,0.005
+6,148.77,75,,,packet,1,pending,1,0.002
+6,148.77,84,,,packet,1,received,132,0.422
+6,148.77,93,,,packet,1,pending,1,0.003
+6,148.77,96,,,packet,1,received,156,0.478
+6,148.77,102,,,packet,1,received,159,0.522
+6,148.77,103,,,packet,1,pending,1,0.003
+6,148.77,108,,,packet,1,received,77,0.236
+6,148.77,113,,,packet,1,pending,3,0.008
+7,56.575,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,received,6,0.081
+7,56.575,2,Service: tracing.mojom.TracingService,PerfettoTrace,named_stream,0,would_block,12,0.034
+7,56.575,3,,,named_stream,0,received,10,0.058
+7,56.575,3,,,named_stream,0,would_block,10,0.032
+7,56.575,6,Browser,CrBrowserMain,named_stream,0,would_block,850,2.282
+7,56.575,27,,,packet,1,received,151,0.392
+7,56.575,49,Service: network.mojom.NetworkService,Chrome_ChildIOThread,packet,1,received,53,0.162
+7,56.575,50,,,named_stream,0,received,3,0.017
+7,56.575,50,,,named_stream,0,would_block,420,1.527
+7,56.575,67,,,packet,1,received,11,0.048
+7,56.575,81,,,packet,1,received,57,0.212
+7,56.575,89,,,packet,1,received,43,0.135
+7,56.575,99,,,packet,1,received,53,0.186
+7,56.575,111,,,packet,1,received,157,0.49

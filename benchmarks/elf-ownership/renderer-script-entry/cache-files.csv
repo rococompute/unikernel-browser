@@ -1,0 +1,17 @@
+platform,mode,round,files,logical_bytes,enumeration_errors
+solo,default,0,18,1688760,0
+solo,default,1,18,1688760,0
+solo,default,2,18,1688760,0
+solo,default,3,18,1688760,0
+solo,uncached,0,3,0,0
+solo,uncached,1,3,0,0
+solo,uncached,2,3,0,0
+solo,uncached,3,3,0,0
+warm,default,0,18,1688760,0
+warm,default,1,18,1688760,0
+warm,default,2,18,1688760,0
+warm,default,3,18,1688760,0
+warm,uncached,0,3,0,0
+warm,uncached,1,3,0,0
+warm,uncached,2,3,0,0
+warm,uncached,3,3,0,0

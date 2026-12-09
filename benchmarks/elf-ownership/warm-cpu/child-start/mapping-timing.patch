@@ -1,0 +1,302 @@
+--- a/lx/kernel_clone.ml
++++ b/lx/kernel_clone.ml
+@@ -999,7 +999,9 @@
+     action -> (('a1, 'a2, 'a3, 'a4, 'a5, 'a6) action, ('a1, 'a2, 'a3, 'a4,
+     'a5, 'a6) ready) Soma_effect.progress Soma_effect.t **)
+ 
+-let execute_step e current =
++external phase_start : int -> unit = "browser_clone_start"
++external phase_stop : int -> unit = "browser_clone_stop"
++let base_step e current =
+   match Gradual_rt.check current with
+   | Clone_done value ->
+     Soma_effect.return (Soma_effect.Finish (Clone_ready_done value))
+@@ -1104,6 +1106,35 @@
+        else e.poke) address data)
+       (fun _ -> next)
+ 
++let execute_step e current () =
++  let n = match Gradual_rt.check current with
++  | Clone_done _ -> 1
++  | Clone_parent _ -> 2
++  | Clone_copy_context _ -> 3
++  | Clone_register _ -> 4
++  | Clone_new_thread _ -> 5
++  | Clone_copy_mask _ -> 6
++  | Clone_copy_altstack _ -> 7
++  | Clone_thread_id _ -> 8
++  | Clone_process_id _ -> 9
++  | Clone_write32 _ -> 10
++  | Clone_write_child32 _ -> 11
++  | Clone_clear_tid _ -> 12
++  | Clone_spawn _ -> 13
++  | Clone_new_process _ -> 14
++  | Clone_inherit _ -> 15
++  | Clone_descriptors _ -> 16
++  | Clone_cow_state _ -> 17
++  | Clone_make_cow _ -> 18
++  | Clone_stack_pointer _ -> 19
++  | Clone_maps _ -> 20
++  | Clone_peek _ -> 21
++  | Clone_waiter _ -> 22
++  | Clone_store_waiter _ -> 23
++  | Clone_await _ -> 24
++  | Clone_poke _ -> 25 in
++  phase_start n; Fun.protect ~finally:(fun () -> phase_stop n) (fun () -> base_step e current ())
++
+ (** val dispatch :
+     ('a1, 'a2, 'a3, 'a4, 'a5) effects -> (('a1, 'a2, 'a3, 'a4, 'a5, 'a6)
+     action, 'a6 Soma_handles.promise) Soma_effect.callback -> ('a1, 'a2, 'a3,
+--- a/lx/kernel_runtime.ml
++++ b/lx/kernel_runtime.ml
+@@ -1,3 +1,7 @@
++external spawn_enter : int -> unit = "browser_spawn_enter"
++external spawn_leave : unit -> unit = "browser_spawn_leave"
++external phase_start : int -> unit = "browser_clone_start"
++external phase_stop : int -> unit = "browser_clone_stop"
+ 
+ type __ = Obj.t
+ 
+@@ -1004,7 +1008,7 @@
+     Soma_effect.callback -> ('a1, 'a2) action_type -> (('a1, 'a2)
+     action_type, ('a1, 'a2) ready) Soma_effect.progress Soma_effect.t **)
+ 
+-let execute_step e self current =
++let unchecked_execute_step e self current =
+   match Gradual_rt.check current with
+   | Runtime_done -> finish_step Ready_done
+   | Runtime_alive (thread, next) ->
+@@ -1041,7 +1045,8 @@
+        else e.increment)
+       (fun _ -> next)
+   | Runtime_call (thread, number, handler, next) ->
+-    let native_before = Obj.magic syscall_catch e thread number handler in fun () -> let answer = native_before () in 
++    let native_before = Obj.magic syscall_catch e thread number handler in fun () ->
++      let answer = if number=222 then (phase_start 40; Fun.protect ~finally:(fun () -> phase_stop 40) native_before) else if number=220 then (phase_start 0; Fun.protect ~finally:(fun () -> phase_stop 0) native_before) else native_before () in 
+       ((continue (Obj.magic next answer)) ())
+   | Runtime_state (promise0, next) ->
+     advance (fun _ ->
+@@ -1211,12 +1216,51 @@
+     continue (step config thread remaining)
+   | Runtime_start (config, thread) -> continue (start config thread)
+ 
++let execute_step e self current () =
++  let key=match Gradual_rt.check current with
++  | Runtime_done -> 512
++  | Runtime_alive _ -> 513
++  | Runtime_has_pending _ -> 514
++  | Runtime_deliver_pending _ -> 515
++  | Runtime_scope _ -> 516
++  | Runtime_enter _ -> 517
++  | Runtime_get _ -> 518
++  | Runtime_set _ -> 519
++  | Runtime_increment _ -> 520
++  | Runtime_call (_,nr,_,_) when nr>=0 && nr<512 -> nr
++  | Runtime_call _ -> 521
++  | Runtime_state _ -> 522
++  | Runtime_await _ -> 523
++  | Runtime_fail _ -> 524
++  | Runtime_pause _ -> 525
++  | Runtime_trace _ -> 526
++  | Runtime_log_result _ -> 527
++  | Runtime_log_block _ -> 528
++  | Runtime_log_signal _ -> 529
++  | Runtime_dump _ -> 530
++  | Runtime_hvm _ -> 531
++  | Runtime_cow _ -> 532
++  | Runtime_has_page _ -> 533
++  | Runtime_page _ -> 534
++  | Runtime_mask _ -> 535
++  | Runtime_deliver _ -> 536
++  | Runtime_pid _ -> 537
++  | Runtime_init_pid _ -> 538
++  | Runtime_console _ -> 539
++  | Runtime_exit _ -> 540
++  | Runtime_async _ -> 541
++  | Runtime_loop _ -> 542
++  | Runtime_step _ -> 543
++  | Runtime_start _ -> 544
++  | _ -> 601 in
++  spawn_enter key; Fun.protect ~finally:spawn_leave (fun () -> unchecked_execute_step e self current ())
++
+ (** val dispatch :
+     ('a1, 'a2) effects -> (('a1, 'a2) action_type, unit Soma_handles.promise)
+     Soma_effect.callback -> ('a1, 'a2) ready -> unit Soma_handles.promise
+     Soma_effect.t **)
+ 
+-let dispatch e self plan =
++let unchecked_dispatch e self plan =
+   if Gradual_rt.is_exc_value plan
+   then
+     Obj.magic Gradual_rt.propagate
+@@ -1279,6 +1323,16 @@
+                e
+            else e.pause)),
+         (fun _ -> (Obj.magic self) (Obj.magic next)))
++
++let dispatch e self plan () =
++  let key=match Gradual_rt.check plan with
++  | Ready_done -> 550
++  | Ready_scope _ -> 551
++  | Ready_await _ -> 552
++  | Ready_fail _ -> 553
++  | Ready_pause _ -> 554
++  | _ -> 601 in
++  spawn_enter key; Fun.protect ~finally:spawn_leave (fun () -> unchecked_dispatch e self plan ())
+ 
+ (** val sample_clock : Uint63.t -> bool **)
+ 
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -553,6 +553,47 @@
+     return Val_unit;
+ }
+ 
++extern uint64_t solo5_clock_monotonic(void);
++static int cp_enabled, cp_depth;
++static unsigned cp_overflow;
++static uint64_t cp_user,cp_start[128],cp_before[128],cp_total[64],cp_el0[64],cp_calls[64];
++static unsigned sp_active,sp_depth,sp_error;
++static unsigned sp_stack[2048];static uint64_t sp_last,sp_ns[700],sp_count[700];
++static void sp_flush(void){uint64_t now=solo5_clock_monotonic();if(sp_depth && sp_depth<=2048)sp_ns[sp_stack[sp_depth-1]]+=now-sp_last;sp_last=now;}
++value browser_spawn_enter(value code){if(sp_active){sp_flush();unsigned n=Long_val(code);if(sp_depth<2048 && n<700){sp_stack[sp_depth]=n;sp_count[n]++;}else sp_error++;sp_depth++;}return Val_unit;}
++value browser_spawn_leave(value unit){if(sp_active){sp_flush();if(sp_depth)sp_depth--;else sp_error++;}return Val_unit;}
++value browser_clone_start(value tag) {
++ if(cp_enabled) {
++   if(Long_val(tag)==40 && !sp_active++){browser_spawn_enter(Val_long(601));}
++   if(cp_depth<128) {cp_start[cp_depth]=solo5_clock_monotonic();cp_before[cp_depth]=cp_user;}
++   else cp_overflow++;
++   cp_depth++;
++ }
++ return Val_unit;
++}
++value browser_clone_stop(value tag) {
++ if(cp_enabled && Long_val(tag)==40 && sp_active==1)browser_spawn_leave(Val_unit);
++ if(cp_enabled && Long_val(tag)==40 && sp_active)sp_active--;
++ if(cp_enabled && cp_depth>0 && --cp_depth<128) {
++   unsigned n=Long_val(tag);cp_total[n]+=solo5_clock_monotonic()-cp_start[cp_depth];
++   cp_el0[n]+=cp_user-cp_before[cp_depth];cp_calls[n]++;
++ }
++ return Val_unit;
++}
++static void cp_mark(struct lx_ctx *c) {
++ if(c->x[8]!=172 || c->x[0]!=0x521445 || (c->esr>>26)!=0x15)return;
++ if(!c->x[1]) {
++   memset(cp_calls,0,sizeof cp_calls);memset(cp_total,0,sizeof cp_total);memset(cp_el0,0,sizeof cp_el0);
++   memset(sp_ns,0,sizeof sp_ns);memset(sp_count,0,sizeof sp_count);sp_active=0;sp_depth=0;sp_error=0;cp_user=0;cp_depth=0;cp_overflow=0;cp_enabled=1;
++ } else {
++   cp_enabled=0;printf("SP_BOUND %lu %u %u %u\n",(unsigned long)c->x[1],sp_active,sp_depth,sp_error);
++   for(unsigned i=0;i<700;i++)if(sp_count[i])printf("SP_COST %lu %u %llu %llu\n",(unsigned long)c->x[1],i,(unsigned long long)sp_count[i],(unsigned long long)sp_ns[i]);
++   printf("CLONE_BOUND %lu %d %u\n",(unsigned long)c->x[1],cp_depth,cp_overflow);
++   for(unsigned i=0;i<64;i++)if(cp_calls[i])printf("CLONE_COST %lu %u %llu %llu %llu\n",(unsigned long)c->x[1],i,(unsigned long long)cp_calls[i],(unsigned long long)cp_total[i],(unsigned long long)cp_el0[i]);
++ }
++}
++
++
+ /* Run the guest on page table [ttbr] (0: solo5's identity map). */
+ value lx_enter_space(value c, value vttbr)
+ {
+@@ -585,7 +626,12 @@
+        archive buffer, page tables and frames. Only an EL0 translation fault
+        on an invalid file-backed leaf may resume here. */
+     for (;;) {
++        uint64_t cp_enter=(cp_enabled && cp_depth>0)?solo5_clock_monotonic():0;
++        if(sp_active)browser_spawn_enter(Val_long(600));
+         lx_enter_asm(context);
++        if(sp_active)browser_spawn_leave(Val_unit);
++        if(cp_enter)cp_user+=solo5_clock_monotonic()-cp_enter;
++        cp_mark(context);
+         if ((context->pstate & 0x1f) || !browser_disk_fault(t, context)) break;
+         sync_snapshot_code();
+         /* Publish the newly valid leaf before retrying. The leaf was invalid
+--- a/lx/kernel_mapping.ml
++++ b/lx/kernel_mapping.ml
+@@ -1,3 +1,5 @@
++external mmap_enter : int -> unit = "browser_spawn_enter"
++external mmap_leave : unit -> unit = "browser_spawn_leave"
+ 
+ type __ = Obj.t
+ 
+@@ -975,7 +977,30 @@
+ 
+ let perform_step ops self current =
+   let invoke = fun before next -> Soma_effect.invoke ((fun _ ->
+-    let value = before () in opaque (Obj.magic (current, value))),
++    let i=match Gradual_rt.check current with
++  | Mapping_done _ -> 610
++  | Mapping_is_free _ -> 611
++  | Mapping_reserve _ -> 612
++  | Mapping_allocate _ -> 613
++  | Mapping_file _ -> 614
++  | Mapping_shared_lookup _ -> 615
++  | Mapping_record_shared _ -> 616
++  | Mapping_read_file _ -> 617
++  | Mapping_sync _ -> 618
++  | Mapping_add _ -> 619
++  | Mapping_remove _ -> 620
++  | Mapping_file_add _ -> 621
++  | Mapping_move _ -> 622
++  | Mapping_zeroes _ -> 623
++  | Mapping_ensure_high _ -> 624
++  | Mapping_high_release _ -> 625
++  | Mapping_high_add _ -> 626
++  | Mapping_high_remove _ -> 627
++  | Mapping_high_next _ -> 628
++  | Mapping_high_log _ -> 629
++  | Mapping_break _ -> 630
++  | Mapping_break_upper _ -> 631 in
++    let ()=mmap_enter i in let value=Fun.protect ~finally:mmap_leave before in opaque (Obj.magic (current, value))),
+     (fun pat ->
+     let (_, value) = Obj.magic pat in
+     Soma_effect.call_callback ((Obj.magic self), (next value))))
+@@ -1055,7 +1080,7 @@
+          (Gradual_rt.check ops).record_shared node offset length address) next
+      | Mapping_read_file (node, offset, address, length, next) ->
+        Soma_effect.promise_bind_borrowed ((Obj.magic current), (fun _ ->
+-         Obj.magic (Gradual_rt.check ops).read_file node offset address length),
++         mmap_enter 617; Fun.protect ~finally:mmap_leave (fun () -> Obj.magic (Gradual_rt.check ops).read_file node offset address length)),
+          (fun result -> Soma_effect.export (Soma_effect.call_callback
+          ((Obj.magic self), (Obj.magic next result)))))
+      | Mapping_sync next ->
+@@ -1296,10 +1321,13 @@
+     'a1 effects -> 'a1 mapping_action -> Uint63.t Soma_handles.promise
+     Soma_effect.entry **)
+ 
+-let perform ops action =
++let perform_inner ops action =
+   Soma_effect.export (Soma_effect.bind ((Soma_effect.new_callback
+     (Obj.magic perform_step ops)), (fun body -> Soma_effect.call_callback
+     ((Obj.magic body), (Obj.magic action)))))
++
++let perform ops action =
++  mmap_enter 650; Fun.protect ~finally:mmap_leave (fun () -> perform_inner ops action)
+ 
+ (** val build_effects :
+     (Uint63.t -> Uint63.t -> bool) -> (Uint63.t -> Uint63.t -> bool) ->
+--- a/lx/browser_maps.ml
++++ b/lx/browser_maps.ml
+@@ -1,3 +1,5 @@
++external mmap_enter : int -> unit = "browser_spawn_enter"
++external mmap_leave : unit -> unit = "browser_spawn_leave"
+ 
+ type __ = Obj.t
+ 
+@@ -892,7 +894,7 @@
+     (Uint63.t -> Uint63.t Soma_handles.promise) -> Uint63.t
+     Soma_handles.promise Soma_effect.entry **)
+ 
+-let member_mmap arg lookup backing file_view fallback readable owned reserve override_flags =
++let member_mmap_inner arg lookup backing file_view fallback readable owned reserve override_flags =
+   let addr = arg (Uint63.of_int (0)) in let size = arg (Uint63.of_int (1)) in
+     let flags = arg (Uint63.of_int (3)) in
+     let limit = ((Obj.magic available) ()) in
+@@ -932,6 +934,9 @@
+             override_flags (lor0 flags (Uint63.of_int (16384))))
+         | BaseMmap -> tail_invoke fallback)
+       ())
++
++let member_mmap arg lookup backing file_view fallback readable owned reserve override_flags =
++  mmap_enter 651; Fun.protect ~finally:mmap_leave (fun () -> member_mmap_inner arg lookup backing file_view fallback readable owned reserve override_flags)
+ 
+ (** val member_protect :
+     (Uint63.t -> Uint63.t) -> (unit -> Uint63.t Soma_handles.promise) -> proc

@@ -1,0 +1,44 @@
+--- a/tenders/hvt/hvt_core.c
++++ b/tenders/hvt/hvt_core.c
+@@ -355,6 +355,33 @@
+ 
+ /* Remap only a uniform interior of an attached user-memory span. The vCPU is
+  * stopped for this hypercall. Reinstall precisely the existing guest permissions. */
++#include <libproc.h>
++static uint64_t footprint_target;
++static unsigned long long offers, declines, query_failures;
++
++static void report_footprint_policy(void)
++{
++    fprintf(stderr, "FOOTPRINT_POLICY %llu %llu %llu\n", offers, declines, query_failures);
++}
++
++static int below_footprint_target(void)
++{
++    if (!offers++) {
++        const char *value = getenv("BROWSER_DISCARD_TARGET_MIB");
++        if (value) footprint_target = strtoull(value, NULL, 10) * 1048576ULL;
++        atexit(report_footprint_policy);
++    }
++    if (!footprint_target) return 0;
++    struct rusage_info_v4 usage;
++    if (proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t *)&usage)) {
++        ++query_failures;
++        return 0;
++    }
++    if (usage.ri_phys_footprint >= footprint_target) return 0;
++    ++declines;
++    return 1;
++}
++
+ static int discard_backing_pages(struct hvt *hvt, uint8_t *dest, size_t size)
+ {
+     size_t granule = hvt->b->ipa_granule;
+@@ -366,6 +393,7 @@
+     for (size_t i = 1; i < size / granule; i++)
+         if (perms[i] != perms[0])
+             return 0;
++    if (below_footprint_target()) return 0;
+     if (hv_vm_unmap(ipa, size) != HV_SUCCESS)
+         return 0;
+     void *result = mmap(dest, size, PROT_READ | PROT_WRITE,

@@ -1,0 +1,47 @@
+--- a/lx/kernel_runtime.ml
++++ b/lx/kernel_runtime.ml
+@@ -1216,6 +1216,8 @@
+     Soma_effect.callback -> ('a1, 'a2) ready -> unit Soma_handles.promise
+     Soma_effect.t **)
+ 
++let short_until = ref 0L
++
+ let dispatch e self plan =
+   if Gradual_rt.is_exc_value plan
+   then
+@@ -1254,6 +1256,7 @@
+         (Obj.magic self) (Obj.magic next value)))
+     | Ready_fail error -> Soma_effect.promise_fail error
+     | Ready_pause next ->
++      let now = clock () in let started = now () in
+       Soma_effect.promise_bind_borrowed ((Obj.magic plan),
+         (Obj.magic
+           (if Gradual_rt.is_exc_value e
+@@ -1278,7 +1281,10 @@
+                      Gradual_rt.anil)))
+                e
+            else e.pause)),
+-        (fun _ -> (Obj.magic self) (Obj.magic next)))
++        (fun _ ->
++          let resumed = now () in
++          if Int64.sub resumed started >= 2000000L then short_until := Int64.add resumed 2000000L;
++          (Obj.magic self) (Obj.magic next)))
+ 
+ (** val sample_clock : Uint63.t -> bool **)
+ 
+@@ -1288,12 +1294,9 @@
+ 
+ (** val deadline : instant Soma_effect.t **)
+ 
+-let deadline =
+-  fun () -> let now = (Obj.magic clock) (Obj.magic ()) in
+-    let widen = (Obj.magic ticks) (Obj.magic ()) in
+-    let plus = (Obj.magic after) (Obj.magic ()) in
+-    (Obj.magic plus (Obj.magic now ())
+-      (Obj.magic widen (Uint63.of_int (250000))))
++let deadline () =
++  let now = (clock ()) () in
++  Int64.add now (if Int64.compare now !short_until < 0 then 125000L else 250000L)
+ 
+ (** val browser_step :
+     ('a1, 'a2) effects -> instant Soma_handles.reference -> (('a1, 'a2)

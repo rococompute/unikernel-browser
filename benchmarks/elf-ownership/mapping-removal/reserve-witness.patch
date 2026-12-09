@@ -1,0 +1,37 @@
+--- a/lx/mem.ml
++++ b/lx/mem.ml
+@@ -424,11 +424,32 @@
+ 
+ let release = bindings.api_release
+ 
+-let reserve_at = bindings.api_reserve_at
++(* Successful reservations own the range while the allocator's immutable
++   free list is identical. Store page bounds after the zeroing work completes. *)
++let witnessed_free = ref !free
++let witnessed_start = ref 0
++let witnessed_end = ref 0
++
++let remember address length =
++  witnessed_free := !free;
++  witnessed_start := round_down address;
++  witnessed_end := round_up (address + length)
++
++let reserve_at address length =
++  if !free == !witnessed_free && length > 0 && address >= !witnessed_start
++     && length <= !witnessed_end - address && address <= !witnessed_end
++     && Allocator_policy.reservation_valid lo !hi address length then true
++  else
++    let ok = bindings.api_reserve_at address length in
++    if ok then remember address length;
++    ok
+ 
+ let runs = bindings.api_runs
+ 
+-let alloc = bindings.api_alloc
++let alloc ?align length =
++  let result = bindings.api_alloc ?align length in
++  (match result with Some address -> remember address length | None -> ());
++  result
+ 
+ let is_free = bindings.api_is_free
+ 

@@ -1,0 +1,10 @@
+--- a/soma/browser_stream_native.definition
++++ b/soma/browser_stream_native.definition
+@@ -69,3 +69,7 @@
+ OCaml Native External Value write_vectors : (word -> word) -> Native.text_buffer -> word -> Native.callback unit unit -> word := "Browser_unix_io.writev".
+ OCaml Native External Value pipe_capacity : word := "Kernel_policy.pipe_capacity".
+ OCaml Native Case errno_of : exception_value -> option word := "Vfs.Err" 1.
++
++OCaml Native External Value read64 : word -> word := "Guest.get_u64".
++OCaml Native External Value write64 : word -> word -> unit := "Guest.set_u64".
++OCaml Native Get writers_of : pipe -> word := "writers".

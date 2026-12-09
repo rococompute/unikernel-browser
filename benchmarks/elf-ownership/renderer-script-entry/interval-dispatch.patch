@@ -1,0 +1,168 @@
+--- a/lx/kernel_runtime.ml
++++ b/lx/kernel_runtime.ml
+@@ -621,6 +621,16 @@
+     runtime_config -> 'a1 -> Uint63.t -> Uint63.t -> Uint63.t -> 'a3 -> 'a4
+     runtime_promise_state -> ('a1, 'a2, 'a3, 'a4) runtime_action **)
+ 
++external wait_now : unit -> int = "browser_wait_now"
++external wait_record : int -> int -> int -> unit = "browser_wait_record"
++external dispatch_begin : int -> int = "browser_dispatch_begin"
++external dispatch_end : int -> int -> unit = "browser_dispatch_end"
++external active_task : int -> int -> unit = "browser_active_task"
++let register_task th =
++  let t = (Obj.magic th : Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread) in
++  active_task t.tid t.proc.process_state.Kernel_process.proc_pid
++let diagnostic_tid th =
++  (Obj.magic th : Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread).tid
+ let dispatch_state config thread remaining number pc_before promise0 state0 =
+   match Gradual_rt.check state0 with
+   | Runtime_return result ->
+@@ -629,7 +639,9 @@
+   | Runtime_failed error -> Runtime_fail error
+   | Runtime_pending ->
+     Runtime_trace (fun trace0 ->
++      let since = wait_now () in
+       let wait = Runtime_await (promise0, (fun result ->
++        wait_record (diagnostic_tid thread) number since;
+         finish config thread number pc_before result (Runtime_start (config,
+           thread))))
+       in
+@@ -1016,7 +1028,7 @@
+       next)
+   | Runtime_scope (thread, body) -> finish_step (Ready_scope (thread, body))
+   | Runtime_enter (thread, next) ->
+-    advance (fun _ -> (Gradual_rt.check e).enter thread) (fun _ -> next)
++    advance (fun _ -> register_task thread; (Gradual_rt.check e).enter thread) (fun _ -> next)
+   | Runtime_get (thread, index, next) ->
+     advance (fun _ -> (Gradual_rt.check e).get thread index) next
+   | Runtime_set (thread, index, value, next) ->
+@@ -1041,7 +1053,12 @@
+        else e.increment)
+       (fun _ -> next)
+   | Runtime_call (thread, number, handler, next) ->
+-    let native_before = Obj.magic syscall_catch e thread number handler in fun () -> let answer = native_before () in 
++    fun () ->
++      let since = dispatch_begin number in
++      let answer = try
++        let native_before = Obj.magic syscall_catch e thread number handler in native_before ()
++      with exn -> dispatch_end number since; raise exn in
++      dispatch_end number since;
+       ((continue (Obj.magic next answer)) ())
+   | Runtime_state (promise0, next) ->
+     advance (fun _ ->
+@@ -1254,6 +1271,8 @@
+         (Obj.magic self) (Obj.magic next value)))
+     | Ready_fail error -> Soma_effect.promise_fail error
+     | Ready_pause next ->
++      let tid = match next with Runtime_start (_,th) -> diagnostic_tid th | _ -> -1 in
++      let since = wait_now () in
+       Soma_effect.promise_bind_borrowed ((Obj.magic plan),
+         (Obj.magic
+           (if Gradual_rt.is_exc_value e
+@@ -1278,7 +1297,7 @@
+                      Gradual_rt.anil)))
+                e
+            else e.pause)),
+-        (fun _ -> (Obj.magic self) (Obj.magic next)))
++        (fun _ -> wait_record tid (-1) since; (Obj.magic self) (Obj.magic next)))
+ 
+ (** val sample_clock : Uint63.t -> bool **)
+ 
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -285,6 +285,83 @@
+     return Val_unit;
+ }
+ 
++#include <stdio.h>
++static int wait_enabled;
++static unsigned wait_count;
++static struct { long tid, nr; unsigned long start, stop; } wait_log[32768];
++static unsigned long wait_us(void) {
++    unsigned long t, f;
++    __asm__ volatile("isb; mrs %0,cntvct_el0" : "=r"(t));
++    __asm__ volatile("mrs %0,cntfrq_el0" : "=r"(f));
++    return (t/f)*1000000UL + ((t%f)*1000000UL)/f;
++}
++static unsigned long bin_origin;
++static long dispatch_depth, outer_nr;
++static unsigned syscall_us[512][400], nested_us[512][400];
++static unsigned bin_tid = 255, bin_pid[256], bin_us[256][400];
++value browser_active_task(value tid,value pid) {
++    long t = Long_val(tid);
++    bin_tid = t >= 0 && t < 255 ? t : 255;
++    bin_pid[bin_tid] = Long_val(pid);
++    return Val_unit;
++}
++static void bin_end(unsigned t, unsigned long start) {
++    if (!start) return;
++    unsigned long end = wait_us();
++    while (start < end) {
++        unsigned long slot = (start-bin_origin)/5000;
++        if (slot>=400) return;
++        unsigned long cut = bin_origin+(slot+1)*5000;
++        if (cut>end) cut=end;
++        bin_us[t][slot] += cut-start;
++        if(dispatch_depth && outer_nr>=0 && outer_nr<512) nested_us[outer_nr][slot]+=cut-start;
++        start=cut;
++    }
++}
++value browser_dispatch_begin(value nr) {
++    if(!wait_enabled) return Val_long(0);
++    if(dispatch_depth++) return Val_long(-1);
++    outer_nr=Long_val(nr);return Val_long(wait_us());
++}
++value browser_dispatch_end(value nr,value since) {
++    long start=Long_val(since), n=Long_val(nr);
++    if(!start) return Val_unit;
++    dispatch_depth--;
++    if(start<0 || n<0 || n>=512 || !wait_enabled) return Val_unit;
++    unsigned long t=start,end=wait_us();
++    while(t<end) {
++        unsigned long b=(t-bin_origin)/5000;
++        if(b>=400) break;
++        unsigned long cut=bin_origin+(b+1)*5000;if(cut>end) cut=end;
++        syscall_us[n][b]+=cut-t;t=cut;
++    }
++    return Val_unit;
++}
++value browser_wait_now(value unused) {return Val_long(wait_enabled ? wait_us() : 0);}
++value browser_wait_record(value tid,value nr,value since) {
++    unsigned long start=Long_val(since);
++    if (wait_enabled && start && wait_count<32768) {
++        unsigned long stop=wait_us();
++        if (stop-start>=20) {
++            wait_log[wait_count].tid=Long_val(tid);wait_log[wait_count].nr=Long_val(nr);
++            wait_log[wait_count].start=start;wait_log[wait_count++].stop=stop;
++        }
++    }
++    return Val_unit;
++}
++static void wait_marker(struct lx_ctx *ctx) {
++    if (ctx->x[8]!=172 || ctx->x[0]!=0x521441 || (ctx->esr>>26)!=0x15) return;
++    if (!ctx->x[1]) {wait_count=0;bin_origin=wait_us();wait_enabled=1;return;}
++    wait_enabled=0;
++    printf("BIN_ORIGIN %lu\n",bin_origin);
++    for(unsigned t=0;t<256;t++) for(unsigned n=0;n<400;n++)
++        if(bin_us[t][n]) printf("RUN_BIN %u %u %u %u\n",t,bin_pid[t],n,bin_us[t][n]);
++    for(unsigned n=0;n<512;n++) for(unsigned b=0;b<400;b++)
++        if(syscall_us[n][b]) printf("CALL_BIN %u %u %u %u\n",n,b,syscall_us[n][b],nested_us[n][b]);
++    printf("WAIT_COUNT %u\n",wait_count);
++    for (unsigned i=0;i<wait_count;i++)
++        printf("WAIT_INTERVAL %ld %ld %lu %lu\n",wait_log[i].tid,wait_log[i].nr,wait_log[i].start,wait_log[i].stop);
++}
+ value lx_enter_space(value c, value vttbr);
+ 
+ value lx_enter(value c)
+@@ -585,7 +662,11 @@
+        archive buffer, page tables and frames. Only an EL0 translation fault
+        on an invalid file-backed leaf may resume here. */
+     for (;;) {
++        unsigned long bin_start=wait_enabled?wait_us():0;
++        unsigned t=bin_tid;
+         lx_enter_asm(context);
++        bin_end(t,bin_start);
++        wait_marker(context);
+         if ((context->pstate & 0x1f) || !browser_disk_fault(t, context)) break;
+         sync_snapshot_code();
+         /* Publish the newly valid leaf before retrying. The leaf was invalid

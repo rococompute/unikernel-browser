@@ -1,0 +1,12 @@
+--- a/soma/vfs_root_runtime.soma
++++ b/soma/vfs_root_runtime.soma
+@@ -121,7 +121,8 @@
+      (set_buffer_arrow set_buffer,(set_size_arrow set_size,(set_data_arrow set_data,(make_file_with memory make,
+      (clock_for get_clock clock,(set_time,(poke,(read_for get_disk disk,
+      (read_string,(read_guest,error)))))))))))))))))))) in
+-  Native.Return (fun _ : unit => build build_content providers).
++  fields <- Native.Invoke (fun _ => build build_content providers) Native.Return ;;
++  Native.Return (fun _ : unit => fields).
+ 
+ Definition content_for make disk clock := Native.Export (content_program make disk clock).
+ 

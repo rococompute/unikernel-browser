@@ -1,0 +1,13 @@
+--- a/soma/kernel_network.soma
++++ b/soma/kernel_network.soma
+@@ -179,7 +179,9 @@
+ Definition gather_step pairs parts continue:=match pairs with
+  |[]=>continue(String.concat ""(reverse parts))
+  |(base,size)::rest=>Network_peek base size(fun data=>Network_gather rest(data::parts)continue)end.
+-Definition collect_iovs pointer count continue:=if lt count zero then Network_invalid_argument "List.init"else Network_iovs pointer zero count[]continue.
++Definition collect_iovs pointer count continue:=if lt count zero then Network_invalid_argument "List.init"else if eq count one then
++ Network_read64(add pointer 8%uint63)(fun size=>Network_read64 pointer(fun base=>continue[(base,size)]))
++ else Network_iovs pointer zero count[]continue.
+ Definition send_destination socket object data:=Network_arg 4(fun address=>if eq address zero then Network_done(Network_send socket object data None)
+  else Network_arg 4(fun address=>Network_read_address address(fun destination=>Network_done(Network_send socket object data destination)))).
+ Definition send_trace native socket data continue:=Network_trace(fun trace=>if trace then Network_get socket Socket_type(fun kind=>

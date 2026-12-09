@@ -1,0 +1,187 @@
+--- a/soma/browser_packet.soma
++++ b/soma/browser_packet.soma
+@@ -118,15 +118,15 @@
+ Definition one_of n := existsb (eq n).
+ Definition io watched lookup hold close notify (fd_for : word -> option fd) (current : unit -> pid)
+     pid_for ids install wait (arg : word -> word) nr file ep rx tx := Native.Export (
+-  let msg := arg 1 in let header := one_of nr [211;212] in
+-  let flags := if header then arg 2 else if one_of nr [206;207] then arg 3 else 0 in
++  let msg := arg 1 in let header := (eq nr 211 || eq nr 212) in
++  let flags := if header then arg 2 else if (eq nr 206 || eq nr 207) then arg 3 else 0 in
+   word_at <- get read64 tt ;; read_vec <- get vectors tt ;;
+   ranges <- (if header then
+     (* Both iovec fields are read before the vectors are decoded. *)
+     count <-! word_at (add msg 24) ;; ptr <-! word_at (add msg 16) ;; checked (read_vec ptr count)
+-    else if one_of nr [65;66] then checked (read_vec msg (arg 2)) else Native.Return [(msg,arg 2)]) ;;
++    else if (eq nr 65 || eq nr 66) then checked (read_vec msg (arg 2)) else Native.Return [(msg,arg 2)]) ;;
+   length <- get vector_length tt ;; size <- checked (length 0 ranges) ;; stream <- get stream_of ep ;;
+-  if stream && eq size 0 then Native.Promise_return 0 else if one_of nr [64;66;206;211] then
++  if stream && eq size 0 then Native.Promise_return 0 else if (eq nr 64 || eq nr 66 || eq nr 206 || eq nr 211) then
+     if negb stream && lt 212992 size then Native.Promise_return (sub 0 90) else
+       let size := minimum size 212992 in body <- payload ranges size ;;
+       rights <- (if eq nr 211 then read <- get read_rights tt ;; field <- get (borrow fd obj) tt ;;
+@@ -166,12 +166,12 @@
+     let stream := eq (PrimInt63.land (arg 1) 15) 1 in let out := arg 3 in
+     Native.Promise_map base (fun rc => Native.Export (
+       _ <- (if eq rc 0 then attach_pair fd_for register stream out else Native.Return tt) ;; Native.Return rc))
+-  else if one_of nr [63;64;65;66;206;207;208;209;211;212] then
++  else if (eq nr 63 || eq nr 64 || eq nr 65 || eq nr 66 || eq nr 206 || eq nr 207 || eq nr 208 || eq nr 209 || eq nr 211 || eq nr 212) then
+     match fd_for (arg 0) with None => fallback tt | Some fd => file <- get object_of fd ;; k <- get kind_of file ;;
+       rx <- get sock_rx k ;; match rx with None => fallback tt | Some reader =>
+         cached <- cached_endpoint recent lookup (arg 0) file ;;
+         match cached with None => fallback tt | Some ep =>
+-          if one_of nr [208;209] then if eq (arg 1) 1 && eq (arg 2) 16 then passcred arg nr ep else fallback tt
++          if (eq nr 208 || eq nr 209) then if eq (arg 1) 1 && eq (arg 2) 16 then passcred arg nr ep else fallback tt
+           else tx <- get sock_tx k ;; match tx with None => fallback tt | Some writer =>
+             Native.tail_invoke (fun _ => transfer nr file ep reader writer) end end end end
+   else fallback tt).
+--- a/soma/browser_stream.soma
++++ b/soma/browser_stream.soma
+@@ -138,7 +138,7 @@
+     file <-! allocate_flags (PrimInt63.lor 2 (bits flags 0x800)) k ;; _ <- remember_endpoint endpoints file owner ;;
+     n <-! install (has flags 0x80000) file ;; Native.Promise_return n.
+ Definition transfer nr file :=
+-  if one_of nr [63;207] then k <- get kind_of file ;; found <- get receive_pipe k ;;
++  if (eq nr 63 || eq nr 207) then k <- get kind_of file ;; found <- get receive_pipe k ;;
+     match found with None => fallback | Some rx => buf <- get buffer_of rx ;; size <- get buf_size tt ;;
+       if lt (size buf) 524288 then fallback else
+         Native.Promise_map base (fun rc => Native.Export (
+@@ -152,7 +152,7 @@
+           rc <-! write a buf limit changed ;; Native.Promise_return rc else fallback end
+     else fallback else fallback.
+ Definition serve nr file e :=
+-  if one_of nr [200;203] then _ <- collect endpoints close ;; decode <- get sockaddr tt ;;
++  if (eq nr 200 || eq nr 203) then _ <- collect endpoints close ;; decode <- get sockaddr tt ;;
+     addr <-! decode (eq nr 203) (a 1) (a 2) ;; match addr with Native.Error n => Native.Promise_return (err n)
+     | Native.Ok path => dir <- Native.Invoke cwd Native.Return ;;
+       rc <- (if eq nr 200 then bind e dir umask path else connect endpoints allocate notify e dir path) ;;
+@@ -160,8 +160,8 @@
+   else if eq nr 201 then addr <- get address_of e ;; peer <- get peer_of e ;;
+     match addr,peer with Some _,None => _ <- get listen_capacity (e,Some (bound_value (s32 (a 1)))) ;;
+       Native.Promise_return 0 | _,_ => Native.Promise_return (err 22) end
+-  else if one_of nr [202;242] then accept endpoints install notify wait e (a 1) (a 2) (if eq nr 242 then a 3 else 0)
+-  else if one_of nr [204;205] then
++  else if (eq nr 202 || eq nr 242) then accept endpoints install notify wait e (a 1) (a 2) (if eq nr 242 then a 3 else 0)
++  else if (eq nr 204 || eq nr 205) then
+     found <- (if eq nr 204 then addr <- get address_of e ;; Native.Return (Some (endpoint_name addr)) else get peer_of e) ;;
+     match found with None => Native.Promise_return (err 107) | Some path => write <- get write_name tt ;;
+       rc <-! write (a 1) (a 2) path ;; Native.Promise_return rc end
+@@ -170,8 +170,8 @@
+ Definition handle nr := Native.Export (
+   if eq nr 198 && eq (a 0) 1 then fresh else items <- Native.Read_reference endpoints ;;
+   match items with [] => fallback | _::_ =>
+-    if one_of nr [57;436] then pending <- Native.Invoke base Native.Return ;; _ <- collect endpoints close ;; Native.Return pending
+-    else if one_of nr [200;201;202;203;204;205;209;242;63;64;65;66;206;207;211;212] then
++    if (eq nr 57 || eq nr 436) then pending <- Native.Invoke base Native.Return ;; _ <- collect endpoints close ;; Native.Return pending
++    else if (eq nr 200 || eq nr 201 || eq nr 202 || eq nr 203 || eq nr 204 || eq nr 205 || eq nr 209 || eq nr 242 || eq nr 63 || eq nr 64 || eq nr 65 || eq nr 66 || eq nr 206 || eq nr 207 || eq nr 211 || eq nr 212) then
+       match fd_for (a 0) with None => fallback | Some fd => file <- get object_of fd ;; same <- get same_file tt ;;
+         found <- by_file same file items ;; match found with None => fallback | Some e =>
+           Native.Protect (serve nr file e) (fun ex => error <- get errno_of ex ;;
+--- a/soma/browser_namespace.soma
++++ b/soma/browser_namespace.soma
+@@ -128,13 +128,13 @@
+   let fd_kind := fun _ : unit => kind (arg 0%uint63) in
+   let pair := fun _ : unit => match fd_kind tt with PairFd => true | _ => false end in
+   if eq nr 20%uint63 then only_flags (arg 0%uint63) 524288%uint63 else
+-  if one_of nr [21;22]%uint63 then match fd_kind tt with EpollFd => true | _ => false end else
++  if (eq nr 21%uint63 || eq nr 22%uint63) then match fd_kind tt with EpollFd => true | _ => false end else
+   if eq nr 19%uint63 then only_flags (arg 1%uint63) 526337%uint63 else
+-  if one_of nr [63;64]%uint63 then match fd_kind tt with PairFd | EventFd => true | _ => false end else
++  if (eq nr 63%uint63 || eq nr 64%uint63) then match fd_kind tt with PairFd | EventFd => true | _ => false end else
+   if eq nr 59%uint63 then only_flags (arg 1%uint63) 526336%uint63 else
+   if eq nr 199%uint63 then eq (arg 0%uint63) 1%uint63 && eq (arg 2%uint63) 0%uint63 &&
+     one_of (mask (arg 1%uint63) (complement 526336%uint63)) [1;5]%uint63 else
+-  if one_of nr [206;211;212]%uint63 then pair tt else
++  if (eq nr 206%uint63 || eq nr 211%uint63 || eq nr 212%uint63) then pair tt else
+   if eq nr 67%uint63 then readable (arg 0%uint63) else
+   if eq nr 66%uint63 then match fd_kind tt with OutputFd => true | _ => false end else
+   if eq nr 261%uint63 then eq (arg 0%uint63) 0%uint63 && eq (arg 2%uint63) 0%uint63 else
+@@ -142,7 +142,7 @@
+     (eq (arg 1%uint63) 4%uint63 && only_flags (arg 2%uint63) 133123%uint63 && pair tt) ||
+     one_of (arg 1%uint63) [0;1;2;3;1030]%uint63 else
+   if eq nr 61%uint63 then proc_fd_dir (arg 0%uint63) else
+-  one_of nr [23;24;57;80;93;94;99;113;132;134;135;139;160;169;214;278;436]%uint63.
++  (eq nr 23%uint63 || eq nr 24%uint63 || eq nr 57%uint63 || eq nr 80%uint63 || eq nr 93%uint63 || eq nr 94%uint63 || eq nr 99%uint63 || eq nr 113%uint63 || eq nr 132%uint63 || eq nr 134%uint63 || eq nr 135%uint63 || eq nr 139%uint63 || eq nr 160%uint63 || eq nr 169%uint63 || eq nr 214%uint63 || eq nr 278%uint63 || eq nr 436%uint63).
+ 
+ Record control_operations := ControlOperations {
+   contents : unit -> string;
+@@ -341,7 +341,7 @@
+ | HostStack | HostFork | FreshNamespace (new_pid : bool)
+ | InspectNode (name : string) (node : namespace_node) | StatTask | Capabilities
+ | SharedHostFile | ExecSelf | AllocateFile | BaseCall | MemberCall.
+-Definition path_syscall nr := one_of nr [48;56;78;79]%uint63.
++Definition path_syscall nr := (eq nr 48%uint63 || eq nr 56%uint63 || eq nr 78%uint63 || eq nr 79%uint63).
+ Definition sealed_path nr path (dirname : string -> string) := match path with
+   | None => false
+   | Some name => (eq nr 56%uint63 && String.eqb name "/proc/self/fd") ||
+@@ -370,14 +370,14 @@
+   else if eq nr 220%uint63 && negb member && eq (arg 0%uint63) 0x1200011%uint63 && cow_allowed tt then HostFork
+   else if eq nr 220%uint63 && negb member && allowed_clone (arg 0%uint63) then
+     FreshNamespace (negb (eq (mask (arg 0%uint63) 0x20000000%uint63) 0%uint63))
+-  else if one_of nr [48;56;79]%uint63 then
++  else if (eq nr 48%uint63 || eq nr 56%uint63 || eq nr 79%uint63) then
+     let name := normalized tt in
+     if String.eqb name "/proc/self/ns/user" then InspectNode name UserNode
+     else if String.eqb name "/proc/self/ns/pid" then InspectNode name PidNode
+     else if negb member && String.eqb name "/proc/self/setgroups" then InspectNode name RootGroups
+     else if eq nr 79%uint63 && String.eqb name "/proc/self/task" then StatTask
+     else if member then MemberCall else BaseCall
+-  else if one_of nr [90;91]%uint63 then Capabilities
++  else if (eq nr 90%uint63 || eq nr 91%uint63) then Capabilities
+   else if member then MemberCall else host_entry nr arg limit self_exe.
+ 
+ Inductive member_action :=
+@@ -457,17 +457,17 @@
+   else if eq nr 172%uint63 then GetPid else if eq nr 178%uint63 then GetTid
+   else if eq nr 173%uint63 then GetParent else if eq nr 96%uint63 then SetTid
+   else if eq nr 78%uint63 then if String.eqb (normal_name ops tt) "/proc/self/exe" then MemberBase else denied
+-  else if one_of nr [293;435]%uint63 then member_error 38%uint63
++  else if (eq nr 293%uint63 || eq nr 435%uint63) then member_error 38%uint63
+   else if eq nr 222%uint63 then MemberMmap else if eq nr 226%uint63 then MemberProtect
+-  else if one_of nr [215;233]%uint63 then if owned_at ops (a 0%uint63) (a 1%uint63) then MemberBase else denied
+-  else if one_of nr [174;175]%uint63 then GetIdentity true else if one_of nr [176;177]%uint63 then GetIdentity false
+-  else if one_of nr [148;150]%uint63 then WriteIdentity (eq nr 148%uint63)
++  else if (eq nr 215%uint63 || eq nr 233%uint63) then if owned_at ops (a 0%uint63) (a 1%uint63) then MemberBase else denied
++  else if (eq nr 174%uint63 || eq nr 175%uint63) then GetIdentity true else if (eq nr 176%uint63 || eq nr 177%uint63) then GetIdentity false
++  else if (eq nr 148%uint63 || eq nr 150%uint63) then WriteIdentity (eq nr 148%uint63)
+   else if eq nr 97%uint63 then if eq (a 0%uint63) 0x10000000%uint63 then UnshareUser else denied
+   else if eq nr 48%uint63 then match field (normal_name ops tt) with Some _ => MemberReturn 0%uint63
+     | None => if has_bits (a 2%uint63) 2%uint63 then denied else MemberBase end
+   else if eq nr 56%uint63 then OpenMemberFile
+   else if eq nr 79%uint63 then if held_descriptor ops tt then StatDescriptor else MemberBase
+-  else if one_of nr [63;64]%uint63 then ControlIO else denied.
++  else if (eq nr 63%uint63 || eq nr 64%uint63) then ControlIO else denied.
+ Definition present {A : Type} (x : option A) := match x with None => false | Some _ => true end.
+ Definition route_member ns nr a rooted (ids : unit -> pid) (cwd normalized : unit -> string)
+     (proc_path : unit -> option string) writable owned (frame : word -> option word) base :=
+@@ -490,7 +490,7 @@
+ Definition with_paths nr (a : word -> word) (normalize : string -> string)
+     (proc_path : string -> option string)
+     (dispatch : (unit -> string) -> (unit -> string) -> (unit -> option string) -> Soma.Handles.promise word) :=
+-  Native.Export (if one_of nr [48;56;78;79]%uint63 then
++  Native.Export (if (eq nr 48%uint63 || eq nr 56%uint63 || eq nr 78%uint63 || eq nr 79%uint63) then
+     text <- native_value (borrow word string) ;; later <- native_value (delay string) ;;
+     optional <- native_value (delay (option string)) ;; read <- native_value (force string) ;;
+     read_opt <- native_value (force (option string)) ;;
+--- a/soma/browser_syscall.soma
++++ b/soma/browser_syscall.soma
+@@ -52,7 +52,7 @@
+ Definition syscall (dispatch : thread -> word -> result) th nr := Native.Protect
+   (if eq nr 261 || eq nr 163 then limit_call dispatch th nr else
+    if eq nr 212 then recv_call dispatch th nr else
+-   if existsb (eq nr) [24;57;93;94;221;436] then
++   if (eq nr 24 || eq nr 57 || eq nr 93 || eq nr 94 || eq nr 221 || eq nr 436) then
+      rc <- Native.tail_invoke (fun _ => dispatch th nr) ;; sweep <- get cleanup tt ;;
+      Native.Promise_map (fun _ => rc) (fun value => Native.Export (_ <- Native.Invoke sweep Native.Return ;; Native.Return value))
+    else Native.tail_invoke (fun _ => dispatch th nr))
+--- a/soma/browser_limits.soma
++++ b/soma/browser_limits.soma
+@@ -43,7 +43,7 @@
+ Definition syscall nr (arg : word -> word) :=
+   if (eq nr 163 || eq nr 164) && eq (arg 0) 2 then LimitCall else
+   if eq nr 261 && eq (arg 1) 2 then LimitCall else
+-  if existsb (eq nr) [214;215;216;222;226] then Mapping else
++  if (eq nr 214 || eq nr 215 || eq nr 216 || eq nr 222 || eq nr 226) then Mapping else
+   if eq nr 220 && negb (eq (PrimInt63.land (arg 0) 256) 0) then SharedClone else Base.
+ Definition dispatch {A : Type} nr arg (limits mapping shared base : unit -> A) :=
+   match syscall nr arg with

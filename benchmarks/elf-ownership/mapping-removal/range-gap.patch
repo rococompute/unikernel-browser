@@ -1,0 +1,59 @@
+--- a/lx/kernel_policy.ml
++++ b/lx/kernel_policy.ml
+@@ -695,23 +695,41 @@
+     Uint63.t -> Uint63.t -> (Uint63.t * Uint63.t) list ->
+     (Uint63.t * Uint63.t) list **)
+ 
++let saved_tail = ref []
++let saved_low = ref 0
++let saved_high = ref 0
++
+ let remove_ranges address size ranges =
+   let ending = add0 address size in
+-  reverse
+-    (fold_left (fun acc range ->
+-      let (start, size0) = range in
+-      let stop = add0 start size0 in
+-      if (||) (le stop address) (le ending start)
+-      then range :: acc
+-      else let acc0 =
+-             if lt start address
+-             then (start, (sub0 address start)) :: acc
+-             else acc
+-           in
+-           if lt ending stop
+-           then (ending, (sub0 stop ending)) :: acc0
+-           else acc0)
+-      ranges [])
++  let can_skip = address >= !saved_low && ending <= !saved_high in
++  let rec scan latest low high entries =
++    if can_skip && entries == !saved_tail then
++      (latest, max low !saved_low, min high !saved_high)
++    else match entries with
++    | [] -> latest, low, high
++    | (start, length) :: rest ->
++      let stop = add0 start length in
++      if le stop address then scan latest (max stop low) high rest
++      else if le ending start then scan latest low (min start high) rest
++      else scan rest min_int max_int rest
++  in
++  let suffix, low, high = scan ranges min_int max_int ranges in
++  saved_tail := suffix;
++  saved_low := low;
++  saved_high := high;
++  let rec rebuild prefix entries =
++    if entries == suffix then List.rev_append prefix suffix
++    else match entries with
++    | [] -> List.rev prefix
++    | ((start, length) as range) :: rest ->
++      let stop = add0 start length in
++      if le stop address || le ending start then rebuild (range :: prefix) rest
++      else
++        let prefix = if lt start address then (start, sub0 address start) :: prefix else prefix in
++        let prefix = if lt ending stop then (ending, sub0 stop ending) :: prefix else prefix in
++        rebuild prefix rest
++  in
++  if ranges == suffix then ranges else rebuild [] ranges
+ 
+ (** val map_len_at : (Uint63.t * 'a1) list -> Uint63.t -> 'a1 option **)
+ 

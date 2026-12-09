@@ -1,0 +1,26 @@
+--- a/soma/browser_packet.soma
++++ b/soma/browser_packet.soma
+@@ -121,11 +121,18 @@
+   let msg := arg 1 in let header := one_of nr [211;212] in
+   let flags := if header then arg 2 else if one_of nr [206;207] then arg 3 else 0 in
+   word_at <- get read64 tt ;; read_vec <- get vectors tt ;;
+-  ranges <- (if header then
+-    (* Both iovec fields are read before the vectors are decoded. *)
+-    count <-! word_at (add msg 24) ;; ptr <-! word_at (add msg 16) ;; checked (read_vec ptr count)
+-    else if one_of nr [65;66] then checked (read_vec msg (arg 2)) else Native.Return [(msg,arg 2)]) ;;
+-  length <- get vector_length tt ;; size <- checked (length 0 ranges) ;; stream <- get stream_of ep ;;
++  decoded <- (if eq nr 212 then
++    count <-! word_at (add msg 24) ;; ptr <-! word_at (add msg 16) ;;
++    if eq count 1 then len <-! word_at (add ptr 8) ;; addr <-! word_at ptr ;;
++      if lt len 0 then ex <- get vfs_error 22 ;; Native.Throw ex
++      else Native.Return ([(addr,len)],len)
++    else rs <- checked (read_vec ptr count) ;; length <- get vector_length tt ;;
++      total <- checked (length 0 rs) ;; Native.Return (rs,total)
++    else rs <- (if header then count <-! word_at (add msg 24) ;; ptr <-! word_at (add msg 16) ;;
++        checked (read_vec ptr count)
++      else if one_of nr [65;66] then checked (read_vec msg (arg 2)) else Native.Return [(msg,arg 2)]) ;;
++      length <- get vector_length tt ;; total <- checked (length 0 rs) ;; Native.Return (rs,total)) ;;
++  let '(ranges,size) := decoded in stream <- get stream_of ep ;;
+   if stream && eq size 0 then Native.Promise_return 0 else if one_of nr [64;66;206;211] then
+     if negb stream && lt 212992 size then Native.Promise_return (sub 0 90) else
+       let size := minimum size 212992 in body <- payload ranges size ;;
