@@ -18,15 +18,31 @@ cdp = runpy.run_path(str(project / "scripts/test-cdp"))
 libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
 
 
-def verify(endpoint):
+def evaluate(endpoint, expression):
     pages = cdp["http"]("GET", endpoint + "/json/list", timeout=4)
     page = next(page for page in pages if page["type"] == "page" and page["url"] == "about:blank")
     connection = cdp["WebSocket"](page["webSocketDebuggerUrl"], timeout=4)
     with closing(connection.sock):
-        value = connection.call(1, "Runtime.evaluate", {"expression": "document.URL",
+        value = connection.call(1, "Runtime.evaluate", {"expression": expression,
                                                         "returnByValue": True})
-        if value["result"]["value"] != "about:blank":
-            raise RuntimeError(value)
+        return value["result"]["value"]
+
+
+def verify(endpoint):
+    if evaluate(endpoint, "document.URL") != "about:blank":
+        raise RuntimeError(f"Unexpected page in {endpoint}")
+
+
+def latest_frame(log, offset=0):
+    with log.open("rb") as stream:
+        stream.seek(offset)
+        frames = re.findall(rb"AGORA_FRAME ([A-Za-z0-9+/=]+)\r?\n", stream.read())
+    if not frames:
+        return None
+    frame = base64.b64decode(frames[-1], validate=True)
+    if not (frame.startswith(b"\xff\xd8") and frame.endswith(b"\xff\xd9")):
+        raise RuntimeError(f"Incomplete preview in {log.name}")
+    return frame
 
 
 def stop(process):
@@ -52,9 +68,14 @@ def record(phase, groups):
             totals[name] = totals.get(name, 0) + usage[9]
     pressure = subprocess.check_output(["memory_pressure", "-Q"], text=True)
     free = int(re.search(r"(\d+)%", pressure)[1])
+    vm_stats = subprocess.check_output(["vm_stat"], text=True)
+    page_bytes = int(re.search(r"page size of (\d+) bytes", vm_stats)[1])
+    counters = dict(re.findall(r"^([^:\n]+):\s*(\d+)\.", vm_stats, re.MULTILINE))
+    host_mib = {key: round(int(counters[key]) * page_bytes / 2**20, 2) for key in
+                ("Pages wired down", "Pages occupied by compressor", "File-backed pages", "Anonymous pages")}
     stats = os.statvfs(project)
     swap = subprocess.check_output(["sysctl", "-n", "vm.swapusage"], text=True)
-    print(json.dumps(dict(phase=phase, count=len(groups), pressure_free_pct=free,
+    print(json.dumps(dict(phase=phase, count=len(groups), pressure_free_pct=free, host_mib=host_mib,
                           swap_used_mib=float(re.search(r"used = ([\d.]+)M", swap)[1]),
                           disk_avail_gib=round(stats.f_bavail * stats.f_frsize / 2**30, 2),
                           footprint_mib={k: round(v / 2**20, 2) for k, v in totals.items()})),
@@ -101,9 +122,6 @@ def main():
                 verify(endpoint)
             if record("launch", groups) < 20:
                 break
-        preview_offsets = {}
-        if env.get("KYKEON_BROWSER_WATCH") == "1":
-            preview_offsets = {log: log.stat().st_size for log in Path(directory).glob("guest-*.log")}
         deadline = time.monotonic() + args.settle
         while deadline - time.monotonic() > 31:
             time.sleep(30)
@@ -114,16 +132,24 @@ def main():
         time.sleep(max(0, deadline - time.monotonic()))
         for endpoint in endpoints:
             verify(endpoint)
-        for log, offset in preview_offsets.items():
-            with log.open("rb") as stream:
-                stream.seek(offset)
-                frames = re.findall(rb"AGORA_FRAME ([A-Za-z0-9+/=]+)\r?\n", stream.read())
-            if not frames:
-                raise RuntimeError(f"Missing fresh preview in {log.name}")
-            frame = base64.b64decode(frames[-1], validate=True)
-            if not (frame.startswith(b"\xff\xd8") and frame.endswith(b"\xff\xd9")):
-                raise RuntimeError(f"Incomplete preview in {log.name}")
         record("settled", groups)
+        if env.get("KYKEON_BROWSER_WATCH") == "1":
+            for index, endpoint in enumerate(endpoints):
+                log = Path(directory) / f"guest-{index}.log"
+                blank = latest_frame(log)
+                if blank is None:
+                    raise RuntimeError(f"Missing blank preview in {log.name}")
+                offset = log.stat().st_size
+                evaluate(endpoint, "document.body.style.background = 'red'")
+                deadline = time.monotonic() + 8
+                while time.monotonic() < deadline:
+                    changed = latest_frame(log, offset)
+                    if changed and changed != blank:
+                        break
+                    time.sleep(0.1)
+                else:
+                    raise RuntimeError(f"Preview did not change in {log.name}")
+            record("updated", groups)
     record("after", set())
 
 

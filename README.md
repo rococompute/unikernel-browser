@@ -35,9 +35,9 @@ export BROWSER_ROOTFS=/Volumes/UnikernelBrowser/rootfs.tar
 scripts/test-cdp
 ```
 
-On a 24 GiB Apple Silicon Mac, 24 separate dense guests kept their blank pages accessible over CDP and returned preview frames throughout a three-minute test. Their combined VM and launcher footprint reached 14.59 GiB and was still increasing at the end of the hold. The benchmark used the browser launcher directly and one shared compressed root image. [Measurements and reproduction](benchmarks/vm-lifetime/blank-pages/README.md)
+The rebuilt macOS package ran 32 separate dense guests together on a 24 GiB Apple Silicon Mac. After three minutes on blank pages the combined VM and launcher footprint was 13.98 GiB. Every guest answered JavaScript over CDP and returned a changed preview after a page update. The footprint then measured 14.09 GiB. Swap usage stayed at the pre-test value. The benchmark invoked the browser launcher directly and supplied 32 vmnet identities. [Measurements and reproduction](benchmarks/vm-lifetime/blank-pages/README.md)
 
-Use the same environment when starting Agora. Detach the volume with `hdiutil detach /Volumes/UnikernelBrowser` after all sessions exit. Packaging creates a deployment artifact and retains the original build inputs.
+If an installed Solo5Compute runtime takes precedence, set `AGORA_COMPUTE_HVT="$PWD/_build/solo5-hvt"` in the launch environment to use the tender built with this checkout. Use the same environment when starting Agora. Detach the volume with `hdiutil detach /Volumes/UnikernelBrowser` after all sessions exit. Packaging creates a deployment artifact and retains the original build inputs.
 
 The build produces `_build/browser.hvt` (the browser kernel) and `_build/rootfs.tar` (the browser payload). Run `scripts/run` to boot headless Chromium directly or `scripts/run --trace` to see guest system calls. The headless DOM launcher disables the two address-bar popup features so Chromium can load the requested document without initializing those invisible views. The disposable headless fixture also disables Chromium’s GPU shader disk cache. Each VM starts with a new profile and discards it at exit. The Apple Container comparison uses the same flags.
 
