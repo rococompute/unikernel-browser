@@ -2,6 +2,7 @@
 """Relink a private copy of prepared Kykeon sources with the browser syscall extension."""
 import argparse
 import fcntl
+import hashlib
 import os
 from pathlib import Path
 import shlex
@@ -16,12 +17,53 @@ tree = build / "kykeon"
 source = Path(os.environ.get("KYKEON", project.parent / "kykeon")).resolve() / "unikernel"
 parser = argparse.ArgumentParser(description=__doc__)
 layout = parser.add_mutually_exclusive_group()
+layout.add_argument("--x86_64-loader", action="store_true",
+                    help="build the x86_64 Solo5 browser process-loader image")
+layout.add_argument("--x86_64-net", action="store_true",
+                    help="build the x86_64 Solo5 image with its guest Ethernet stack")
 layout.add_argument("--dense", action="store_true", help="build a browser for a 2048 MiB guest")
 layout.add_argument("--compact", action="store_true", help="link the kernel at 2 GiB with a smaller guest memory grant")
 parser.add_argument("--indexed-wait", action="store_true",
                     help="use direct child PID lookup for repeated launches in persistent guests")
 parser.add_argument("output", nargs="?", type=Path)
 args = parser.parse_args()
+if args.x86_64_loader or args.x86_64_net:
+    if args.indexed_wait:
+        parser.error("--indexed-wait requires the Mirage browser kernel")
+    solo5 = os.environ.get("SOLO5")
+    if not solo5:
+        parser.error("set SOLO5 to a built x86_64 Solo5 checkout")
+    target = "browser-net.hvt" if args.x86_64_net else "browser-loader.hvt"
+    make_vars = []
+    if args.x86_64_net:
+        revision = "77dcd25a72509eb83f72b033d219b1d40cd8eb95"
+        deps = build / "x86_64/deps"
+        lwip = Path(os.environ.get("LWIP", deps / f"lwip-{revision}")).resolve()
+        if "LWIP" not in os.environ:
+            deps.mkdir(parents=True, exist_ok=True)
+            with (deps / "lwip.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                if not lwip.is_dir():
+                    with tempfile.TemporaryDirectory(dir=deps) as unpack:
+                        archive = Path(unpack) / "lwip.tar.gz"
+                        subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", archive,
+                                        f"https://codeload.github.com/lwip-tcpip/lwip/tar.gz/{revision}"],
+                                       check=True)
+                        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+                        if digest != "85a09ebe68c260d4876e800220588e5a0b624266c994cc25da978210c2813f14":
+                            raise SystemExit("lwIP archive checksum mismatch")
+                        subprocess.run(["tar", "-xzf", archive, "-C", unpack], check=True)
+                        (Path(unpack) / lwip.name).replace(lwip)
+        if not (lwip / "src/include/lwip/init.h").is_file():
+            raise SystemExit(f"Missing lwIP sources in {lwip}")
+        make_vars.append(f"LWIP={lwip}")
+    output = (args.output or build / "x86_64" / target).resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as staging:
+        subprocess.run(["make", "-C", source / "x86_64", f"SOLO5={Path(solo5).resolve()}",
+                        f"OUT={staging}", *make_vars, f"{staging}/{target}"], check=True)
+        (Path(staging) / target).replace(output)
+    sys.exit(0)
 name = "browser"
 if args.compact:
     name += "-compact"

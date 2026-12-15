@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Describe the x86 CDP browser to Agora or run an explicitly selected image."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+repo = Path(__file__).resolve().parents[1]
+
+
+def guest_args(port):
+    mode = 'web-cdp' if os.environ.get('KYKEON_BROWSER_WEB', '1') == '1' else 'lan-cdp'
+    owner = os.environ.get('KYKEON_VMNET_PEER') or '-'
+    if os.environ.get('KYKEON_STANDALONE_ACCESS') == '1':
+        owner = '-'
+    args = [mode, port, owner]
+    if os.environ.get('KYKEON_BROWSER_WATCH') == '1':
+        args.append('watch')
+    if relay := os.environ.get('KYKEON_CDP_RELAY'):
+        args.extend(['relay', relay, os.environ['KYKEON_CDP_TOKEN']])
+    url = os.environ.get('BROWSER_START_URL') or 'about:blank'
+    if (url != 'about:blank' and not (url.startswith('https://') and len(url) > 8)
+            or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in url)):
+        raise ValueError('expected a percent-encoded HTTPS start URL or about:blank')
+    return [*args, url]
+
+
+def variant(native):
+    directory = repo / '_build/x86_64'
+    image, disk = directory / 'browser-net.hvt', directory / 'rootfs.tar'
+    if not image.is_file() or not disk.is_file():
+        sys.exit(3)  # Agora can try another host and retry if installed later.
+    if os.environ.get('KYKEON_BROWSER_WATCH') == '1':
+        kykeon = Path(os.environ.get('KYKEON', repo.parent / 'kykeon'))
+        disk = Path(subprocess.check_output(
+            [sys.executable, kykeon / 'scripts/browser/session.py', '--watch-disk', 'x86_64', disk],
+            text=True).strip())
+    sector = 4096
+    size = disk.stat().st_size
+    while sector > 512 and size % sector:
+        sector //= 2
+    options = []
+    for arg in native[:native.index('--')]:
+        if arg.startswith('--mem='):
+            arg = '--mem=' + (os.environ.get('BROWSER_MEMORY_MIB') or '2048')
+        elif arg.startswith('--block:rootfs='):
+            arg = '--block:rootfs=' + str(disk)
+        elif arg.startswith('--block-sector-size:rootfs='):
+            arg = f'--block-sector-size:rootfs={sector}'
+        options.append(arg)
+    return [*options, '--', str(image), *guest_args(os.environ['KYKEON_CDP_PORT'])]
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['run']:
+        os.execv(repo / 'scripts/run-hvt',
+                 ['run-hvt', sys.argv[2], *guest_args(sys.argv[3])])
+    print(json.dumps(variant(json.load(sys.stdin))))

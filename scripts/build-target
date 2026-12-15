@@ -1,0 +1,6 @@
+# Sourced from build scripts after changing into the project root.
+case "${1:-${BROWSER_ARCH:-$(uname -m)}}" in
+  arm64|aarch64) arch=arm64; deb_arch=arm64; out="$PWD/_build" ;;
+  x86_64|amd64) arch=x86_64; deb_arch=amd64; out="$PWD/_build/x86_64" ;;
+  *) echo "expected arm64 or x86_64 browser architecture" >&2; exit 2 ;;
+esac

@@ -6,12 +6,46 @@ case "${1:-guest}" in
   guest) set -- scripts/run ;;
   guest-text) expected="<output>text painted</output>"; set -- scripts/run text ;;
   guest-web) expected="<title>Example Domain</title>"; set -- scripts/run https https://example.com/ ;;
-  linux) set -- container run --rm --arch arm64 --memory 4G -v "$PWD/_build:/input:ro" debian:trixie-slim sh -ec '
+  x86_64-web)
+    export BROWSER_IMAGE="${BROWSER_IMAGE:-$PWD/_build/x86_64/browser-net.hvt}"
+    export BROWSER_ROOTFS="${BROWSER_ROOTFS:-$PWD/_build/x86_64/rootfs.tar}"
+    expected="<title>Yev's website</title>"
+    set -- scripts/run https https://yev.bar/ ;;
+  x86_64-loader|x86_64-dom)
+    image=${BROWSER_IMAGE:-$PWD/_build/x86_64/browser-loader.hvt}
+    disk=${BROWSER_ROOTFS:-$PWD/_build/x86_64/rootfs.tar}
+    mode=fixture-dom
+    if [ "$1" = x86_64-loader ]; then
+      mode=chrome-version
+      expected="Chromium 156.0.8078.79"
+    fi
+    # Some HVT tenders require a writable descriptor even for a read-only guest disk.
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    cp --reflink=auto "$disk" "$work/rootfs.tar"
+    if ! timeout 120 "${KYKEON_HVT:-solo5-hvt}" --mem="${BROWSER_MEMORY_MIB:-2048}" --block:rootfs="$work/rootfs.tar" \
+      --block-sector-size:rootfs=4096 -- "$image" "$mode" >"$work/log" 2>&1; then
+      cat "$work/log" >&2
+      exit 1
+    fi
+    cat "$work/log"
+    grep -Fq "$expected" "$work/log"
+    exit ;;
+  linux) shift; . ./scripts/build-target
+    # The Linux engine can isolate the network before dropping privileges.
+    set --
+    isolate=unshare
+    if [ "$(uname -s)" = Linux ]; then
+      set -- --network=none
+      isolate=container
+    fi
+    set -- scripts/linux-container "$deb_arch" 4G "$@" -v "$out:/input:ro" debian:trixie-slim sh -ec '
     tar --no-overwrite-dir -xf /input/rootfs.tar -C /
     cd /home/browser
-    exec unshare --net setpriv --reuid=1000 --regid=1000 --clear-groups env HOME=/home/browser LANG=C \
-      timeout -k 2 60 /opt/chromium/chrome --headless --disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup --disable-gpu-shader-disk-cache --user-data-dir=/tmp/browser-profile --dump-dom file:///fixtures/calc.html' ;;
-  *) echo 'usage: scripts/test [linux|guest|guest-text|guest-web]' >&2; exit 2 ;;
+    if [ "$1" = unshare ]; then set -- unshare --net; else set --; fi
+    exec "$@" setpriv --reuid=1000 --regid=1000 --clear-groups env HOME=/home/browser LANG=C \
+      timeout -k 2 60 /opt/chromium/chrome --headless --disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup --disable-gpu-shader-disk-cache --user-data-dir=/tmp/browser-profile --dump-dom file:///fixtures/calc.html' sh "$isolate" ;;
+  *) echo 'usage: scripts/test linux [arm64|x86_64] or scripts/test [guest|guest-text|guest-web|x86_64-loader|x86_64-dom|x86_64-web]' >&2; exit 2 ;;
 esac
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Run the Debian build or test container for the requested CPU architecture.
+set -eu
+arch=$1
+memory=$2
+shift 2
+case "$(uname -s)" in
+  Darwin) exec container run --rm --arch "$arch" --memory "$memory" "$@" ;;
+  Linux) exec "${CONTAINER_ENGINE:-docker}" run --rm --platform "linux/$arch" --memory "$memory" "$@" ;;
+  *) echo 'unsupported browser container host' >&2; exit 2 ;;
+esac

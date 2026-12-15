@@ -2,11 +2,15 @@
 set -eu
 cd "$(dirname "$0")/.."
 version=156.0.8078.79-1
-digest=f759d37ae119dd984ecc9398c4445ef8766476602e78c95628fe5cdc91b5a26e
-name=ungoogled-chromium-$version-arm64_linux.tar.xz
+. ./scripts/build-target
+case "$arch" in
+  arm64) digest=f759d37ae119dd984ecc9398c4445ef8766476602e78c95628fe5cdc91b5a26e ;;
+  x86_64) digest=d35a9064068274af1a2efa8bcb9b42306e590f9b5c929789f2e0e51a35880499 ;;
+esac
+name=ungoogled-chromium-$version-${arch}_linux.tar.xz
 url=https://github.com/ungoogled-software/ungoogled-chromium-portablelinux/releases/download/$version/$name
-mkdir -p _build
-cd _build
+mkdir -p "$out"
+cd "$out"
 verify() { printf '%s  %s\n' "$digest" "$1" | shasum -a 256 -c -; }
 if [ -f chromium.tar.xz ] && verify chromium.tar.xz; then exit 0; fi
 tmp=$(mktemp chromium.XXXXXX)

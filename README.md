@@ -13,6 +13,61 @@ scripts/test linux
 scripts/test guest
 ```
 
+To build the x86_64 Chromium root disk on an x86_64 Linux machine with Docker,
+run the following command. Set `CONTAINER_ENGINE=podman` to select Podman.
+
+```sh
+scripts/build --rootfs-only x86_64
+```
+
+The build writes `_build/x86_64/rootfs.tar` with the pinned x86_64 Chromium
+release, its ELF interpreter, Debian amd64 libraries, and the same fixtures
+as the arm64 disk. To build and exercise the native x86_64 Solo5 process loader
+on an x86_64 Linux runner with KVM and a built Solo5 checkout:
+
+```sh
+SOLO5=/absolute/path/to/solo5 scripts/build-kernel --x86_64-loader
+KYKEON_HVT=/absolute/path/to/solo5-hvt scripts/test x86_64-loader
+KYKEON_HVT=/absolute/path/to/solo5-hvt scripts/test x86_64-dom
+```
+
+On the x86_64 Solo5 virtio backend, the packaged Chromium starts its sandboxed
+zygote and renderer processes and computes `<output>42</output>` from
+`file:///fixtures/calc.html`. The guest exits successfully. The two commands
+above run the version and DOM checks on an HVT host.
+
+`SOLO5=/absolute/path/to/solo5 scripts/build-kernel --x86_64-net` builds
+`_build/x86_64/browser-net.hvt` with a Solo5 Ethernet device named `service`.
+The build fetches the pinned lwIP sources or uses the checkout specified by
+`LWIP`. With a DHCP-enabled Ethernet attachment, the boot argument
+`net-probe yev.bar` requests a lease and resolves the hostname inside the guest.
+The x86_64 Chromium launcher requests 2048 MiB. Both the fixture renderer and the HTTPS renderer completed with that grant on the Windows runner. The network image also runs Chromium with its regular TLS verification. The
+guest obtains its DNS resolver from DHCP. Use `web-dom https://yev.bar/` to
+print the page or `web-cdp 9222 - watch https://yev.bar/` with a watcher disk
+to emit C12 screencast frames. A dash limits CDP to guest loopback. A peer
+IPv4 address grants that specific peer access on the selected CDP port.
+The packaged x86_64 watcher uses static PIE to load in the guest user address space.
+
+For managed CDP sessions, Agora chooses the host and uses the browser kernel,
+root disk and viewer helper for that host's architecture. The default is
+automatic placement. An explicit `AGORA_TARGET_HOST` gives that host first
+preference. Set `BROWSER_IMAGE` or `BROWSER_ROOTFS` to pin custom artifacts.
+
+For example, on a macOS coordinator with Windows registered, this requests
+Windows first and opens the site in the browser guest:
+
+```sh
+AGORA_TARGET_HOST=windows AGORA_COMPUTE_HVT="$(cd ../agora && pwd)/scripts/compute-hvt" \
+  BROWSER_START_URL=https://yev.bar/ scripts/run --host-access viewer cdp
+```
+
+The coordinator must have both x86_64 artifacts in
+`_build/x86_64/`. To verify DOM output on the same runner, run
+`scripts/test x86_64-web` with the same compute environment. Both paths were
+verified on Windows through WSL2/KVM. The DOM test returned the site title and
+exited successfully, and the local C12 participant viewer displayed the
+guest's styled 1280 × 713 frame.
+
 On macOS, `scripts/run https https://example.com/` prints the rendered document from inside the guest. Interactive CDP sessions use the same public IPv4 web access. HTTPS uses Chromium’s normal certificate verification. Set `KYKEON_GATEWAY` to your shared vmnet gateway if it differs from `192.168.105.1`. Set `BROWSER_PUBLIC_WEB=0` to run CDP with the original network restrictions. Use `scripts/test guest-web` for a guest-side smoke test or `scripts/test-cdp --public-web` to exercise both a local fixture and public HTTPS.
 
 For a standalone host viewer on macOS, run `scripts/run --host-access viewer cdp`

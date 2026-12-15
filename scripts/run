@@ -22,9 +22,19 @@ case "${BROWSER_HOST_ACCESS:-agent}" in
     fi ;;
   *) echo 'unknown browser host access mode' >&2; exit 2 ;;
 esac
+# This is a browser launch, even when the requesting agent has its own
+# architecture-specific payload. Agora owns host ordering and admission.
+unset KYKEON_THREAD_VARIANT KYKEON_NATIVE_PROFILE_MISSING
+if [ "${1:-}" = cdp ]; then
+  export KYKEON_BROWSER_REPO="$PWD"
+  if [ -z "${BROWSER_IMAGE:-}" ] && [ -z "${BROWSER_ROOTFS:-}" ]; then
+    export AGORA_IMAGE_ID=unikernel-browser
+  fi
+fi
 export KYKEON_IMAGE="${BROWSER_IMAGE:-$PWD/_build/browser.hvt}"
 rootfs="${BROWSER_ROOTFS:-$PWD/_build/rootfs.tar}"
 case "${KYKEON_IMAGE##*/}" in
+  browser-net.hvt) memory=2048 ;;
   browser-dense.hvt|browser-dense-indexed-wait.hvt) memory=2048 ;;
   *) memory=4096 ;;
 esac
@@ -83,6 +93,19 @@ if [ -n "$forward" ] || [ -n "$url" ]; then
   fi
   if [ -z "${KYKEON_VMNET:-}" ] && [ -x _build/solo5-vmnet ]; then
     export KYKEON_VMNET="$PWD/_build/solo5-vmnet"
+  fi
+fi
+if [ "${KYKEON_IMAGE##*/}" = browser-net.hvt ]; then
+  export KYKEON_GUEST_ABI=x86_64
+  if [ -n "$forward" ]; then
+    exec python3 scripts/x86-cdp run "$rootfs" "$port"
+  elif [ -n "$url" ]; then
+    [ "$KYKEON_BROWSER_WEB" = 1 ] || { echo 'public web access is disabled' >&2; exit 2; }
+    exec scripts/run-hvt "$rootfs" web-dom "$url"
+  elif [ "$command" = '/opt/chromium/chrome --version' ]; then
+    exec scripts/run-hvt "$rootfs" chrome-version
+  else
+    exec scripts/run-hvt "$rootfs" fixture-dom
   fi
 fi
 # The tender splits its command line before Kykeon parses the guest command.

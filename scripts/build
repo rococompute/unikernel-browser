@@ -1,14 +1,29 @@
 #!/bin/sh
+# Build the matching Chromium root filesystem and browser kernel.
 set -eu
 cd "$(dirname "$0")/.."
-if [ "$(uname -s)" = Darwin ] && [ -f "${SOLO5_SOURCE:-../solo5-mac/solo5}/configure.sh" ]; then
-  scripts/build-tender
+rootfs_only=0
+if [ "${1:-}" = --rootfs-only ]; then rootfs_only=1; shift; fi
+[ "$#" -le 1 ] || { echo 'usage: scripts/build [--rootfs-only] [arm64|x86_64]' >&2; exit 2; }
+. ./scripts/build-target
+if [ "$rootfs_only" = 0 ]; then
+  if [ "$arch" = x86_64 ]; then
+    echo 'For x86_64 bring-up, use scripts/build --rootfs-only x86_64 and scripts/build-kernel --x86_64-loader. The browser session runtime is still in development.' >&2
+    exit 1
+  fi
+  if [ "$(uname -s)" = Darwin ] && [ -f "${SOLO5_SOURCE:-../solo5-mac/solo5}/configure.sh" ]; then
+    scripts/build-tender
+  fi
+  kykeon=${KYKEON:-../kykeon}
+  test -r "$kykeon/unikernel/mirage/main.ml" || { echo 'Prepare the sibling Kykeon unikernel sources first' >&2; exit 1; }
 fi
-scripts/fetch
-kykeon=${KYKEON:-../kykeon}
-test -r "$kykeon/unikernel/mirage/main.ml" || { echo 'Prepare the sibling Kykeon unikernel sources first' >&2; exit 1; }
-stage=$(mktemp -d "$PWD/_build/image.XXXXXX")
+scripts/fetch "$arch"
+stage=$(mktemp -d "$out/image.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-container run --rm --arch arm64 --memory 5G -v "$PWD:/project:ro" -v "$PWD/_build:/input:ro" -v "$stage:/out" debian:trixie-slim sh /project/scripts/stage-linux
-scripts/build-kernel "$stage/browser.hvt"
-mv "$stage/rootfs.tar" "$stage/browser.hvt" _build/
+scripts/linux-container "$deb_arch" 5G -v "$PWD:/project:ro" -v "$out:/input:ro" -v "$stage:/out" debian:trixie-slim sh /project/scripts/stage-linux "$deb_arch"
+if [ "$rootfs_only" = 1 ]; then
+  mv "$stage/rootfs.tar" "$out/rootfs.tar"
+else
+  scripts/build-kernel "$stage/browser.hvt"
+  mv "$stage/rootfs.tar" "$stage/browser.hvt" "$out/"
+fi
