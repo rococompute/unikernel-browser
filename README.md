@@ -270,3 +270,7 @@ syscall path when that window expires, allowing other threads to run.
 
 Full renderer isolation also requires enforcing ownership across the remaining
 low identity mappings and implementing network namespaces.
+
+## License
+
+Rococompute's code is licensed under the [MIT License](LICENSE). The Arm AArch64 memset implementation carries its [own license](runtime/aarch64/LICENSE.memset).
